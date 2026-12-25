@@ -7,6 +7,8 @@ const LOCAL_DB = { id: '00000000-0000-4000-8000-000000000001', name: 'projects-l
 /* One complete Worker per mode. Secrets are declared here and set outside the repository. */
 const MODES = {
   development: { APP_ENV: 'development', APP_URL: 'http://localhost:5173', EMAIL_FROM: 'dev@localhost.test', db: LOCAL_DB },
+  // The browser tests. Their own port keeps them apart from a running "npm run dev".
+  e2e: { APP_ENV: 'development', APP_URL: 'http://localhost:5183', EMAIL_FROM: 'dev@localhost.test', db: LOCAL_DB },
   test: { APP_ENV: 'test', APP_URL: 'https://app.test', EMAIL_FROM: 'test@app.test', db: LOCAL_DB },
   staging: {
     APP_ENV: 'staging',

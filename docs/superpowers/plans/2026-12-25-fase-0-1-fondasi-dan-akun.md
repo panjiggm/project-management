@@ -563,6 +563,12 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 - Pindah layar login memakai `setAuth(layar)`, supaya alamatnya ikut berubah. `start()` membaca alamat dan `next`, jadi cukup panggil `start()` setelah login berhasil.
 - `start()` membawa orang yang masih punya sesi dari `/reset` ke Home. Link reset password harus tetap membuka form reset.
 
+**Hasil:**
+
+- Aksi login pindah ke `src/actions/auth.js`, dan panggilan server serta pesan errornya ke `src/sync/account.js`.
+- Link verifikasi yang dibuka lagi setelah berhasil menampilkan login dengan pesan "sudah terverifikasi", bukan tombol `Resend email`, karena akunnya memang sudah aktif. Link yang rusak atau kedaluwarsa menampilkan tombol itu.
+- Tes browser memakai mode `e2e`: port 5183, database sendiri di `.cloudflare/e2e` yang dikosongkan setiap kali, dan nilai buatan di `.dev.vars.e2e`.
+
 **Files:**
 
 - Modify: `src/actions/actions.js` (bagian `/* auth */` dan `A.signOut`), `src/pages/auth.js`, `src/overlays/popovers.js`
@@ -574,9 +580,9 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 - Consumes: `api`, `loadSession`, `safeNext`, `passwordProblem`, `GET /api/config`.
 - Produces: `GET /api/dev/outbox`, yang hanya ada saat `APP_ENV === 'development'`; skrip `npm run test:e2e`.
 
-- [ ] **Step 1: Tulis tes server** yang memastikan `/api/dev/outbox` menjawab 404 pada `APP_ENV` `staging` dan `production`.
+- [x] **Step 1: Tulis tes server** yang memastikan `/api/dev/outbox` menjawab 404 pada `APP_ENV` `staging` dan `production`.
 
-- [ ] **Step 2: Tulis tes browser yang gagal** di `test/e2e/auth.spec.js`:
+- [x] **Step 2: Tulis tes browser yang gagal** di `test/e2e/auth.spec.js`:
   1. Daftar → layar verifikasi → buka link dari outbox → login → sampai di onboarding.
   2. Email yang tidak diizinkan → pesan `This email hasn't been invited yet. Ask your workspace admin for an invitation.` di bawah field email.
   3. Password salah → `Incorrect email or password.` dan isi field email tidak hilang.
@@ -585,11 +591,11 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
   6. `/kopi/settings/password` saat belum login → login → kembali ke halaman itu. `/login?next=https://evil.test` → tetap di app.
   7. `/login?error=SIGNUP_NOT_ALLOWED` (kembalian Google) → pesan yang sama dengan nomor 2.
 
-- [ ] **Step 3: Jalankan** `npm run test:e2e`. Expected: FAIL.
+- [x] **Step 3: Jalankan** `npm run test:e2e`. Expected: FAIL.
 
-- [ ] **Step 4: Implementasikan.** Ganti semua `loadingBtn(..., ms, ...)` di bagian auth dengan panggilan API sungguhan dan status tombol yang mengikutinya. Tombol sosial hanya tampil untuk provider dari `/api/config`. Hapus tombol "Open reset link" dan catatan prototipenya. "I've verified my email" menampilkan form login. Login sebelum verifikasi menampilkan `Your email isn't verified yet. Check your inbox.`, dan server mengirim link baru. Checkbox "Remember me" dikirim sebagai `rememberMe`. `A.signOut` memanggil server sebelum menampilkan login, dan mengosongkan `S.data`.
+- [x] **Step 4: Implementasikan.** Ganti semua `loadingBtn(..., ms, ...)` di bagian auth dengan panggilan API sungguhan dan status tombol yang mengikutinya. Tombol sosial hanya tampil untuk provider dari `/api/config`. Hapus tombol "Open reset link" dan catatan prototipenya. "I've verified my email" menampilkan form login. Login sebelum verifikasi menampilkan `Your email isn't verified yet. Check your inbox.`, dan server mengirim link baru. Checkbox "Remember me" dikirim sebagai `rememberMe`. `A.signOut` memanggil server sebelum menampilkan login, dan mengosongkan `S.data`.
 
-- [ ] **Step 5: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. Tambahkan tes browser ke CI. **Commit** `Connect the sign-in screens to real accounts`.
+- [x] **Step 5: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. Tambahkan tes browser ke CI. **Commit** `Connect the sign-in screens to real accounts`.
 
 ---
 

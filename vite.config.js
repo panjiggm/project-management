@@ -48,7 +48,13 @@ function lucideSubset() {
   };
 }
 
-export default defineConfig({
-  plugins: [lucideSubset(), cloudflare()],
-  server: { port: 5173 },
-});
+/* strictPort, because sign-in and email links only work on the address in cloudflare.config.ts. */
+export default defineConfig(({ mode }) =>
+  mode === 'e2e'
+    ? {
+        cacheDir: 'node_modules/.vite-e2e',
+        plugins: [lucideSubset(), cloudflare({ persistState: { path: '.cloudflare/e2e' }, inspectorPort: false })],
+        server: { port: 5183, strictPort: true },
+      }
+    : { plugins: [lucideSubset(), cloudflare()], server: { port: 5173, strictPort: true } },
+);

@@ -12,3 +12,4 @@ __MACOSX/
 test-results/
 playwright-report/
 !.dev.vars.example
+!.dev.vars.e2e

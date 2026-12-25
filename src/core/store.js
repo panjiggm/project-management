@@ -26,7 +26,10 @@ export const S = {
     boot: 'loading',
     fx: {},
     auth: null,
-    authStep: 'login',
+    af: { email: '', name: '' }, // typed on one sign-in screen, shown on the next
+    notice: null, // 'verified' after someone opened the link in their email
+    linkFailed: false, // the link from an email was wrong, used or too old
+    providers: null,
     onb: 0,
     onbData: { use: 'product', team: 'kanban', size: '2-10', ws: '', proj: 'Website Launch', tmpl: 'web', invites: '' },
     route: 'home',

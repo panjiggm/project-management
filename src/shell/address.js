@@ -15,6 +15,14 @@ export const linkTo = (route, params = {}) => pathFor(D().ws.url, route, forLink
 export const nextPath = () => safeNext(new URLSearchParams(location.search).get('next'));
 export const loginPath = (screen, next) => `/${screen}${next ? `?next=${encodeURIComponent(next)}` : ''}`;
 
+/* Where an email or Google sends someone back to. The login server only accepts plain characters, and "*" isn't one. */
+export function returnTo(screen, flags = {}) {
+  const query = new URLSearchParams(flags);
+  const next = nextPath();
+  if (next) query.set('next', next);
+  return `/${screen}${query.size ? `?${query}` : ''}`.replaceAll('*', '%2A');
+}
+
 export const replaceAddress = path => {
   if (path !== location.pathname + location.search) history.replaceState(history.state, '', path);
 };

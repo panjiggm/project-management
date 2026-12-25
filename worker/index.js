@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createAuth, socialProviders } from './auth.js';
+import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
 import { me } from './routes/me.js';
 import { workspaces } from './routes/workspaces.js';
@@ -14,6 +15,8 @@ app.get('/api/health', c => c.json({ ok: true }));
 app.on(['GET', 'POST'], '/api/auth/*', c => createAuth(c.env).handler(c.req.raw));
 app.use('/api/*', sameOrigin);
 app.get('/api/config', c => c.json({ providers: Object.keys(socialProviders(c.env)) }));
+/* Emails that would have been sent. Nothing fills this list on staging or production, and there the address doesn't exist. */
+app.get('/api/dev/outbox', (c, next) => (c.env.APP_ENV === 'development' ? c.json(outbox) : next()));
 app.route('/api/me', me);
 app.route('/api', workspaces);
 

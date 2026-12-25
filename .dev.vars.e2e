@@ -1,0 +1,3 @@
+# Made-up values for the browser tests. They only ever run on this computer or in CI.
+BETTER_AUTH_SECRET=only-for-browser-tests-only-for-browser-tests
+SIGNUP_ALLOWLIST=daftar@e2e.test,salah@e2e.test,duakali@e2e.test,lupa@e2e.test,lanjut@e2e.test,luar@e2e.test,keluar@e2e.test,belum@e2e.test,baru@e2e.test,jepang@e2e.test,pemilik@e2e.test,kembar@e2e.test,ganda@e2e.test,sembunyi@e2e.test

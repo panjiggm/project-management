@@ -1,9 +1,10 @@
 /* ---------- calls to the server ---------- */
 export class ApiFailure extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, retryAfter = null) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter; // seconds, after too many attempts
   }
 }
 const FALLBACK = 'Something went wrong. Try again.';
@@ -32,5 +33,5 @@ export async function api(path, { method = 'GET', body, keepalive } = {}) {
   if (r.ok) return data;
   // The app wraps its errors in "error". Better Auth doesn't.
   const { code = 'UNKNOWN', message = FALLBACK } = data?.error ?? data ?? {};
-  throw new ApiFailure(r.status, code, message);
+  throw new ApiFailure(r.status, code, message, Number(r.headers.get('x-retry-after')) || null);
 }

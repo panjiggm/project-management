@@ -1,6 +1,7 @@
 /* ---------- loading the signed-in person and their workspace ---------- */
 import { ROLES } from '../core/constants.js';
 import { DEFAULT_PREFS, S, openViews } from '../core/store.js';
+import { loadProviders } from './account.js';
 import { api } from './api.js';
 import { trackPrefs } from './prefs.js';
 
@@ -64,6 +65,12 @@ function setPerson(me) {
 
 let newest = 0;
 
+/* Forgets everything about the person who was signed in. */
+export function clearSession() {
+  newest++;
+  setPerson(null);
+}
+
 /* Fills S for whoever is signed in. Without a slug their first workspace is used.
    When calls overlap only the last one counts. The others answer "stale" and change nothing. */
 export async function loadSession(slug) {
@@ -84,6 +91,9 @@ export async function loadSession(slug) {
     if (call !== newest) return 'stale';
     if (err.status !== 401) return 'error';
     setPerson(null);
+    const providers = await loadProviders();
+    if (call !== newest) return 'stale';
+    S.ui.providers = providers;
     return 'guest';
   }
 }

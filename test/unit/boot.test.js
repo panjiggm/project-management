@@ -6,6 +6,7 @@ vi.mock('../../src/sync/session.js', () => ({ loadSession }));
 vi.mock('../../src/shell/render.js', () => ({ render: () => {}, showPage: (route, params) => Object.assign(S.ui, { route, params }) }));
 vi.mock('../../src/shell/skeletons.js', () => ({ skeleton: () => '' }));
 vi.mock('../../src/pages/errors.js', () => ({ stateFailed: () => '', page404: () => '' }));
+const { returnTo } = await import('../../src/shell/address.js');
 const { openAddress, start } = await import('../../src/shell/boot.js');
 
 /* The address bar and its history, as far as the app uses them. */
@@ -26,7 +27,7 @@ const signedIn = slug => {
 beforeEach(() => {
   loadSession.mockReset();
   Object.assign(S, { data: null });
-  Object.assign(S.ui, { auth: null, route: null, params: {}, boot: 'loading' });
+  Object.assign(S.ui, { auth: null, route: null, params: {}, boot: 'loading', errors: {}, notice: null, linkFailed: false });
   S.prefs.home = 'home';
   vi.stubGlobal('history', {
     state: null,
@@ -145,4 +146,45 @@ it('loads the workspace when the address moves to another one', () => {
   loadSession.mockResolvedValue('stale');
   openAddress();
   expect(loadSession).toHaveBeenCalledWith('teh');
+});
+
+it.each([
+  ['/verify?done=1&next=%2Fteh', 'login', '/login?next=%2Fteh', { notice: 'verified', linkFailed: false }],
+  ['/verify?done=1&error=INVALID_TOKEN', 'verify', '/verify', { notice: null, linkFailed: true }],
+  ['/verify', 'verify', '/verify', { notice: null, linkFailed: false }],
+  ['/login?error=SIGNUP_NOT_ALLOWED&next=%2Fteh', 'login', '/login?next=%2Fteh', { errors: { form: expect.stringContaining('invited') } }],
+  ['/reset?token=abc', 'reset', '/reset?token=abc', { linkFailed: false }],
+  ['/reset?error=INVALID_TOKEN', 'reset', '/reset', { linkFailed: true }],
+  ['/reset', 'reset', '/reset', { linkFailed: true }],
+])('someone signed out who arrives at %s sees %s', async (from, screen, to, state) => {
+  visit(from);
+  loadSession.mockResolvedValue('guest');
+  await start();
+  expect(S.ui).toMatchObject({ auth: screen, ...state });
+  expect(address()).toBe(to);
+});
+
+it.each(['ready', 'onboarding'])('opens a reset link even when the session is "%s"', async result => {
+  visit('/reset?token=abc');
+  loadSession.mockImplementation(async () => (result === 'ready' ? signedIn() : result));
+  await start();
+  expect(S.ui.auth).toBe('reset');
+  expect(address()).toBe('/reset?token=abc');
+});
+
+it('forgets the message of an earlier arrival', async () => {
+  visit('/login');
+  Object.assign(S.ui, { notice: 'verified', linkFailed: true, errors: { form: 'Old' } });
+  S.ui.boot = 'ready';
+  openAddress();
+  expect(S.ui).toMatchObject({ auth: 'login', notice: null, linkFailed: false, errors: {} });
+});
+
+/* Better Auth refuses other characters in an address to return to. */
+const PLAIN = /^\/(?!\/|\\|%2f|%5c)[\w\-.+/@]*(?:\?[\w\-.+/=&%@]*)?$/;
+it('writes an address to return to that the login server accepts', () => {
+  visit(`/signup?next=${encodeURIComponent("/teh/search?q=a b*(c)'!~#x")}`);
+  const path = returnTo('verify', { done: 1 });
+  expect(path).toMatch(PLAIN);
+  expect(new URL(path, 'https://app.test').searchParams.get('next')).toBe('/teh/search?q=a%20b*(c)%27!~#x');
 });

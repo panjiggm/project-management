@@ -17,6 +17,8 @@ npm install
 npm run dev       # http://localhost:5173 with hot reload
 npm run build     # production build in dist/
 npm run preview   # serve the production build locally
+npm test          # unit and Worker tests
+npm run test:e2e  # browser tests; run "npx playwright install chromium" once first
 npm run lint      # ESLint
 npm run format    # Prettier
 ```

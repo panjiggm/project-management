@@ -1,3 +1,4 @@
+import { NOT_INVITED } from '../shared/signup.js';
 import { APIError } from 'better-auth/api';
 import { and, eq, gt, ne, notInArray } from 'drizzle-orm';
 import { account, user } from './db/auth-schema.ts';
@@ -27,7 +28,7 @@ export async function assertSignupAllowed(env, email) {
   if (await isSignupAllowed(env, email)) return;
   throw new APIError('FORBIDDEN', {
     code: 'SIGNUP_NOT_ALLOWED',
-    message: "This email hasn't been invited yet. Ask your workspace admin for an invitation.",
+    message: NOT_INVITED,
   });
 }
 

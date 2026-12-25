@@ -51,6 +51,7 @@ import './shell/boot.js';
 import './features/teams.js';
 import './features/subtasks.js';
 import './features/archive.js';
+import './actions/auth.js';
 import './actions/teams.js';
 import './actions/subtasks.js';
 import './actions/archive.js';

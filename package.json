@@ -13,6 +13,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "dev:e2e": "rm -rf .cloudflare/e2e && cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local --persist-to .cloudflare/e2e --mode e2e && exec vite dev --mode e2e",
     "db:generate": "auth generate --config scripts/auth-schema.config.js --output worker/db/auth-schema.ts -y && prettier --write worker/db/auth-schema.ts && drizzle-kit generate",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
     "db:migrate:staging": "cf d1 migrations apply 208e2316-01be-49c7-8d25-a476571ca6cb",

@@ -1,11 +1,14 @@
 /* ---------- starting the app, and what shows until it has data ---------- */
 import { D, S } from '../core/store.js';
 import { page404, stateFailed } from '../pages/errors.js';
+import { googleProblem } from '../sync/account.js';
 import { loadSession } from '../sync/session.js';
 import { loginPath, linkTo, nextPath, pageAt, replaceAddress } from './address.js';
 import { render, showPage } from './render.js';
 import { parsePath } from './routes.js';
 import { skeleton } from './skeletons.js';
+
+const noMessages = () => ({ errors: {}, notice: null, linkFailed: false });
 
 /* Loads the session and shows what the address asks for: a page, onboarding, sign-in, or an error page. */
 export async function start() {
@@ -20,7 +23,16 @@ export async function start() {
   if (result === 'stale') return result;
 
   S.ui.boot = result === 'error' || result === 'missing' ? result : 'ready';
-  S.ui.auth = null;
+  Object.assign(S.ui, { auth: null, ...noMessages() });
+  const query = new URLSearchParams(location.search);
+  const failed = query.get('error');
+  if (here.auth === 'reset' && S.ui.boot === 'ready' && (result === 'guest' || query.has('token') || failed)) {
+    // The link in a reset email also has to work for someone who is still signed in.
+    Object.assign(S.ui, { auth: 'reset', linkFailed: !query.get('token') });
+    if (S.ui.linkFailed) replaceAddress('/reset');
+    render();
+    return result;
+  }
   if (result === 'missing') replaceAddress(path);
   if (result === 'onboarding' || (result === 'ready' && here.auth === 'onboarding')) {
     S.ui.auth = 'onboarding';
@@ -30,9 +42,14 @@ export async function start() {
     Object.assign(S.ui, { route, params });
     replaceAddress(target.slug ? path : linkTo(route, params));
   } else if (result === 'guest') {
-    const screen = here.auth && here.auth !== 'onboarding' ? here.auth : 'login';
+    let screen = here.auth && here.auth !== 'onboarding' ? here.auth : 'login';
+    if (screen === 'verify' && failed) S.ui.linkFailed = true;
+    else if (screen === 'verify' && query.has('done')) {
+      screen = 'login';
+      S.ui.notice = 'verified';
+    } else if (failed) S.ui.errors = { form: googleProblem(failed) };
     S.ui.auth = screen;
-    if (screen !== here.auth) replaceAddress(loginPath(screen, here.slug && path));
+    replaceAddress(loginPath(screen, here.slug ? path : next));
   }
   render();
   return result;
@@ -47,8 +64,8 @@ export function openAddress() {
     const { route, params } = pageAt(here);
     showPage(route, params);
   } else if (ready && here.auth && (!S.data || here.auth === 'onboarding')) {
-    S.ui.auth = here.auth;
-    S.ui.errors = {};
+    Object.assign(S.ui, { auth: here.auth, ...noMessages() });
+    if (here.auth === 'reset') S.ui.linkFailed = !new URLSearchParams(location.search).get('token');
     render();
   } else start();
 }

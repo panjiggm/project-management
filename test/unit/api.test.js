@@ -30,6 +30,11 @@ it.each([
   expect(failure).toMatchObject({ status, code, message });
 });
 
+it('reads how long to wait after too many attempts', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"message":"Slow down"}', { status: 429, headers: { 'x-retry-after': '42' } }));
+  await expect(api('/api/auth/sign-in/email')).rejects.toMatchObject({ status: 429, retryAfter: 42 });
+});
+
 it('treats a page instead of JSON as a failure', async () => {
   reply(200, '<!doctype html>');
   await expect(api('/api/me')).rejects.toMatchObject({ code: 'UNKNOWN' });
