@@ -10,7 +10,7 @@ UI framework and no runtime dependency.
 
 ## Getting started
 
-Requires Node.js 18 or newer (`.nvmrc` pins 22).
+Requires Node.js 20.19+, 22.13+ or 24+ (`.nvmrc` pins 22).
 
 ```bash
 npm install
