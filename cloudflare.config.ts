@@ -20,14 +20,20 @@ const MODES = {
 export default defineConfig(({ mode }) => {
   const vars = MODES[(mode ?? 'production') as keyof typeof MODES];
   if (!vars) throw new Error(`Unknown mode "${mode}"`);
-  const name = mode === 'staging' ? 'gr8r-studio-staging' : 'gr8r-studio';
+  const live = vars.APP_ENV === 'staging' || vars.APP_ENV === 'production';
+  const name = vars.APP_ENV === 'production' ? 'gr8r-studio' : `gr8r-studio-${vars.APP_ENV}`;
   return {
     worker: {
       name,
       entrypoint,
       compatibilityDate: '2026-12-01',
       assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
-      observability: { enabled: true },
+      // Login and email links only work on APP_URL, so no other address serves the app.
+      domains: live ? [new URL(vars.APP_URL).hostname] : [],
+      workersDev: false,
+      previewUrls: false,
+      // Invocation logs record full URLs, and the reset link has its token in the path.
+      observability: { logs: { enabled: true, invocationLogs: false } },
       exports: { WorkspaceRoom: exports.durableObject({ storage: 'sqlite' }) },
       env: {
         APP_ENV: bindings.text(vars.APP_ENV),
