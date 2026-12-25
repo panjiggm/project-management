@@ -31,7 +31,7 @@ export const S = {
     linkFailed: false, // the link from an email was wrong, used or too old
     providers: null,
     onb: 0,
-    onbData: { use: 'product', team: 'kanban', size: '2-10', ws: '', proj: 'Website Launch', tmpl: 'web', invites: '' },
+    onbData: { use: 'product', team: 'kanban', ws: '', url: '' },
     route: 'home',
     params: {},
     collapsed: false,

@@ -12,6 +12,7 @@ it.each([
   ['an email the server refuses', failure(400, 'INVALID_EMAIL'), { email: 'Enter a valid email, like name@company.com' }],
   ['a weak password', failure(400, 'WEAK_PASSWORD', 'Use more'), { pw: 'Use more' }],
   ['a very long password', failure(400, 'PASSWORD_TOO_LONG'), { pw: 'Use at most 128 characters' }],
+  ['a workspace address in use', failure(409, 'SLUG_TAKEN', 'Taken'), { url: 'Taken' }],
   ['too many attempts', failure(429, 'UNKNOWN', 'Slow', 42), { form: 'Too many attempts. Try again in 42 seconds.' }],
   ['one second left', failure(429, 'UNKNOWN', 'Slow', 1), { form: 'Too many attempts. Try again in 1 second.' }],
   ['too many attempts without a time', failure(429, 'UNKNOWN'), { form: 'Too many attempts. Try again in a minute.' }],

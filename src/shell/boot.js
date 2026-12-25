@@ -1,4 +1,5 @@
 /* ---------- starting the app, and what shows until it has data ---------- */
+import { routeReady } from '../core/features.js';
 import { D, S } from '../core/store.js';
 import { page404, stateFailed } from '../pages/errors.js';
 import { googleProblem } from '../sync/account.js';
@@ -38,7 +39,7 @@ export async function start() {
     S.ui.auth = 'onboarding';
     replaceAddress('/onboarding');
   } else if (result === 'ready') {
-    const { route, params } = pageAt(target.slug ? target : { route: S.prefs.home, params: {} });
+    const { route, params } = pageAt(target.slug ? target : { route: routeReady(S.prefs.home) ? S.prefs.home : 'home', params: {} });
     Object.assign(S.ui, { route, params });
     replaceAddress(target.slug ? path : linkTo(route, params));
   } else if (result === 'guest') {

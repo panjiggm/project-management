@@ -46,13 +46,13 @@ it('opens the page in the address', async () => {
   expect(pages).toEqual(['/teh/settings/password']);
 });
 
-it('opens the page from the preferences when the address names none', async () => {
+it('opens Home when the address names no page and the preferred one is not ready', async () => {
   visit('/');
   S.prefs.home = 'mytasks';
   loadSession.mockImplementation(async slug => signedIn(slug));
   await start();
-  expect(S.ui.route).toBe('mytasks');
-  expect(pages).toEqual(['/kopi/mytasks']);
+  expect(S.ui.route).toBe('home');
+  expect(pages).toEqual(['/kopi']);
 });
 
 it('finds a project by its key', async () => {

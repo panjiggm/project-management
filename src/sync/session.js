@@ -63,6 +63,8 @@ function setPerson(me) {
   openViews(null);
 }
 
+export const createWorkspace = body => api('/api/workspaces', { method: 'POST', body });
+
 let newest = 0;
 
 /* Forgets everything about the person who was signed in. */

@@ -1,4 +1,5 @@
 /* ---------------- MODALS ---------------- */
+import { routeReady } from '../core/features.js';
 import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PICONS } from '../core/constants.js';
@@ -236,12 +237,13 @@ export function confirmModal(m) {
   </div>
   <div class="modal-f"><span class="sp"></span><button class="btn btn-secondary" data-a="closeModal" ${needs ? '' : 'autofocus'}>Cancel</button><button class="btn ${m.danger ? 'btn-danger' : 'btn-primary'}" data-a="confirmOk" ${ok ? '' : 'disabled'}>${esc(m.ok)}</button></div>`;
 }
-export const SHORTCUTS = [
+/* The third value is the page a shortcut needs. */
+const SHORTCUTS = [
   [
     'General',
     [
       ['Command menu', [MOD, 'K']],
-      ['Search', ['/']],
+      ['Search', ['/'], 'search'],
       ['Keyboard shortcuts', ['?']],
       ['Toggle sidebar', ['[']],
       ['Toggle dark mode', [MOD, 'Shift', 'L']],
@@ -251,20 +253,20 @@ export const SHORTCUTS = [
   [
     'Create',
     [
-      ['New task', ['N']],
-      ['New project', ['P']],
-      ['Submit form', [MOD, '↵']],
-      ['Send comment', [MOD, '↵']],
+      ['New task', ['N'], 'tasks'],
+      ['New project', ['P'], 'projects'],
+      ['Submit form', [MOD, '↵'], 'tasks'],
+      ['Send comment', [MOD, '↵'], 'tasks'],
     ],
   ],
   [
     'Navigate',
     [
       ['Go to Home', ['G', 'H']],
-      ['Go to My Tasks', ['G', 'T']],
-      ['Go to Projects', ['G', 'P']],
-      ['Go to Inbox', ['G', 'I']],
-      ['Go to Calendar', ['G', 'C']],
+      ['Go to My Tasks', ['G', 'T'], 'mytasks'],
+      ['Go to Projects', ['G', 'P'], 'projects'],
+      ['Go to Inbox', ['G', 'I'], 'inbox'],
+      ['Go to Calendar', ['G', 'C'], 'calendar'],
       ['Go to Settings', ['G', 'S']],
     ],
   ],
@@ -273,12 +275,19 @@ export const SHORTCUTS = [
     [
       ['Move selection', ['↑', '↓']],
       ['Run command', ['↵']],
-      ['Search mode', ['Tab']],
+      ['Search mode', ['Tab'], 'search'],
     ],
   ],
 ];
+export const readyShortcuts = () =>
+  SHORTCUTS.map(([group, list]) => [group, list.filter(([, , needs]) => !needs || routeReady(needs))]).filter(([, list]) => list.length);
 export function shortcutsModal(H) {
-  return `${H('Keyboard shortcuts')}<div class="modal-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px">${SHORTCUTS.map(([g, list]) => `<div><div class="eyebrow" style="margin-bottom:6px">${g}</div>${list.map(([n, k]) => `<div class="row" style="height:30px;font-size:13px;border-bottom:1px solid var(--divider)"><span class="grow">${n}</span>${k.map((x, i) => `${i && k[0] === 'G' ? '<span class="faint" style="font-size:11px">then</span>' : ''}<kbd>${x}</kbd>`).join('')}</div>`).join('')}</div>`).join('')}</div>`;
+  return `${H('Keyboard shortcuts')}<div class="modal-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px">${readyShortcuts()
+    .map(
+      ([g, list]) =>
+        `<div><div class="eyebrow" style="margin-bottom:6px">${g}</div>${list.map(([n, k]) => `<div class="row" style="height:30px;font-size:13px;border-bottom:1px solid var(--divider)"><span class="grow">${n}</span>${k.map((x, i) => `${i && k[0] === 'G' ? '<span class="faint" style="font-size:11px">then</span>' : ''}<kbd>${x}</kbd>`).join('')}</div>`).join('')}</div>`,
+    )
+    .join('')}</div>`;
 }
 export function filePreviewModal(m, H) {
   const f = m.file;

@@ -1,6 +1,7 @@
 /* ---------- keyboard ---------- */
 import { $, $$ } from '../core/utils.js';
 import { STATUSES } from '../core/constants.js';
+import { routeReady } from '../core/features.js';
 import { S } from '../core/store.js';
 import { go, render } from '../shell/render.js';
 import { closeModal } from '../overlays/modals.js';
@@ -88,6 +89,7 @@ document.addEventListener('keydown', e => {
     }
     if (e.key === 'Tab') {
       e.preventDefault();
+      if (!routeReady('search')) return;
       pl.mode = pl.mode === 'cmd' ? 'search' : 'cmd';
       pl.hl = 0;
       render();
@@ -185,7 +187,7 @@ document.addEventListener('keydown', e => {
   if (gPending && Date.now() - gPending < 1200) {
     gPending = 0;
     const map = { h: 'home', t: 'mytasks', p: 'projects', i: 'inbox', c: 'calendar', s: 'settings', n: 'notifications', a: 'activity', m: 'members' };
-    if (map[k.toLowerCase()]) {
+    if (routeReady(map[k.toLowerCase()])) {
       e.preventDefault();
       go(map[k.toLowerCase()]);
     }
@@ -196,17 +198,17 @@ document.addEventListener('keydown', e => {
     gPending = Date.now();
     return;
   }
-  if (k === '/') {
+  if (k === '/' && routeReady('search')) {
     e.preventDefault();
     A.openSearch();
     return;
   }
-  if (k === 'n' || k === 'N') {
+  if ((k === 'n' || k === 'N') && routeReady('tasks')) {
     e.preventDefault();
     A.newTask();
     return;
   }
-  if (k === 'p' || k === 'P') {
+  if ((k === 'p' || k === 'P') && routeReady('projects')) {
     e.preventDefault();
     A.newProject();
     return;

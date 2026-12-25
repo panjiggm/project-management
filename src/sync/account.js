@@ -35,6 +35,8 @@ export function explain(err) {
       return { email: 'Enter a valid email, like name@company.com' };
     case 'WEAK_PASSWORD':
       return { pw: err.message };
+    case 'SLUG_TAKEN':
+      return { url: err.message };
     case 'PASSWORD_TOO_LONG':
       return { pw: 'Use at most 128 characters' };
   }

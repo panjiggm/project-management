@@ -1,6 +1,7 @@
 /* ---------------- COMMAND PALETTE ---------------- */
 import { MOD, clamp, esc } from '../core/utils.js';
 import { LOGO, ic, wsLogo } from '../core/icons.js';
+import { routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, allTasks, pColor, proj, save, task } from '../core/store.js';
 import { FT, av, hl, stIcon } from '../ui/helpers.js';
@@ -13,10 +14,11 @@ import { A } from '../actions/actions.js';
 
 export function commands() {
   return [
-    { id: 'c-task', name: 'Create task', icon: 'plus', kbd: 'N', run: () => A.newTask(document.body) },
-    { id: 'c-proj', name: 'Create project', icon: 'folder-plus', kbd: 'P', run: () => A.newProject() },
+    { id: 'c-task', needs: 'tasks', name: 'Create task', icon: 'plus', kbd: 'N', run: () => A.newTask(document.body) },
+    { id: 'c-proj', needs: 'projects', name: 'Create project', icon: 'folder-plus', kbd: 'P', run: () => A.newProject() },
     {
       id: 'c-search',
+      needs: 'search',
       name: 'Search workspace',
       icon: 'search',
       kbd: '/',
@@ -26,12 +28,12 @@ export function commands() {
       },
     },
     { id: 'c-home', name: 'Go to Home', icon: 'house', kbd: 'G H', run: () => go('home') },
-    { id: 'c-inbox', name: 'Go to Inbox', icon: 'inbox', kbd: 'G I', run: () => go('inbox') },
-    { id: 'c-my', name: 'Go to My Tasks', icon: 'circle-check', kbd: 'G T', run: () => go('mytasks') },
-    { id: 'c-projs', name: 'Go to Projects', icon: 'folder-kanban', kbd: 'G P', run: () => go('projects') },
-    { id: 'c-cal', name: 'Go to Calendar', icon: 'calendar', kbd: 'G C', run: () => go('calendar') },
-    { id: 'c-tl', name: 'Go to Timeline', icon: 'chart-gantt', run: () => go('timeline') },
-    { id: 'c-mem', name: 'Go to Members', icon: 'users', run: () => go('members') },
+    { id: 'c-inbox', needs: 'inbox', name: 'Go to Inbox', icon: 'inbox', kbd: 'G I', run: () => go('inbox') },
+    { id: 'c-my', needs: 'mytasks', name: 'Go to My Tasks', icon: 'circle-check', kbd: 'G T', run: () => go('mytasks') },
+    { id: 'c-projs', needs: 'projects', name: 'Go to Projects', icon: 'folder-kanban', kbd: 'G P', run: () => go('projects') },
+    { id: 'c-cal', needs: 'calendar', name: 'Go to Calendar', icon: 'calendar', kbd: 'G C', run: () => go('calendar') },
+    { id: 'c-tl', needs: 'timeline', name: 'Go to Timeline', icon: 'chart-gantt', run: () => go('timeline') },
+    { id: 'c-mem', needs: 'members', name: 'Go to Members', icon: 'users', run: () => go('members') },
     { id: 'c-set', name: 'Open settings', icon: 'settings', kbd: 'G S', run: () => go('settings') },
     { id: 'c-app', name: 'Appearance settings', icon: 'palette', run: () => go('settings', { sec: 'appearance' }) },
     {
@@ -50,11 +52,11 @@ export function commands() {
       kbd: MOD + ' ⇧ L',
       run: () => A.toggleDark(),
     },
-    { id: 'c-inv', name: 'Invite member', icon: 'user-plus', run: () => A.invite() },
+    { id: 'c-inv', needs: 'members', name: 'Invite member', icon: 'user-plus', run: () => A.invite() },
     { id: 'c-side', name: 'Toggle sidebar', icon: 'panel-left', kbd: '[', run: () => A.toggleSide() },
     { id: 'c-keys', name: 'Keyboard shortcuts', icon: 'keyboard', kbd: '?', run: () => A.shortcuts() },
     { id: 'c-out', name: 'Sign out', icon: 'log-out', run: () => A.signOut() },
-  ];
+  ].filter(c => !c.needs || routeReady(c.needs));
 }
 export function paletteItems() {
   const pl = S.ui.palette;
@@ -73,7 +75,7 @@ export function paletteItems() {
   if (pl.mode === 'cmd') {
     const cmds = commands().filter(c => !q || c.name.toLowerCase().includes(ql));
     if (!q) {
-      groups.push({ name: 'Suggestions', items: cmds.slice(0, 3).concat(cmds.filter(c => c.id === 'c-dark' || c.id === 'c-ws')) });
+      groups.push({ name: 'Suggestions', items: [...new Set([...cmds.slice(0, 3), ...cmds.filter(c => c.id === 'c-dark' || c.id === 'c-ws')])] });
       const recent = sortTasks(
         allTasks().filter(t => t.assignee === D().me || t.fav),
         { f: 'updated', dir: 1 },
@@ -88,10 +90,11 @@ export function paletteItems() {
           run: () => A.openTask({ dataset: { id: t.id } }),
         })),
       });
-      groups.push({ name: 'Navigation', items: cmds.filter(c => c.id.startsWith('c-') && c.name.startsWith('Go to')) });
-      return groups;
+      groups.push({ name: 'Navigation', items: cmds.filter(c => c.name.startsWith('Go to')) });
+      return groups.filter(g => g.items.length);
     }
     if (cmds.length) groups.push({ name: 'Commands', items: cmds.slice(0, 5) });
+    if (!routeReady('search')) return groups;
   }
   const r = searchAll(q);
   const sc = pl.mode === 'search' ? pl.scope : 'all';
@@ -186,7 +189,14 @@ export function paletteHtml() {
   pl._flat = flat;
   pl.hl = clamp(pl.hl, 0, Math.max(flat.length - 1, 0));
   let idx = 0;
-  const ph = pl.mode === 'search' ? 'Search tasks, projects, people, files, comments…' : pl.mode === 'ws' ? 'Find a workspace…' : 'Type a command or search…';
+  const ph =
+    pl.mode === 'search'
+      ? 'Search tasks, projects, people, files, comments…'
+      : pl.mode === 'ws'
+        ? 'Find a workspace…'
+        : routeReady('search')
+          ? 'Type a command or search…'
+          : 'Type a command…';
   return `<div class="palette" role="dialog" aria-modal="true" aria-label="Command menu">
     <div class="pal-in">${ic(pl.mode === 'search' ? 'search' : 'command', 17)}${pl.mode !== 'cmd' ? `<span class="badge" style="flex-shrink:0">${pl.mode === 'search' ? 'Search' : 'Workspace'}</span>` : ''}<input id="pal-in" data-in="palQ" value="${esc(pl.q)}" placeholder="${ph}" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pi-${pl.hl}"><kbd>Esc</kbd></div>
     ${
@@ -223,8 +233,8 @@ export function paletteHtml() {
                   .join('')}</div>`,
             )
             .join('')
-        : `<div class="empty-state sm"><div class="glyph">${ic('search-x', 18)}</div><h2 class="es-h">No results found</h2><p>Try a different keyword, or press Tab to search everything.</p></div>`
+        : `<div class="empty-state sm"><div class="glyph">${ic('search-x', 18)}</div><h2 class="es-h">No results found</h2><p>Try a different keyword${routeReady('search') ? ', or press Tab to search everything' : ''}.</p></div>`
     }</div>
-    <div class="pal-f"><span><kbd>↑</kbd><kbd>↓</kbd>navigate</span><span><kbd>↵</kbd>select</span>${pl.mode === 'cmd' ? '<span><kbd>Tab</kbd>search mode</span>' : '<span><kbd>⌫</kbd>back to commands</span>'}<span class="sp" style="flex:1"></span><span>${LOGO(12)}</span></div>
+    <div class="pal-f"><span><kbd>↑</kbd><kbd>↓</kbd>navigate</span><span><kbd>↵</kbd>select</span>${pl.mode === 'cmd' ? (routeReady('search') ? '<span><kbd>Tab</kbd>search mode</span>' : '') : '<span><kbd>⌫</kbd>back to commands</span>'}<span class="sp" style="flex:1"></span><span>${LOGO(12)}</span></div>
   </div>`;
 }

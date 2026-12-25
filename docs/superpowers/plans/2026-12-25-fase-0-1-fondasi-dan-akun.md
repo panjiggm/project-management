@@ -601,6 +601,13 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 ### Task 13: Onboarding dan halaman yang belum siap
 
+**Hasil:**
+
+- Aksinya pindah ke `src/actions/onboarding.js`. Workspace dibuat di langkah 3 ("Create workspace"), jadi layar terakhir hanya tampil setelah workspace benar-benar ada.
+- Pilihan ukuran tim dihapus karena jawabannya tidak disimpan di mana pun. Kegunaan yang dipilih hanya menentukan saran tampilan bawaan.
+- Bagian pengaturan `workspace` disembunyikan, karena server belum bisa mengubah workspace.
+- Fase berikutnya membuka halaman dengan menambah namanya di `src/core/features.js`.
+
 **Files:**
 
 - Create: `src/core/features.js`, `test/unit/features.test.js`, `test/e2e/onboarding.spec.js`
@@ -611,21 +618,25 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 - Consumes: `toSlug`, `slugProblem`, `POST /api/workspaces`, `go`.
 - Produces: `routeReady(route: string): boolean`; `settingReady(sec: string): boolean`; `PROTOTYPE: boolean` (bernilai `import.meta.env.DEV`).
 
-- [ ] **Step 1: Tulis tes yang gagal.** Unit: `home` dan `settings` siap, sedangkan `projects`, `tasks`, `inbox`, `files`, dan `members` belum; bagian pengaturan `profile`, `appearance`, `language`, `datetime`, `preferences`, `shortcuts`, `password`, dan `sessions` siap, sedangkan `plan`, `payment`, `invoices`, dan `2fa` belum. Browser:
+- [x] **Step 1: Tulis tes yang gagal.** Unit: `home` dan `settings` siap, sedangkan `projects`, `tasks`, `inbox`, `files`, dan `members` belum; bagian pengaturan `profile`, `appearance`, `language`, `datetime`, `preferences`, `shortcuts`, `password`, dan `sessions` siap, sedangkan `plan`, `payment`, `invoices`, dan `2fa` belum. Browser:
   1. Pengguna baru mengisi nama workspace → masuk ke `/<slug>` → refresh → tetap di workspace itu.
   2. Nama `株式会社` → field URL kosong dan pengguna diminta mengisinya sebelum lanjut.
   3. Slug yang sudah dipakai → `That URL is taken. Try another.` di bawah field URL, dan isian lain tidak hilang.
   4. Klik ganda pada tombol terakhir → hanya satu workspace dibuat.
 
-- [ ] **Step 2: Jalankan.** Expected: FAIL.
+- [x] **Step 2: Jalankan.** Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** Langkah onboarding di fase ini: kegunaan, workspace, tampilan bawaan, selesai. Langkah project dan undangan dilewati, dan penghitung langkah menyesuaikan. Awalan URL menampilkan `location.host`. Route yang belum siap tidak tampil di sidebar, command palette, dan pintasan keyboard, dan membuka URL-nya langsung menampilkan halaman 404 yang ada. Kontrol prototipe hanya tampil jika `PROTOTYPE`. Halaman Home untuk workspace tanpa project menampilkan sapaan dan keadaan kosong, tanpa tombol yang belum berfungsi.
+- [x] **Step 3: Implementasikan.** Langkah onboarding di fase ini: kegunaan, workspace, tampilan bawaan, selesai. Langkah project dan undangan dilewati, dan penghitung langkah menyesuaikan. Awalan URL menampilkan `location.host`. Route yang belum siap tidak tampil di sidebar, command palette, dan pintasan keyboard, dan membuka URL-nya langsung menampilkan halaman 404 yang ada. Kontrol prototipe hanya tampil jika `PROTOTYPE`. Halaman Home untuk workspace tanpa project menampilkan sapaan dan keadaan kosong, tanpa tombol yang belum berfungsi.
 
-- [ ] **Step 4: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. **Commit** `Create the first workspace during onboarding`.
+- [x] **Step 4: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. **Commit** `Create the first workspace during onboarding`.
 
 ---
 
 ### Task 14: Pengaturan akun
+
+**Catatan dari Task 13:**
+
+- Profile, Password, dan Sessions sudah tampil tetapi belum tersambung. Form password masih menampilkan "Password updated" tanpa mengubah apa pun, jadi jangan deploy sebelum task ini selesai.
 
 **Files:**
 

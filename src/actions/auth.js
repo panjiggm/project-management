@@ -25,7 +25,7 @@ function renderKeeping() {
     if (el) Object.assign(el, was);
   }
 }
-function showErrors(errors) {
+export function showErrors(errors) {
   S.ui.errors = errors;
   renderKeeping();
   $('.auth input.is-error')?.focus();
@@ -39,7 +39,7 @@ function openScreen(screen) {
 
 /* One request at a time, so a double click counts once. Answers true when it worked and the person is still on the same screen. */
 let busy = false;
-async function send(buttonId, request) {
+export async function send(buttonId, request) {
   if (busy) return false;
   busy = true;
   const screen = S.ui.auth;
