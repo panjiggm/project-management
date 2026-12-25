@@ -1,4 +1,4 @@
-# Projects
+# Assist Projects
 
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
@@ -6,7 +6,7 @@ board / list / table / calendar / timeline / files views, members, teams, activi
 Built with plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). There is no
 UI framework and no runtime dependency.
 
-![Projects home dashboard](docs/preview.png)
+![Assist Projects home dashboard](docs/preview.png)
 
 ## Getting started
 

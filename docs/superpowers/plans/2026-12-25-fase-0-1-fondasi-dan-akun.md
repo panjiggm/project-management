@@ -203,7 +203,7 @@ it('escapes the name in the HTML body', () => {
 
 - [ ] **Step 2: Jalankan** `npm test -- email`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `staging` dan `production` memanggil `env.EMAIL.send()` dengan `from: env.EMAIL_FROM`. Subjek: `Verify your email for Projects` dan `Reset your Projects password`. Kegagalan kirim dicatat dengan `code`-nya saja lalu dilempar sebagai `ApiError(502, 'EMAIL_FAILED', "We couldn't send the email. Try again in a minute.")`.
+- [ ] **Step 3: Implementasikan.** `staging` dan `production` memanggil `env.EMAIL.send()` dengan `from: env.EMAIL_FROM`. Subjek: `Verify your email for Assist Projects` dan `Reset your Assist Projects password`. Kegagalan kirim dicatat dengan `code`-nya saja lalu dilempar sebagai `ApiError(502, 'EMAIL_FAILED', "We couldn't send the email. Try again in a minute.")`.
 
 - [ ] **Step 4: Sambungkan** ke `emailVerification.sendVerificationEmail` dan `emailAndPassword.sendResetPassword`.
 

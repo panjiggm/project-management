@@ -14,7 +14,7 @@ it('sends a verification link on sign-up', async () => {
   await signUp('budi@mail.com');
   expect(outbox).toHaveLength(1);
   expect(outbox[0].to).toBe('budi@mail.com');
-  expect(outbox[0].subject).toBe('Verify your email for Projects');
+  expect(outbox[0].subject).toBe('Verify your email for Assist Projects');
   expect(outbox[0].text).toContain('https://app.test/api/auth/verify-email?token=');
 });
 
@@ -32,7 +32,7 @@ it('sends a reset link on request', async () => {
   const r = await api('/api/auth/request-password-reset', { method: 'POST', body: { email: 'budi@mail.com', redirectTo: '/reset' } });
   expect(r.status).toBe(200);
   expect(outbox).toHaveLength(1);
-  expect(outbox[0].subject).toBe('Reset your Projects password');
+  expect(outbox[0].subject).toBe('Reset your Assist Projects password');
   expect(outbox[0].text).toContain('https://app.test/api/auth/reset-password/');
 });
 
