@@ -5,3 +5,4 @@ package-lock.json
 .wrangler/
 .superpowers/
 .impeccable/
+migrations/meta/

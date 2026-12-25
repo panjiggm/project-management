@@ -11,3 +11,4 @@ __MACOSX/
 .superpowers/
 test-results/
 playwright-report/
+!.dev.vars.example

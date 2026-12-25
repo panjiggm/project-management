@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local development. .dev.vars is never committed.
+# Generate the secret with: openssl rand -base64 32
+BETTER_AUTH_SECRET=

@@ -1,10 +1,21 @@
-import { cloudflareTest } from '@cloudflare/vitest-plugin';
+import path from 'node:path';
+import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
+
+const worker = cloudflareTest(async () => ({
+  config: true,
+  miniflare: {
+    bindings: {
+      TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
+      BETTER_AUTH_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+    },
+  },
+}));
 
 export default defineConfig({
   test: {
     projects: [
-      { plugins: [cloudflareTest({ config: true })], test: { name: 'worker', include: ['test/worker/**/*.test.js'] } },
+      { plugins: [worker], test: { name: 'worker', include: ['test/worker/**/*.test.js'], setupFiles: ['test/worker/setup.js'] } },
       { test: { name: 'unit', environment: 'node', include: ['test/unit/**/*.test.js'] } },
     ],
   },

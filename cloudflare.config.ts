@@ -1,12 +1,20 @@
 import { bindings, defineConfig } from 'cf/config';
 import * as entrypoint from './worker/index.js' with { type: 'cf-worker' };
 
+/* Made up: it only names the simulated database on this computer. "npm run db:migrate:local" uses the same value. */
+const LOCAL_DB = { id: '00000000-0000-4000-8000-000000000001', name: 'gr8r-local' };
+
 /* One complete Worker per mode. Secrets are declared here and set outside the repository. */
 const MODES = {
-  development: { APP_ENV: 'development', APP_URL: 'http://localhost:5173', EMAIL_FROM: 'dev@localhost.test' },
-  test: { APP_ENV: 'test', APP_URL: 'https://app.test', EMAIL_FROM: 'test@app.test' },
-  staging: { APP_ENV: 'staging', APP_URL: 'https://projects-staging.assistlabs.co', EMAIL_FROM: 'noreply@projects.assistlabs.co' },
-  production: { APP_ENV: 'production', APP_URL: 'https://projects.assistlabs.co', EMAIL_FROM: 'noreply@projects.assistlabs.co' },
+  development: { APP_ENV: 'development', APP_URL: 'http://localhost:5173', EMAIL_FROM: 'dev@localhost.test', db: LOCAL_DB },
+  test: { APP_ENV: 'test', APP_URL: 'https://app.test', EMAIL_FROM: 'test@app.test', db: LOCAL_DB },
+  staging: {
+    APP_ENV: 'staging',
+    APP_URL: 'https://projects-staging.assistlabs.co',
+    EMAIL_FROM: 'noreply@projects.assistlabs.co',
+    db: { name: 'gr8r-staging' },
+  },
+  production: { APP_ENV: 'production', APP_URL: 'https://projects.assistlabs.co', EMAIL_FROM: 'noreply@projects.assistlabs.co', db: { name: 'gr8r' } },
 } as const;
 
 export default defineConfig(({ mode }) => {
@@ -24,6 +32,8 @@ export default defineConfig(({ mode }) => {
         APP_URL: bindings.text(vars.APP_URL),
         EMAIL_FROM: bindings.text(vars.EMAIL_FROM),
         SIGNUP_MODE: bindings.text('restricted'),
+        BETTER_AUTH_SECRET: bindings.secret(),
+        DB: bindings.d1(vars.db),
       },
     },
   };

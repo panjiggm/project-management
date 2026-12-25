@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "auth generate --config scripts/auth-schema.config.js --output worker/db/auth-schema.ts -y && prettier --write worker/db/auth-schema.ts && drizzle-kit generate",
+    "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"
