@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => {
         SIGNUP_MODE: bindings.text('restricted'),
         BETTER_AUTH_SECRET: bindings.secret(),
         DB: bindings.d1(vars.db),
+        EMAIL: bindings.sendEmail({ allowedSenderAddresses: [vars.EMAIL_FROM] }),
       },
     },
   };
