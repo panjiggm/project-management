@@ -4,7 +4,7 @@ import { ic, wsLogo } from '../core/icons.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, allTasks, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
 import { av } from '../ui/helpers.js';
-import { ROUTE_NAMES } from './render.js';
+import { ROUTE_NAMES } from './routes.js';
 import { skeleton } from './skeletons.js';
 import { pageHome } from '../pages/home.js';
 import { pageOverview } from '../pages/overview.js';
@@ -64,7 +64,7 @@ export function renderPage() {
       states: pageStates,
       archive: pageArchive,
     };
-    return (P[r] || page404)();
+    return (Object.hasOwn(P, r) ? P[r] : page404)();
   } catch (e) {
     console.error(e);
     return stateFailed();

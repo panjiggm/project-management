@@ -56,12 +56,12 @@ import './actions/subtasks.js';
 import './actions/archive.js';
 import { S, D } from './core/store.js';
 import { A } from './actions/actions.js';
-import { ROUTE_NAMES, render, go } from './shell/render.js';
-import { start } from './shell/boot.js';
+import { render, go } from './shell/render.js';
+import { openAddress, start } from './shell/boot.js';
 import { flushPrefs, onPrefsFailed } from './sync/prefs.js';
 import { toast } from './ui/toast.js';
 
-(async function init() {
+(function init() {
   document.documentElement.lang = 'en';
   if (!document.getElementById('sr-live')) {
     const l = document.createElement('div');
@@ -70,13 +70,10 @@ import { toast } from './ui/toast.js';
     l.setAttribute('aria-live', 'polite');
     document.body.appendChild(l);
   }
-  const h = (location.hash || '').slice(1);
-  const authRoutes = ['login', 'signup', 'forgot', 'reset', 'verify'];
-  if (authRoutes.includes(h)) S.ui.auth = h;
-  S.ui.route = ROUTE_NAMES[h] ? h : null; // null: open the page chosen in the preferences
   onPrefsFailed(() => toast("Your preference couldn't be saved. We'll try again with your next change.", { kind: 'err' }));
   addEventListener('pagehide', flushPrefs);
-  await start();
+  addEventListener('popstate', openAddress);
+  start();
 })();
 
 // Dev-only handle for debugging and screenshot tooling; stripped from production builds.

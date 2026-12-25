@@ -8,6 +8,7 @@ import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast } from '../ui/toast.js';
 import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
+import { linkTo, pushAddress, setAuth } from '../shell/address.js';
 import { start } from '../shell/boot.js';
 import { viewOf } from '../shell/view-engine.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
@@ -175,9 +176,12 @@ A.go = el => {
   go(r, p, { tab: tabOnly });
 };
 A.back = () => {
-  const h = S.ui.history.pop();
-  if (h) go(h.route, h.params, { back: true });
+  if (history.state?.n) history.back();
   else go('home');
+};
+A.ownHome = () => {
+  pushAddress('/');
+  start();
 };
 A.reload = () => (S.ui.boot === 'error' ? start() : render());
 A.openProject = el => go('project', { id: el.dataset.id, tab: S.prefs.defaultTab || 'board' });
@@ -452,17 +456,14 @@ A.copyLink = el => {
   S.ui.pop = null;
   render();
   const d = el.dataset;
-  const path =
-    d.id && task(d.id)
-      ? `task/${task(d.id).key}`
-      : d.pid
-        ? `project/${proj(d.pid).key.toLowerCase()}`
-        : d.fid
-          ? `file/${d.fid}`
-          : d.id && proj(d.id)
-            ? `project/${proj(d.id).key.toLowerCase()}`
-            : '';
-  copy(`${location.origin}/${D().ws.url}/${path}`);
+  const file = D().files.find(f => f.id === d.fid);
+  const pid = d.pid || file?.project || d.id;
+  const path = task(d.id)
+    ? linkTo('task', { key: task(d.id).key })
+    : proj(pid)
+      ? linkTo('project', { id: pid, tab: file ? 'files' : undefined })
+      : linkTo('home');
+  copy(location.origin + path);
 };
 A.copyText = el => copy(el.dataset.text, 'Copied to clipboard');
 A.copyEmail = el => {
@@ -1744,13 +1745,14 @@ A.setSearch = el => {
 /* workspace, account, prototype controls */
 A.switchWs = async el => {
   const w = D().workspaces.find(x => x.id === el.dataset.v);
-  Object.assign(S.ui, { pop: null, drawer: null, route: 'home', params: {}, history: [] });
-  if ((await start(w.url)) !== 'ready') return;
+  Object.assign(S.ui, { pop: null, drawer: null });
+  pushAddress('/' + w.url);
+  if ((await start()) !== 'ready') return;
   toast(`Switched to ${w.name}`);
 };
 A.newWorkspace = () => {
   S.ui.pop = null;
-  S.ui.auth = 'onboarding';
+  setAuth('onboarding');
   S.ui.onb = 1;
   S.ui.onbData.ws = '';
   S.ui.onbData.url = '';
@@ -1761,7 +1763,7 @@ A.signOut = () => {
   S.ui.palette = null;
   S.ui.drawer = null;
   S.ui.modals = [];
-  S.ui.auth = 'login';
+  setAuth('login');
   S.ui.errors = {};
   render();
 };
@@ -1772,7 +1774,7 @@ A.shortcuts = () => {
 };
 A.startOnboarding = () => {
   S.ui.pop = null;
-  S.ui.auth = 'onboarding';
+  setAuth('onboarding');
   S.ui.onb = 0;
   render();
 };
@@ -2035,7 +2037,7 @@ A.changePlan = el => {
 
 /* auth */
 A.auth = el => {
-  S.ui.auth = el.dataset.v;
+  setAuth(el.dataset.v);
   S.ui.errors = {};
   S.ui.pwNew = '';
   render();
@@ -2093,7 +2095,7 @@ A.doSignup = () => {
     return;
   }
   loadingBtn('signup-btn', 800, () => {
-    S.ui.auth = 'verify';
+    setAuth('verify');
     startResend();
     render();
   });
@@ -2119,7 +2121,7 @@ A.resend = el => {
   } else toast(`Reset link sent to ${S.ui.af.email}`);
 };
 A.verified = () => {
-  S.ui.auth = 'onboarding';
+  setAuth('onboarding');
   S.ui.onb = 0;
   S.ui.onbData.ws = '';
   S.ui.onbData.url = '';
@@ -2135,7 +2137,7 @@ A.doForgot = () => {
     return;
   }
   loadingBtn('forgot-btn', 700, () => {
-    S.ui.auth = 'forgot-sent';
+    setAuth('forgot-sent');
     render();
   });
 };
@@ -2150,7 +2152,7 @@ A.doReset = () => {
     return;
   }
   loadingBtn('reset-btn', 700, () => {
-    S.ui.auth = 'reset-done';
+    setAuth('reset-done');
     S.ui.pwNew = '';
     render();
   });
@@ -2220,8 +2222,9 @@ A.onbNext = el => {
   setTimeout(() => $('.auth input')?.focus(), 20);
 };
 A.onbExit = () => {
+  if (!S.data) return;
   S.ui.auth = null;
-  render();
+  go(S.ui.route || 'home', S.ui.params);
 };
 A.onbFinish = () => {
   if (!S.data) {

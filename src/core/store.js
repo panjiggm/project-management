@@ -31,7 +31,6 @@ export const S = {
     onbData: { use: 'product', team: 'kanban', size: '2-10', ws: '', proj: 'Website Launch', tmpl: 'web', invites: '' },
     route: 'home',
     params: {},
-    history: [],
     collapsed: false,
     mnav: false,
     expanded: {},

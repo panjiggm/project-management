@@ -1,21 +1,86 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { S } from '../../src/core/store.js';
 
 const loadSession = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/session.js', () => ({ loadSession }));
-vi.mock('../../src/shell/render.js', () => ({ render: () => {} }));
+vi.mock('../../src/shell/render.js', () => ({ render: () => {}, showPage: (route, params) => Object.assign(S.ui, { route, params }) }));
 vi.mock('../../src/shell/skeletons.js', () => ({ skeleton: () => '' }));
-vi.mock('../../src/pages/errors.js', () => ({ stateFailed: () => '' }));
-const { start } = await import('../../src/shell/boot.js');
+vi.mock('../../src/pages/errors.js', () => ({ stateFailed: () => '', page404: () => '' }));
+const { openAddress, start } = await import('../../src/shell/boot.js');
+
+/* The address bar and its history, as far as the app uses them. */
+let pages;
+const visit = path => {
+  pages = [path];
+  const url = new URL(path, 'https://app.test');
+  vi.stubGlobal('location', { origin: url.origin, pathname: url.pathname, search: url.search });
+};
+const address = () => location.pathname + location.search;
+const go = path => Object.assign(location, { pathname: path.split('?')[0], search: path.includes('?') ? path.slice(path.indexOf('?')) : '' });
+/* What loading a workspace leaves behind. */
+const signedIn = slug => {
+  S.data = { ws: { url: slug ?? 'kopi' }, projects: [{ id: 'p9', key: 'WEB' }] };
+  return 'ready';
+};
 
 beforeEach(() => {
   loadSession.mockReset();
-  S.ui.auth = null;
+  Object.assign(S, { data: null });
+  Object.assign(S.ui, { auth: null, route: null, params: {}, boot: 'loading' });
+  S.prefs.home = 'home';
+  vi.stubGlobal('history', {
+    state: null,
+    pushState: (_, __, path) => (pages.push(path), go(path)),
+    replaceState: (_, __, path) => ((pages[pages.length - 1] = path), go(path)),
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it('opens the page in the address', async () => {
+  visit('/teh/settings/password');
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(loadSession).toHaveBeenCalledWith('teh');
+  expect(S.ui).toMatchObject({ boot: 'ready', auth: null, route: 'settings', params: { sec: 'password' } });
+  expect(pages).toEqual(['/teh/settings/password']);
+});
+
+it('opens the page from the preferences when the address names none', async () => {
+  visit('/');
+  S.prefs.home = 'mytasks';
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui.route).toBe('mytasks');
+  expect(pages).toEqual(['/kopi/mytasks']);
+});
+
+it('finds a project by its key', async () => {
+  visit('/kopi/project/web/list');
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui.params).toEqual({ id: 'p9', tab: 'list' });
+});
+
+it('keeps an address without a page, so it can be corrected', async () => {
+  visit('/kopi/nowhere');
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui.route).toBe('notfound');
+  expect(pages).toEqual(['/kopi/nowhere']);
+});
+
+it('says a workspace was not found and keeps its address', async () => {
+  visit('/rahasia/tasks');
+  loadSession.mockResolvedValue('missing');
+  await start();
+  expect(S.ui.boot).toBe('missing');
+  expect(pages).toEqual(['/rahasia/tasks']);
 });
 
 it('tries the same workspace again after a failure', async () => {
-  loadSession.mockResolvedValueOnce('error').mockResolvedValueOnce('ready');
-  await start('teh');
+  visit('/teh');
+  loadSession.mockResolvedValueOnce('error').mockImplementationOnce(async slug => signedIn(slug));
+  await start();
   expect(S.ui.boot).toBe('error');
   await start();
   expect(loadSession.mock.calls).toEqual([['teh'], ['teh']]);
@@ -23,13 +88,61 @@ it('tries the same workspace again after a failure', async () => {
 });
 
 it.each([
-  ['guest', null, 'login'],
-  ['guest', 'signup', 'signup'],
-  ['onboarding', 'login', 'onboarding'],
-  ['ready', 'login', null],
-])('after "%s" on screen %s it shows %s', async (result, before, after) => {
-  loadSession.mockResolvedValue(result);
-  S.ui.auth = before;
+  ['/', 'login', '/login'],
+  ['/onboarding', 'login', '/login'],
+  ['/signup', 'signup', '/signup'],
+  ['/kopi/settings/password', 'login', '/login?next=%2Fkopi%2Fsettings%2Fpassword'],
+])('shows someone who is signed out at %s the %s screen', async (from, screen, to) => {
+  visit(from);
+  loadSession.mockResolvedValue('guest');
   await start();
-  expect(S.ui.auth).toBe(after);
+  expect(S.ui.auth).toBe(screen);
+  expect(address()).toBe(to);
+});
+
+it.each([
+  ['/login?next=%2Fteh%2Fsettings%2Fpassword', '/teh/settings/password'],
+  ['/login?next=https%3A%2F%2Fevil.test', '/kopi'],
+  ['/login?next=%2Flogin', '/kopi'],
+  ['/signup', '/kopi'],
+])('takes someone who signed in from %s to %s', async (from, to) => {
+  visit(from);
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui.auth).toBeNull();
+  expect(pages).toEqual([to]);
+});
+
+it.each(['onboarding', 'ready'])('shows onboarding at its address when the session is "%s"', async result => {
+  visit('/onboarding');
+  loadSession.mockImplementation(async () => (result === 'ready' ? signedIn() : result));
+  await start();
+  expect(S.ui.auth).toBe('onboarding');
+  expect(pages).toEqual(['/onboarding']);
+});
+
+it('leaves everything to the newer call when two overlap', async () => {
+  visit('/teh');
+  loadSession.mockResolvedValue('stale');
+  await start();
+  expect(S.ui.boot).toBe('loading');
+});
+
+it('shows another page of the open workspace without loading it again, and adds no history', () => {
+  visit('/kopi/members');
+  signedIn('kopi');
+  S.ui.boot = 'ready';
+  openAddress();
+  expect(S.ui.route).toBe('members');
+  expect(loadSession).not.toHaveBeenCalled();
+  expect(pages).toEqual(['/kopi/members']);
+});
+
+it('loads the workspace when the address moves to another one', () => {
+  visit('/teh/members');
+  signedIn('kopi');
+  S.ui.boot = 'ready';
+  loadSession.mockResolvedValue('stale');
+  openAddress();
+  expect(loadSession).toHaveBeenCalledWith('teh');
 });

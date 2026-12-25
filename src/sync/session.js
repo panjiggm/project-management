@@ -62,19 +62,26 @@ function setPerson(me) {
   openViews(null);
 }
 
-/* Fills S for whoever is signed in. Without a slug, or with one they can't open, their first workspace is used. */
+let newest = 0;
+
+/* Fills S for whoever is signed in. Without a slug their first workspace is used.
+   When calls overlap only the last one counts. The others answer "stale" and change nothing. */
 export async function loadSession(slug) {
+  const call = ++newest;
   try {
     const me = await api('/api/me');
-    const chosen = me.workspaces.find(w => w.slug === slug) ?? me.workspaces[0];
+    const chosen = slug ? me.workspaces.find(w => w.slug === slug) : me.workspaces[0];
     const opened = chosen && (await api(`/api/w/${chosen.slug}`));
+    if (call !== newest) return 'stale';
     setPerson(me);
+    if (slug && !opened) return 'missing';
     if (!opened) return 'onboarding';
     S.data = emptyData({ ...opened, workspaces: me.workspaces, notifPrefs: me.notifPrefs });
     S.prefs.title = S.data.members.find(m => m.id === S.data.me)?.title ?? '';
     openViews(`${me.user.id}:${chosen.id}`);
     return 'ready';
   } catch (err) {
+    if (call !== newest) return 'stale';
     if (err.status !== 401) return 'error';
     setPerson(null);
     return 'guest';

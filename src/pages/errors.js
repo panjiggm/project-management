@@ -3,8 +3,9 @@ import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { mem } from '../core/store.js';
 
-export function page404() {
-  return `<div class="fullstate"><div class="box"><div class="empty-state" style="padding:0"><div class="glyph">${ic('file-question', 20)}</div></div><span class="code">ERROR 404</span><h1>Page not found</h1><p>The page you're looking for was moved, deleted, or never existed. Check the link or head back home.</p><div class="row"><button class="btn btn-secondary" data-a="back">${ic('arrow-left', 14)}Go back</button><button class="btn btn-primary" data-a="go" data-r="home">Go to Home</button></div></div></div>`;
+/* Outside a workspace the only way on is the person's own Home. */
+export function page404(booting = false) {
+  return `<div class="fullstate"><div class="box"><div class="empty-state" style="padding:0"><div class="glyph">${ic('file-question', 20)}</div></div><span class="code">ERROR 404</span><h1>Page not found</h1><p>The page you're looking for was moved, deleted, or never existed. Check the link or head back home.</p><div class="row">${booting ? '' : `<button class="btn btn-secondary" data-a="back">${ic('arrow-left', 14)}Go back</button>`}<button class="btn btn-primary" data-a="${booting ? 'ownHome' : 'go'}" data-r="home">Go to Home</button></div></div></div>`;
 }
 export function stateDenied(p) {
   const lead = mem(p?.lead);

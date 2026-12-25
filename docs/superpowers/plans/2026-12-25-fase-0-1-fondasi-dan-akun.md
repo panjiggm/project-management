@@ -508,14 +508,14 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
 
 **Files:**
 
-- Create: `src/shell/routes.js`, `test/unit/routes.test.js`
+- Create: `src/shell/routes.js`, `src/shell/address.js` (`linkTo`, `pushAddress`, `replaceAddress`, `setAuth`), `test/unit/routes.test.js`
 - Modify: `src/shell/render.js` (`go`), `src/main.js`, `src/actions/actions.js` (`A.back`, `A.auth`, `A.copyLink`)
 
 **Interfaces:**
 
 - Produces: `parsePath(pathname: string): { auth?, slug?, route?, params }`; `pathFor(slug, route, params): string`; `safeNext(value: string | null): string | null`.
 
-- [ ] **Step 1: Tulis tes yang gagal**
+- [x] **Step 1: Tulis tes yang gagal**
 
 ```js
 it.each([
@@ -533,11 +533,11 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 `roundTrip` adalah helper tes yang memanggil `parsePath` lalu `pathFor` (atau `/<auth>` untuk layar login).
 
-- [ ] **Step 2: Jalankan** `npm test -- routes`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test -- routes`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `loadSession(slug)` sekarang membuka workspace pertama jika slug tidak dikenal. Untuk slug dari URL, tampilkan halaman 404. `go()` memakai `history.pushState`, `popstate` merender ulang tanpa menambah riwayat, dan `A.back` memakai riwayat browser. `copyLink` memakai `location.origin`. Route project dan task sudah dikenali, tetapi baru berfungsi penuh di fase 2.
+- [x] **Step 3: Implementasikan.** `loadSession(slug)` sekarang membuka workspace pertama jika slug tidak dikenal. Untuk slug dari URL, tampilkan halaman 404. `go()` memakai `history.pushState`, `popstate` merender ulang tanpa menambah riwayat, dan `A.back` memakai riwayat browser. `copyLink` memakai `location.origin`. Route project dan task sudah dikenali, tetapi baru berfungsi penuh di fase 2.
 
-- [ ] **Step 4: Jalankan** `npm test`, lalu cek di browser bahwa Back, Forward, dan Refresh mempertahankan halaman. **Commit** `Use real URLs`.
+- [x] **Step 4: Jalankan** `npm test`, lalu cek di browser bahwa Back, Forward, dan Refresh mempertahankan halaman. **Commit** `Use real URLs`.
 
 ---
 
@@ -557,6 +557,11 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 - `enterApp` dan `A.onbFinish` menampilkan pesan sementara "isn't connected yet". Ganti dengan `start()` setelah login (Task 12) dan setelah workspace dibuat (Task 13).
 - `A.signOut` belum mengakhiri sesi di server, jadi memuat ulang halaman masih membuka app.
+
+**Catatan dari Task 11:**
+
+- Pindah layar login memakai `setAuth(layar)`, supaya alamatnya ikut berubah. `start()` membaca alamat dan `next`, jadi cukup panggil `start()` setelah login berhasil.
+- `start()` membawa orang yang masih punya sesi dari `/reset` ke Home. Link reset password harus tetap membuka form reset.
 
 **Files:**
 

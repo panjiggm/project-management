@@ -122,3 +122,27 @@ it('survives view settings it cannot read', async () => {
   expect(await loadSession()).toBe('ready');
   expect(S.views).toEqual({});
 });
+
+it.each([
+  ['they do not belong to', [kopi]],
+  ['when they have none', []],
+])('does not open a workspace %s', async (_, workspaces) => {
+  server['/api/me'][1].workspaces = workspaces;
+  expect(await loadSession('rahasia')).toBe('missing');
+  expect(D()).toBeNull();
+  expect(S.prefs.name).toBe('Budi Santoso');
+});
+
+it('ignores an answer that arrives after a newer request', async () => {
+  let answer;
+  const real = fetch.getMockImplementation();
+  fetch.mockImplementationOnce(async path => {
+    await new Promise(resolve => (answer = resolve));
+    return real(path);
+  });
+  const older = loadSession('kopi');
+  expect(await loadSession('teh')).toBe('ready');
+  answer();
+  expect(await older).toBe('stale');
+  expect(D().ws.name).toBe('Teh');
+});
