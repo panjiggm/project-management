@@ -365,7 +365,8 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 **Catatan dari review Task 1–5:**
 
 - Batas percobaan sudah aktif, tetapi hitungannya masih di memori. Task ini memindahkannya ke database.
-- Pertimbangkan ulang `autoSignInAfterVerification`. Jika orang lain mendaftar ulang dengan email yang sama setelah pemiliknya, link terbaru mengaktifkan password orang itu. Meminta password setelah verifikasi membuat pemiliknya langsung sadar.
+- Keputusan pemilik proyek, 25 Desember 2026: setelah verifikasi, pengguna login dengan password. Jika orang lain mendaftar ulang dengan email yang sama, link terbaru mengaktifkan password orang itu, dan login manual membuat pemiliknya langsung sadar.
+- Akun Google yang emailnya belum terverifikasi di Google ditolak dengan `EMAIL_NOT_VERIFIED`, karena alamat itu bisa milik orang lain.
 - Tambahkan tes lewat route callback Google yang memeriksa redirect `error=SIGNUP_NOT_ALLOWED`.
 
 **Files:**
@@ -377,7 +378,7 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 
 - Produces: `passwordProblem(pw: string): string | null` dari `shared/password.js`, yang mengembalikan `Use at least 10 characters, including a number or symbol` atau `null`.
 
-- [ ] **Step 1: Tulis tes yang gagal,** satu tes per baris, semuanya lewat endpoint HTTP:
+- [x] **Step 1: Tulis tes yang gagal,** satu tes per baris, semuanya lewat endpoint HTTP:
 
 | Tes                                                              | Harapan                                                 |
 | ---------------------------------------------------------------- | ------------------------------------------------------- |
@@ -392,13 +393,13 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 | Token verifikasi berumur 24 jam + 1 detik, reset 1 jam + 1 detik | Ditolak                                                 |
 | Percobaan login ke-6 dalam 60 detik dari IP yang sama            | 429                                                     |
 
-- [ ] **Step 2: Jalankan** `npm test`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan** lewat opsi Better Auth: `session.expiresIn` 30 hari, `emailVerification.expiresIn` 86400, `autoSignInAfterVerification: true`, `resetPasswordTokenExpiresIn` 3600, `revokeSessionsOnPasswordReset: true`, dan `rateLimit` dengan `enabled: true`, `storage: 'database'`, serta aturan `/sign-in/email` 5 kali per 60 detik. Hook `before` memanggil `passwordProblem` pada daftar, reset, dan ganti password. Buat migrasi untuk tabel rate limit.
+- [x] **Step 3: Implementasikan** lewat opsi Better Auth: `session.expiresIn` 30 hari, `emailVerification.expiresIn` 86400, `autoSignInAfterVerification: false`, `resetPasswordTokenExpiresIn` 3600, `revokeSessionsOnPasswordReset: true`, dan `rateLimit` dengan `enabled: true`, `storage: 'database'`, serta aturan `/sign-in/email` 5 kali per 60 detik. Hook `before` memanggil `passwordProblem` pada daftar, reset, dan ganti password. Buat migrasi untuk tabel rate limit.
 
-- [ ] **Step 4: Tambahkan Google** hanya jika `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` terisi.
+- [x] **Step 4: Tambahkan Google** hanya jika `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` terisi.
 
-- [ ] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Enforce login, session and reset rules`.
+- [x] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Enforce login, session and reset rules`.
 
 ---
 
@@ -541,6 +542,11 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 - Selalu kirim `errorCallbackURL` untuk Google. Tanpa itu, pengguna yang ditolak melihat halaman error bawaan Better Auth.
 - Hapus spasi di awal dan akhir email sebelum dikirim, karena server menolaknya sebagai email tidak valid.
 
+**Catatan dari Task 7:**
+
+- Setelah verifikasi, tampilkan form login dengan pesan bahwa email sudah terverifikasi. "I've verified my email" juga menuju form login.
+- Tampilkan pesan yang jelas untuk `WEAK_PASSWORD`, status 429 (tanpa `code`, sisa detik di header `X-Retry-After`), serta kembalian Google `EMAIL_NOT_VERIFIED` dan `account_not_linked`. Yang terakhir berarti email itu sudah terdaftar dengan password tetapi belum diverifikasi.
+
 **Files:**
 
 - Modify: `src/actions/actions.js` (bagian `/* auth */` dan `A.signOut`), `src/pages/auth.js`, `src/overlays/popovers.js`
@@ -555,7 +561,7 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 - [ ] **Step 1: Tulis tes server** yang memastikan `/api/dev/outbox` menjawab 404 pada `APP_ENV` `staging` dan `production`.
 
 - [ ] **Step 2: Tulis tes browser yang gagal** di `test/e2e/auth.spec.js`:
-  1. Daftar → layar verifikasi → buka link dari outbox → sampai di onboarding.
+  1. Daftar → layar verifikasi → buka link dari outbox → login → sampai di onboarding.
   2. Email yang tidak diizinkan → pesan `This email hasn't been invited yet. Ask your workspace admin for an invitation.` di bawah field email.
   3. Password salah → `Incorrect email or password.` dan isi field email tidak hilang.
   4. Link verifikasi yang sama dibuka dua kali, dan link yang rusak → layar dengan tombol `Resend email`, bukan JSON.
@@ -565,7 +571,7 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 - [ ] **Step 3: Jalankan** `npm run test:e2e`. Expected: FAIL.
 
-- [ ] **Step 4: Implementasikan.** Ganti semua `loadingBtn(..., ms, ...)` di bagian auth dengan panggilan API sungguhan dan status tombol yang mengikutinya. Tombol sosial hanya tampil untuk provider dari `/api/config`. Hapus tombol "Open reset link" dan catatan prototipenya. "I've verified my email" memanggil `loadSession`, dan jika belum masuk menampilkan `Your email isn't verified yet. Check your inbox.` Checkbox "Remember me" dikirim sebagai `rememberMe`. `A.signOut` memanggil server sebelum menampilkan login, dan mengosongkan `S.data`.
+- [ ] **Step 4: Implementasikan.** Ganti semua `loadingBtn(..., ms, ...)` di bagian auth dengan panggilan API sungguhan dan status tombol yang mengikutinya. Tombol sosial hanya tampil untuk provider dari `/api/config`. Hapus tombol "Open reset link" dan catatan prototipenya. "I've verified my email" menampilkan form login. Login sebelum verifikasi menampilkan `Your email isn't verified yet. Check your inbox.`, dan server mengirim link baru. Checkbox "Remember me" dikirim sebagai `rememberMe`. `A.signOut` memanggil server sebelum menampilkan login, dan mengosongkan `S.data`.
 
 - [ ] **Step 5: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. Tambahkan tes browser ke CI. **Commit** `Connect the sign-in screens to real accounts`.
 
@@ -647,7 +653,7 @@ Tambahkan juga `Referrer-Policy: strict-origin-when-cross-origin`.
 
 - [ ] **Step 4: Buat `staging.yml`:** pada push ke `feat/cloudflare-backend`, jalankan semua pemeriksaan, terapkan migrasi, lalu deploy staging. Hanya langkah migrasi dan deploy yang menerima `CLOUDFLARE_API_TOKEN` dan `CLOUDFLARE_ACCOUNT_ID`, yang dipasang sendiri oleh pemilik proyek di GitHub.
 
-- [ ] **Step 5: Pemilik proyek memasang** `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` untuk staging, dengan redirect `<APP_URL>/api/auth/callback/google`.
+- [ ] **Step 5: Pemilik proyek memasang** `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` untuk staging, dengan redirect `<APP_URL>/api/auth/callback/google`. Tambahkan kedua secret itu di `cloudflare.config.ts` pada saat yang sama.
 
 - [ ] **Step 6: Perbarui README** (cara menjalankan lokal, tes, struktur folder) dan commit `Add security headers and staging deploys`. Push hanya setelah disetujui pemilik proyek.
 

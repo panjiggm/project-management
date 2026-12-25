@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAuth } from '../../worker/auth.js';
 import { outbox } from '../../worker/email/send.js';
 import app from '../../worker/index.js';
-import { api, count, signUp } from './helpers.js';
+import { api, count, linkIn, signUp } from './helpers.js';
 
 beforeEach(() => {
   outbox.length = 0;
@@ -11,10 +11,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const signIn = (password, extra) => api('/api/auth/sign-in/email', { method: 'POST', body: { email: 'budi@mail.com', password }, ...extra });
-const linkIn = mail => {
-  const url = new URL(mail.text.match(/https:\S+/)[0]);
-  return url.pathname + url.search;
-};
 const post = (path, body, bindings) =>
   app.request(
     env.APP_URL + path,
@@ -80,12 +76,6 @@ it('keeps the pending account when the new sign-up is invalid', async () => {
   await signUp('budi@mail.com');
   expect((await signUp('budi@mail.com', { password: 'pendek' })).status).toBe(400);
   expect(await count('user')).toBe(1);
-});
-
-it('slows down repeated sign-in attempts from one address', async () => {
-  const statuses = [];
-  for (let i = 0; i < 5; i++) statuses.push((await signIn('salah-salah-1', { headers: { 'cf-connecting-ip': '192.0.2.50' } })).status);
-  expect(statuses.at(-1)).toBe(429);
 });
 
 it.each([undefined, '', 'short'])('refuses to start with the secret %s', secret => {

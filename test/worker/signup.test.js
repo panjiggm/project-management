@@ -1,6 +1,5 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, expect, it } from 'vitest';
-import { createAuth } from '../../worker/auth.js';
 import { getDb } from '../../worker/db/index.js';
 import { member, workspace } from '../../worker/db/schema.js';
 import { outbox } from '../../worker/email/send.js';
@@ -48,15 +47,6 @@ it('refuses the sign-up request itself and creates nothing', async () => {
   expect(r.json.message).toBe("This email hasn't been invited yet. Ask your workspace admin for an invitation.");
   expect(await count('user')).toBe(0);
   expect(outbox).toHaveLength(0);
-});
-
-it('refuses an account created any other way, such as Google', async () => {
-  const { internalAdapter } = await createAuth(env).$context;
-  const google = email => internalAdapter.createUser({ email, name: 'Orang', emailVerified: true });
-  await expect(google('orang@asing.com')).rejects.toMatchObject({ body: { code: 'SIGNUP_NOT_ALLOWED' } });
-  expect(await count('user')).toBe(0);
-  await google('budi@mail.com');
-  expect(await count('user')).toBe(1);
 });
 
 it('lets anyone in when SIGNUP_MODE is open', async () => {

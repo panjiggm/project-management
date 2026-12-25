@@ -301,7 +301,7 @@ Cron harian menghapus permanen data dan objek R2 yang `deleted_at`-nya lebih dar
 - Sesi memakai cookie `HttpOnly`, `Secure`, `SameSite=Lax`, dan disimpan di D1.
 - Pembatasan percobaan login memakai rate limit Better Auth yang disimpan di D1, dengan IP dari `CF-Connecting-IP`.
 - Pesan login dan reset tidak membocorkan apakah sebuah email terdaftar.
-- Setelah daftar dan verifikasi, pengguna masuk onboarding yang sudah ada untuk membuat workspace. Pengguna yang datang dari undangan langsung masuk ke workspace itu.
+- Setelah daftar dan verifikasi, pengguna login dengan password, lalu masuk onboarding yang sudah ada untuk membuat workspace. Pengguna yang datang dari undangan langsung masuk ke workspace itu.
 
 ### Undangan
 
