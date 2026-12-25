@@ -669,14 +669,20 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 - Perbarui `engines` menjadi `^22.19.0 || >=24`, karena `cf` tidak mendukung Node 20.
 
+**Hasil:**
+
+- Step 1–4 dan README selesai. Belum ada push atau deploy, jadi step 5, push di step 6, dan step 7 masih terbuka.
+- Tes browser sekarang memakai hasil build lewat `vite preview`, karena server dev tidak menerapkan `_headers`. Setiap tes gagal jika ada yang diblokir CSP.
+- `_headers` tidak berlaku untuk jawaban Worker di `/api`.
+
 **Files:**
 
 - Create: `public/_headers`, `.github/workflows/staging.yml`, `test/e2e/security.spec.js`
 - Modify: `docs/deploy.md`, `README.md`
 
-- [ ] **Step 1: Tulis tes browser yang gagal:** halaman utama mengirim `Content-Security-Policy` dan `X-Content-Type-Options: nosniff`; membuka login, onboarding, home, dan settings tidak menghasilkan pelanggaran CSP di console; font Geist tetap termuat.
+- [x] **Step 1: Tulis tes browser yang gagal:** halaman utama mengirim `Content-Security-Policy` dan `X-Content-Type-Options: nosniff`; membuka login, onboarding, home, dan settings tidak menghasilkan pelanggaran CSP di console; font Geist tetap termuat.
 
-- [ ] **Step 2: Buat `public/_headers`** dengan kebijakan berikut. `'unsafe-inline'` hanya untuk style, karena template memakai atribut `style`.
+- [x] **Step 2: Buat `public/_headers`** dengan kebijakan berikut. `'unsafe-inline'` hanya untuk style, karena template memakai atribut `style`.
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
@@ -684,9 +690,9 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://
 
 Tambahkan juga `Referrer-Policy: strict-origin-when-cross-origin`.
 
-- [ ] **Step 3: Jalankan** `npm run test:e2e`. Expected: PASS.
+- [x] **Step 3: Jalankan** `npm run test:e2e`. Expected: PASS.
 
-- [ ] **Step 4: Buat `staging.yml`:** pada push ke `feat/cloudflare-backend`, jalankan semua pemeriksaan, terapkan migrasi, lalu deploy staging. Hanya langkah migrasi dan deploy yang menerima `CLOUDFLARE_API_TOKEN` dan `CLOUDFLARE_ACCOUNT_ID`, yang dipasang sendiri oleh pemilik proyek di GitHub.
+- [x] **Step 4: Buat `staging.yml`:** pada push ke `feat/cloudflare-backend`, jalankan semua pemeriksaan, terapkan migrasi, lalu deploy staging. Hanya langkah migrasi dan deploy yang menerima `CLOUDFLARE_API_TOKEN` dan `CLOUDFLARE_ACCOUNT_ID`, yang dipasang sendiri oleh pemilik proyek di GitHub.
 
 - [ ] **Step 5: Pemilik proyek memasang** `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` untuk staging, dengan redirect `<APP_URL>/api/auth/callback/google`. Tambahkan kedua secret itu di `cloudflare.config.ts` pada saat yang sama.
 

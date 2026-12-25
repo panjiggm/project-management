@@ -26,6 +26,11 @@ await check('home page', async () => {
   const r = await fetch(base + '/');
   expect(r.status === 200 && (await r.text()).includes('<title>Assist Projects</title>'), `status ${r.status}`);
 });
+await check('security headers', async () => {
+  const { headers } = await fetch(base + '/login');
+  expect(headers.get('content-security-policy')?.includes("script-src 'self';"), 'no Content-Security-Policy');
+  expect(headers.get('x-content-type-options') === 'nosniff', 'no nosniff');
+});
 await check('unknown API path answers JSON 404', async () => {
   const r = await fetch(base + '/api/nope');
   expect(r.status === 404 && (await r.json()).error.code === 'NOT_FOUND', `status ${r.status}`);

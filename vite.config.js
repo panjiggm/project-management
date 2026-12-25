@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) =>
     ? {
         cacheDir: 'node_modules/.vite-e2e',
         plugins: [lucideSubset(), cloudflare({ persistState: { path: '.cloudflare/e2e' }, inspectorPort: false })],
-        server: { port: 5183, strictPort: true },
+        preview: { port: 5183, strictPort: true },
       }
     : { plugins: [lucideSubset(), cloudflare()], server: { port: 5173, strictPort: true } },
 );

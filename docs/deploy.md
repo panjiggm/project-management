@@ -7,7 +7,23 @@ Alamat: `https://projects-staging.assistlabs.co`. Produksi belum dibuat.
 1. Jalankan `npx cf auth login`.
 2. Buat `.dev.vars.staging` berisi `BETTER_AUTH_SECRET` dan `SIGNUP_ALLOWLIST` (email dipisah koma). File ini tidak masuk git.
 
-## Setiap deploy
+## Deploy otomatis
+
+Setiap push ke `feat/cloudflare-backend` menjalankan `.github/workflows/staging.yml`: semua pemeriksaan, lalu migrasi, deploy, dan smoke test. Jika satu langkah gagal, langkah berikutnya tidak jalan.
+
+Pasang dua secret ini **sebelum push pertama**, di GitHub → Settings → Secrets and variables → Actions:
+
+- `CLOUDFLARE_ACCOUNT_ID`: ID akun Cloudflare.
+- `CLOUDFLARE_API_TOKEN`: token khusus untuk ini, dibuat di Cloudflare → My Profile → API Tokens → Create Custom Token. Izinnya:
+  - Account → Workers Scripts → Edit
+  - Account → D1 → Edit
+  - Zone → Workers Routes → Edit, hanya untuk `assistlabs.co`
+
+Daftar izin ini diambil dari dokumentasi Cloudflare dan belum dicoba. Jika deploy pertama ditolak, pesan errornya menyebut izin yang kurang. Token ini berlaku untuk semua Worker dan database di akun, jadi jangan dipakai di tempat lain.
+
+`BETTER_AUTH_SECRET` dan `SIGNUP_ALLOWLIST` tidak perlu ada di GitHub, karena sudah terpasang di Worker.
+
+## Deploy dari komputer sendiri
 
 1. `npm run db:migrate:staging` jika ada migrasi baru. Migrasi selalu dijalankan sebelum deploy.
 2. `npm run deploy:staging`. Secret yang sudah terpasang tidak berubah.
@@ -18,3 +34,15 @@ Alamat: `https://projects-staging.assistlabs.co`. Produksi belum dibuat.
 Ubah `SIGNUP_ALLOWLIST` di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`.
 
 Mengganti `BETTER_AUTH_SECRET` membuat semua orang harus login ulang.
+
+## Login dengan Google
+
+Tombol Google baru muncul setelah kedua secret terpasang.
+
+1. Di Google Cloud Console, buat OAuth client jenis "Web application" dengan redirect URI `https://projects-staging.assistlabs.co/api/auth/callback/google`.
+2. Tambahkan `GOOGLE_CLIENT_ID: bindings.secret()` dan `GOOGLE_CLIENT_SECRET: bindings.secret()` ke `env` di `cloudflare.config.ts`. Jangan lakukan ini sebelum nilainya siap.
+3. Isi keduanya di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`.
+
+## Header keamanan
+
+Aturannya ada di `public/_headers`. Jika aplikasi perlu memuat sesuatu dari domain baru, tambahkan domain itu di sana. Tes browser gagal jika ada yang terblokir.

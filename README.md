@@ -3,22 +3,29 @@
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
 
-Built with plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). There is no
-UI framework and no runtime dependency.
+The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
+UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1.
+
+Accounts, workspaces and personal settings work with real data. Projects, tasks and the other pages
+are still being connected, and stay hidden until then (`src/core/features.js`).
 
 ![Assist Projects home dashboard](docs/preview.png)
 
 ## Getting started
 
-Requires Node.js 20.19+, 22.13+ or 24+ (`.nvmrc` pins 22).
+Requires Node.js 22.19+ or 24+ (`.nvmrc` pins 22).
+
+1. Run `npm install`.
+2. Copy `.dev.vars.example` to `.dev.vars` and fill in both values. Only the emails listed there can sign up.
+3. Run `npm run db:migrate:local`, and again whenever there is a new migration.
+4. Run `npm run dev` and open http://localhost:5173.
+
+Emails are not sent on your computer. Open http://localhost:5173/api/dev/outbox to find the verification link.
 
 ```bash
-npm install
-npm run dev       # http://localhost:5173 with hot reload
-npm run build     # production build in dist/
-npm run preview   # serve the production build locally
+npm run build     # production build
 npm test          # unit and Worker tests
-npm run test:e2e  # browser tests; run "npx playwright install chromium" once first
+npm run test:e2e  # browser tests on a built copy; run "npx playwright install chromium" once first
 npm run lint      # ESLint
 npm run format    # Prettier
 ```
@@ -27,10 +34,14 @@ npm run format    # Prettier
 
 ```
 index.html              HTML entry; loads src/main.js
-public/favicon.svg      brand mark
+public/                 brand mark, and the security headers (_headers)
+cloudflare.config.ts    the Worker: one configuration per environment
+migrations/             D1 migrations, made with "npm run db:generate"
+shared/                 rules that the browser and the Worker both use
+test/                   unit, worker and e2e tests
 vite.config.js          Vite config, including the Lucide icon-subset plugin
 eslint.config.js        lint rules (ESLint flat config); formatting by Prettier (.prettierrc.json)
-.github/workflows/      CI: lint, format check, build
+.github/workflows/      CI, and the staging deploy
 docs/preview.png        README screenshot
 src/
   main.js               entry: imports styles and modules, then boots the app
@@ -41,7 +52,7 @@ src/
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
   core/                 utilities, constants, icons, store (state + lookups), theme
-  data/seed.js          demo workspace data
+  sync/                 talks to the API: session, account, preferences
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer
@@ -50,13 +61,20 @@ src/
   overlays/             task drawer, modals, popovers, context menu, command palette
   features/             teams, subtasks, archive (rendering)
   actions/              user actions, event wiring, keyboard shortcuts, drag and drop
+worker/
+  index.js              the API entry; everything under /api
+  auth.js  session.js   sign-in with Better Auth
+  routes/               one module per group of addresses
+  db/                   Drizzle schema
+  email/                templates and sending
+  room.js               Durable Object for live updates, not used yet
 ```
 
 ### Layers
 
 Dependencies point downward:
 
-1. `core/` and `data/` depend on nothing else in the app.
+1. `core/` depends on nothing else in the app.
 2. `ui/`, `shell/`, `components/`, `pages/`, `views/`, `overlays/` and `features/` render HTML from state.
 3. `actions/` change state and re-render. Each action module registers its handlers on the
    shared action table (`A`) when it loads, so `main.js` imports them after `actions/actions.js`.
@@ -76,12 +94,13 @@ Dependencies point downward:
 
 ## Continuous integration
 
-Every push and pull request runs lint, the format check and a production build
-(`.github/workflows/ci.yml`).
+Every pull request and every push to `main` runs lint, the format check, all tests and a production
+build (`.github/workflows/ci.yml`).
 
 ## Deploy
 
-`vercel.json` builds with Vite and serves `dist/`.
+A push to `feat/cloudflare-backend` runs the same checks and then deploys staging.
+[docs/deploy.md](docs/deploy.md) explains the setup (in Indonesian). There is no production environment yet.
 
 ## License
 
