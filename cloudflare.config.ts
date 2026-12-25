@@ -12,7 +12,7 @@ const MODES = {
     APP_ENV: 'staging',
     APP_URL: 'https://projects-staging.assistlabs.co',
     EMAIL_FROM: 'noreply@projects.assistlabs.co',
-    db: { name: 'assistlabs-projects-staging' },
+    db: { id: '208e2316-01be-49c7-8d25-a476571ca6cb', name: 'assistlabs-projects-staging' },
   },
   production: {
     APP_ENV: 'production',
