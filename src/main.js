@@ -6,7 +6,6 @@ import './styles/index.css';
 import './core/utils.js';
 import './core/icons.js';
 import './core/constants.js';
-import './data/seed.js';
 import './core/store.js';
 import './ui/helpers.js';
 import './core/theme.js';
@@ -48,6 +47,7 @@ import './actions/actions.js';
 import './actions/events.js';
 import './actions/keyboard.js';
 import './actions/drag-drop.js';
+import './shell/boot.js';
 import './features/teams.js';
 import './features/subtasks.js';
 import './features/archive.js';
@@ -57,8 +57,11 @@ import './actions/archive.js';
 import { S, D } from './core/store.js';
 import { A } from './actions/actions.js';
 import { ROUTE_NAMES, render, go } from './shell/render.js';
+import { start } from './shell/boot.js';
+import { flushPrefs, onPrefsFailed } from './sync/prefs.js';
+import { toast } from './ui/toast.js';
 
-(function init() {
+(async function init() {
   document.documentElement.lang = 'en';
   if (!document.getElementById('sr-live')) {
     const l = document.createElement('div');
@@ -68,11 +71,12 @@ import { ROUTE_NAMES, render, go } from './shell/render.js';
     document.body.appendChild(l);
   }
   const h = (location.hash || '').slice(1);
-  const authRoutes = ['login', 'signup', 'forgot', 'reset', 'verify', 'onboarding'];
+  const authRoutes = ['login', 'signup', 'forgot', 'reset', 'verify'];
   if (authRoutes.includes(h)) S.ui.auth = h;
-  else if (h && ROUTE_NAMES[h]) S.ui.route = h;
-  else S.ui.route = S.prefs.home || 'home';
-  render();
+  S.ui.route = ROUTE_NAMES[h] ? h : null; // null: open the page chosen in the preferences
+  onPrefsFailed(() => toast("Your preference couldn't be saved. We'll try again with your next change.", { kind: 'err' }));
+  addEventListener('pagehide', flushPrefs);
+  await start();
 })();
 
 // Dev-only handle for debugging and screenshot tooling; stripped from production builds.

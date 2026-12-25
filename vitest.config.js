@@ -26,7 +26,7 @@ export default defineConfig({
           deps: { optimizer: { ssr: { enabled: true, include: ['sanitize-html'] } } },
         },
       },
-      { test: { name: 'unit', environment: 'node', include: ['test/unit/**/*.test.js'] } },
+      { test: { name: 'unit', environment: 'node', setupFiles: ['test/unit/setup.js'], include: ['test/unit/**/*.test.js'] } },
     ],
   },
 });

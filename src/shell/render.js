@@ -12,6 +12,7 @@ import { tlAfter } from '../views/timeline.js';
 import { renderLayer } from '../overlays/drawer.js';
 import { placePop } from '../overlays/popovers.js';
 import { renderAuth } from '../pages/auth.js';
+import { renderBoot } from './boot.js';
 
 export const ROUTE_NAMES = {
   home: 'Home',
@@ -108,7 +109,7 @@ export function tryFocus(key) {
 }
 export function pageTitle() {
   const u = S.ui;
-  if (u.auth) return APP_NAME;
+  if (u.auth || !D()) return APP_NAME;
   let t = ROUTE_NAMES[u.route] || 'Not found';
   if (u.route === 'project' && proj(u.params.id)) t = `${(PTABS.find(x => x[0] === u.params.tab) || [0, 'Saved view'])[1]} · ${proj(u.params.id).name}`;
   if (u.route === 'member' && mem(u.params.id)) t = mem(u.params.id).name;
@@ -125,6 +126,14 @@ export function makeFocusable() {
 }
 export function render() {
   applyPrefs();
+  if (S.ui.boot !== 'ready') {
+    $('#app').innerHTML = renderBoot();
+    $('#layer').innerHTML = '';
+    document.title = APP_NAME;
+    return;
+  }
+  // Without a workspace there is nothing to show but onboarding.
+  if (!S.data && !S.ui.auth) S.ui.auth = 'onboarding';
   const prevOv = render._ov || {};
   const ov = { pop: !!S.ui.pop, modals: S.ui.modals.length, drawer: S.ui.drawer, pal: !!S.ui.palette, sub: !!S.ui.subOpen };
   // Entrances animate only on the render where the surface first appears.

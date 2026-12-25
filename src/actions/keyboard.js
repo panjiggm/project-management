@@ -15,6 +15,7 @@ document.addEventListener('keydown', e => {
   const pl = S.ui.palette;
   if (mod && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    if (!S.data || S.ui.auth) return;
     pl ? A.closePalette() : A.openPalette();
     return;
   }
@@ -174,7 +175,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (typing || mod || e.altKey) return;
-  if (S.ui.auth) return;
+  if (S.ui.auth || !S.data) return;
   // number keys inside status popover
   if (S.ui.pop?.type === 'status' && /^[1-5]$/.test(e.key)) {
     A.popPick({ dataset: { v: STATUSES[+e.key - 1].id } });

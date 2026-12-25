@@ -3,12 +3,12 @@
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
 import { PR, PSTAT, ST } from '../core/constants.js';
-import { seed } from '../data/seed.js';
-import { D, DEFAULT_PREFS, S, allTasks, canSee, commentsOf, logAct, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, canSee, commentsOf, logAct, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast } from '../ui/toast.js';
 import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
+import { start } from '../shell/boot.js';
 import { viewOf } from '../shell/view-engine.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
 import { closePop, openPop, tgt } from '../overlays/popovers.js';
@@ -179,7 +179,7 @@ A.back = () => {
   if (h) go(h.route, h.params, { back: true });
   else go('home');
 };
-A.reload = () => render();
+A.reload = () => (S.ui.boot === 'error' ? start() : render());
 A.openProject = el => go('project', { id: el.dataset.id, tab: S.prefs.defaultTab || 'board' });
 A.set = el => {
   const k = el.dataset.k;
@@ -543,16 +543,17 @@ A.editTask = el => {
 };
 A.newTask = el => {
   const d = el?.dataset || {};
-  const pid =
-    d.project ||
-    curProjectId() ||
-    projectFromKey(S.ui.composer?.ctx) ||
-    (S.ui.drawer && task(S.ui.drawer)?.project) ||
-    visibleProjects().find(p => canSee(p) && p.status !== 'complete')?.id;
+  const wanted = d.project || curProjectId() || projectFromKey(S.ui.composer?.ctx) || (S.ui.drawer && task(S.ui.drawer)?.project);
+  const open = visibleProjects().filter(canSee);
+  const pid = (open.find(p => p.id === wanted) || open.find(p => p.status !== 'complete') || open[0])?.id;
+  if (!pid) {
+    toast('Create a project first', { kind: 'info' });
+    return;
+  }
   S.ui.form = {
     title: '',
     desc: '',
-    project: canSee(proj(pid)) ? pid : 'p1',
+    project: pid,
     status: 'todo',
     assignee: d.assignee || D().me,
     priority: 'medium',
@@ -687,7 +688,11 @@ A.commitComposer = () => {
     return;
   }
   const f = { title: v, ...c.gb };
-  f.project = f.project || projectFromKey(c.ctx) || curProjectId() || 'p1';
+  f.project = f.project || projectFromKey(c.ctx) || curProjectId() || visibleProjects().find(canSee)?.id;
+  if (!f.project) {
+    toast('Create a project first', { kind: 'info' });
+    return;
+  }
   if (c.ctx === 'mytasks') f.assignee = D().me;
   mutate(() => createTask(f));
   setTimeout(() => $('#composer-in')?.focus(), 0);
@@ -1737,12 +1742,10 @@ A.setSearch = el => {
 };
 
 /* workspace, account, prototype controls */
-A.switchWs = el => {
+A.switchWs = async el => {
   const w = D().workspaces.find(x => x.id === el.dataset.v);
-  S.ui.pop = null;
-  D().ws = { name: w.name, url: w.name.toLowerCase().replace(/[^a-z0-9]+/g, ''), c: w.c };
-  save();
-  go('home');
+  Object.assign(S.ui, { pop: null, drawer: null, route: 'home', params: {}, history: [] });
+  if ((await start(w.url)) !== 'ready') return;
   toast(`Switched to ${w.name}`);
 };
 A.newWorkspace = () => {
@@ -1786,25 +1789,6 @@ A.retryOnline = el => {
     render();
     toast('Reconnected. All changes are synced.');
   }, 700);
-};
-A.resetDemo = () => {
-  S.ui.pop = null;
-  confirmDlg({
-    title: 'Reset demo data?',
-    body: 'All projects, tasks, and settings in this browser go back to the original sample workspace.',
-    ok: 'Reset data',
-    danger: true,
-    icon: 'rotate-ccw',
-    run: () => {
-      S.data = seed();
-      S.views = {};
-      S.prefs = { ...DEFAULT_PREFS, theme: S.prefs.theme };
-      S.ui.drawer = null;
-      save();
-      go('home');
-      toast('Demo data restored');
-    },
-  });
 };
 A.toastInfo = el => toast(el.dataset.msg, { kind: 'info' });
 A.demoToast = el => {
@@ -1919,14 +1903,7 @@ A.delWorkspace = () =>
     ok: 'Delete workspace',
     danger: true,
     typeName: D().ws.name,
-    run: () => {
-      S.data = seed();
-      S.views = {};
-      save();
-      S.ui.auth = 'login';
-      render();
-      toast('Workspace deleted. Demo data was restored for this prototype.', { kind: 'info', ms: 5000 });
-    },
+    run: () => toast("Workspaces can't be deleted yet", { kind: 'info' }),
   });
 A.avColor = el => {
   me().c = el.dataset.v;
@@ -2075,11 +2052,10 @@ A.toggleShowPw = () => {
   }
 };
 export const EMAIL_RE = /^\S+@\S+\.\S+$/;
-export function enterApp(msg) {
-  S.ui.auth = null;
+/* Until the form is connected to the server, only an existing session gets in. */
+export async function enterApp() {
   S.ui.errors = {};
-  go(S.prefs.home || 'home');
-  toast(msg);
+  if ((await start()) === 'guest') toast("Signing in from this screen isn't connected yet", { kind: 'info' });
 }
 A.doLogin = () => {
   const e = (S.ui.errors = {});
@@ -2095,11 +2071,11 @@ A.doLogin = () => {
     if (!e.email) $('#l-pw').value = pw;
     return;
   }
-  loadingBtn('login-btn', 750, () => enterApp(`Signed in as ${em}`));
+  loadingBtn('login-btn', 750, () => enterApp());
 };
 A.socialAuth = el => {
   el.classList.add('is-loading');
-  setTimeout(() => enterApp(`Signed in with ${el.dataset.v}`), 800);
+  setTimeout(() => enterApp(), 800);
 };
 A.doSignup = () => {
   const e = (S.ui.errors = {});
@@ -2248,6 +2224,10 @@ A.onbExit = () => {
   render();
 };
 A.onbFinish = () => {
+  if (!S.data) {
+    toast("Creating a workspace from this screen isn't connected yet", { kind: 'info' });
+    return;
+  }
   const o = S.ui.onbData;
   let p;
   mutate(() => {

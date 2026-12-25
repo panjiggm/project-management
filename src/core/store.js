@@ -1,9 +1,8 @@
 /* ---------- store ---------- */
 import { TODAY, diffD, iso, parse, uid } from './utils.js';
-import { PCOLORS, TEAMS_SEED } from './constants.js';
-import { seed } from '../data/seed.js';
+import { PCOLORS } from './constants.js';
+import { syncPrefs } from '../sync/prefs.js';
 
-export const STORE_KEY = 'projects.v2';
 export const DEFAULT_PREFS = {
   theme: 'system',
   accent: 'indigo',
@@ -16,27 +15,15 @@ export const DEFAULT_PREFS = {
   motion: 'system',
   home: 'home',
   openTasks: 'drawer',
-  name: 'Tanjim Islam',
-  title: 'Head of Product',
+  name: '',
+  title: '',
 };
-export function load() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) {
-      const j = JSON.parse(raw);
-      if (j && j.data && j.data.tasks) return j;
-    }
-  } catch {
-    /* storage blocked or corrupt: start from seed data */
-  }
-  return null;
-}
-export const saved = load();
 export const S = {
-  data: saved?.data || seed(),
-  prefs: Object.assign({}, DEFAULT_PREFS, saved?.prefs || {}),
-  views: saved?.views || {},
+  data: null, // filled by loadSession; stays null while nobody is signed in
+  prefs: { ...DEFAULT_PREFS },
+  views: {},
   ui: {
+    boot: 'loading',
     fx: {},
     auth: null,
     authStep: 'login',
@@ -45,9 +32,9 @@ export const S = {
     route: 'home',
     params: {},
     history: [],
-    collapsed: !!saved?.collapsed,
+    collapsed: false,
     mnav: false,
-    expanded: { p1: true },
+    expanded: {},
     drawer: null,
     drawerFull: false,
     drawerTab: 'comments',
@@ -82,12 +69,30 @@ export const S = {
     drafts: {},
   },
 };
-export let _saveT;
+
+/* View settings belong to this device, so they stay in the browser, separately for each person and workspace. */
+let viewsKey = null;
+export function openViews(id) {
+  viewsKey = id && `projects.v3:${id}`;
+  let kept = null;
+  try {
+    kept = viewsKey && JSON.parse(localStorage.getItem(viewsKey));
+  } catch {
+    /* storage blocked or corrupt: start with the defaults */
+  }
+  S.views = kept?.views || {};
+  S.ui.collapsed = !!kept?.collapsed;
+}
+let saveTimer;
 export function save() {
-  clearTimeout(_saveT);
-  _saveT = setTimeout(() => {
+  syncPrefs(S.prefs);
+  clearTimeout(saveTimer);
+  const key = viewsKey;
+  if (!key) return;
+  saveTimer = setTimeout(() => {
+    if (key !== viewsKey) return;
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ data: S.data, prefs: S.prefs, views: S.views, collapsed: S.ui.collapsed }));
+      localStorage.setItem(key, JSON.stringify({ views: S.views, collapsed: S.ui.collapsed }));
     } catch {
       /* storage full or blocked: keep working in memory */
     }
@@ -128,13 +133,9 @@ export function logAct(verb, t, extra = '') {
   if (t) t.updated = Date.now();
 }
 
-/* ---------- teams (workspace data, seeded on first use) ---------- */
+/* ---------- teams ---------- */
 export const NO_TEAM = { id: '', name: 'No team', icon: 'users', c: '#8A867E', desc: '' };
-export function teamsList() {
-  const d = D();
-  if (!d.teams) d.teams = TEAMS_SEED.map(t => ({ ...t }));
-  return d.teams;
-}
+export const teamsList = () => D().teams;
 export function team(id) {
   return teamsList().find(t => t.id === id) || null;
 }

@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getDb } from '../../worker/db/index.js';
 import { member, workspace } from '../../worker/db/schema.js';
+import { PREF_KEYS } from '../../shared/prefs.js';
 import { api, count, signedIn } from './helpers.js';
 
 const EMAIL = 'budi@mail.com';
@@ -88,6 +89,7 @@ it('accepts every preference the settings pages can save', async () => {
     spell: false,
   };
   expect((await patch('/api/me/prefs', prefs, { cookie })).json).toEqual({ prefs });
+  expect(Object.keys(prefs).sort()).toEqual([...PREF_KEYS].sort());
 });
 
 it.each([[{ isAdmin: true }], [{ theme: 'pink' }], [{ theme: null }], [{ tz: 'x'.repeat(61) }], [['theme']], ['dark']])(

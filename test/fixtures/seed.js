@@ -1,5 +1,5 @@
-/* ---------- seed data ---------- */
-import { dOff, minsAgo, uid } from '../core/utils.js';
+/* The sample workspace the prototype shipped with. Only tests use it, as the reference for the shape of S.data. */
+import { dOff, minsAgo, uid } from '../../src/core/utils.js';
 
 export function seed() {
   const members = [

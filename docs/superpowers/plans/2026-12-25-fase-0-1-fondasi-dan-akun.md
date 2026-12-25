@@ -480,7 +480,8 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
 
 **Files:**
 
-- Create: `src/sync/api.js`, `src/sync/session.js`, `test/unit/api.test.js`, `test/unit/session.test.js`
+- Create: `src/sync/api.js`, `src/sync/session.js`, `src/sync/prefs.js`, `src/shell/boot.js` (`start(slug)`), `shared/prefs.js`, `test/unit/api.test.js`, `test/unit/session.test.js`, `test/unit/prefs.test.js`, `test/unit/boot.test.js`
+- Move: `src/data/seed.js` → `test/fixtures/seed.js`, hanya untuk tes
 - Modify: `src/core/store.js`, `src/main.js`, `src/shell/render.js`
 
 **Interfaces:**
@@ -491,15 +492,15 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
   - `loadSession(slug?: string): Promise<'guest' | 'onboarding' | 'ready' | 'error'>`.
   - `S.ui.boot`: `'loading' | 'ready' | 'error'`.
 
-- [ ] **Step 1: Tulis tes yang gagal:** kunci `emptyData(...)` sama persis dengan kunci `seed()`; `D().me` berisi `memberId`; peran `owner` dipetakan menjadi `Owner`; `loadSession` mengembalikan `guest` pada 401, `onboarding` saat `workspaces` kosong, `ready` jika ada, dan `error` saat jaringan putus.
+- [x] **Step 1: Tulis tes yang gagal:** kunci `emptyData(...)` sama persis dengan kunci `seed()`; `D().me` berisi `memberId`; peran `owner` dipetakan menjadi `Owner`; `loadSession` mengembalikan `guest` pada 401, `onboarding` saat `workspaces` kosong, `ready` jika ada, dan `error` saat jaringan putus.
 
-- [ ] **Step 2: Jalankan** `npm test`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `store.js` berhenti memanggil `seed()` dan membaca `projects.v2`. `save()` hanya menyimpan `views` dan `collapsed`, dengan kunci `projects.v3:<userId>:<workspaceId>`. Perubahan `S.prefs` dikirim ke `PATCH /api/me/prefs` dengan jeda 500 ms. `main.js` merender skeleton, memanggil `loadSession`, lalu merender hasilnya. Status `error` memakai tampilan gagal yang sudah ada dengan tombol coba lagi.
+- [x] **Step 3: Implementasikan.** `store.js` berhenti memanggil `seed()` dan membaca `projects.v2`. `save()` hanya menyimpan `views` dan `collapsed`, dengan kunci `projects.v3:<userId>:<workspaceId>`. Perubahan `S.prefs` dikirim ke `PATCH /api/me/prefs` dengan jeda 500 ms. `main.js` merender skeleton, memanggil `loadSession`, lalu merender hasilnya. Status `error` memakai tampilan gagal yang sudah ada dengan tombol coba lagi.
 
-- [ ] **Step 4: Jalankan** `npm test && npm run build`. Expected: PASS, dan hasil build tidak lagi memuat teks `Audit existing navigation` dari data contoh.
+- [x] **Step 4: Jalankan** `npm test && npm run build`. Expected: PASS, dan hasil build tidak lagi memuat teks `Audit existing navigation` dari data contoh.
 
-- [ ] **Step 5: Commit** `Load the session from the server`.
+- [x] **Step 5: Commit** `Load the session from the server`.
 
 ---
 
@@ -534,7 +535,7 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 - [ ] **Step 2: Jalankan** `npm test -- routes`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `go()` memakai `history.pushState`, `popstate` merender ulang tanpa menambah riwayat, dan `A.back` memakai riwayat browser. `copyLink` memakai `location.origin`. Route project dan task sudah dikenali, tetapi baru berfungsi penuh di fase 2.
+- [ ] **Step 3: Implementasikan.** `loadSession(slug)` sekarang membuka workspace pertama jika slug tidak dikenal. Untuk slug dari URL, tampilkan halaman 404. `go()` memakai `history.pushState`, `popstate` merender ulang tanpa menambah riwayat, dan `A.back` memakai riwayat browser. `copyLink` memakai `location.origin`. Route project dan task sudah dikenali, tetapi baru berfungsi penuh di fase 2.
 
 - [ ] **Step 4: Jalankan** `npm test`, lalu cek di browser bahwa Back, Forward, dan Refresh mempertahankan halaman. **Commit** `Use real URLs`.
 
@@ -551,6 +552,11 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 - Setelah verifikasi, tampilkan form login dengan pesan bahwa email sudah terverifikasi. "I've verified my email" juga menuju form login.
 - Tampilkan pesan yang jelas untuk `WEAK_PASSWORD`, status 429 (tanpa `code`, sisa detik di header `X-Retry-After`), serta kembalian Google `EMAIL_NOT_VERIFIED` dan `account_not_linked`. Yang terakhir berarti email itu sudah terdaftar dengan password tetapi belum diverifikasi.
+
+**Catatan dari Task 10:**
+
+- `enterApp` dan `A.onbFinish` menampilkan pesan sementara "isn't connected yet". Ganti dengan `start()` setelah login (Task 12) dan setelah workspace dibuat (Task 13).
+- `A.signOut` belum mengakhiri sesi di server, jadi memuat ulang halaman masih membuka app.
 
 **Files:**
 
