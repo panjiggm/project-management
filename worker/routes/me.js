@@ -1,0 +1,69 @@
+import { eq, sql } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { z } from 'zod';
+import { getDb } from '../db/index.js';
+import { user } from '../db/auth-schema.ts';
+import { member, userPref } from '../db/schema.js';
+import { readBody } from '../http.js';
+import { membershipsOf } from '../memberships.js';
+import { requireUser } from '../session.js';
+
+/* The values the settings pages offer. Language and time zone are plain labels there, so any short text is fine. */
+const label = z.string().min(1).max(60);
+const Prefs = z
+  .strictObject({
+    theme: z.enum(['light', 'dark', 'system']),
+    accent: z.enum(['indigo', 'blue', 'violet', 'teal', 'rose', 'graphite']),
+    side: z.enum(['comfortable', 'compact']),
+    density: z.enum(['comfortable', 'compact']),
+    weekStart: z.literal([0, 1, 6]),
+    dateFmt: z.enum(['MMM d', 'd/M', 'M/d', 'yyyy-MM-dd']),
+    timeFmt: z.enum(['12', '24']),
+    lang: label,
+    tz: label,
+    motion: z.enum(['system', 'reduce']),
+    home: z.enum(['home', 'mytasks', 'inbox']),
+    openTasks: z.enum(['drawer', 'full']),
+    defaultTab: z.enum(['board', 'list', 'table', 'overview', 'timeline']),
+    confirmDel: z.boolean(),
+    showDoneBoard: z.boolean(),
+    spell: z.boolean(),
+  })
+  .partial();
+const Profile = z.strictObject({ name: z.string('Enter your name').trim().min(1, 'Enter your name').max(80, 'Use at most 80 characters') });
+
+const publicUser = ({ id, name, email }) => ({ id, name, email });
+
+export const me = new Hono();
+me.use(requireUser);
+
+me.get('/', async c => {
+  const person = c.get('user');
+  const [[saved], workspaces] = await Promise.all([
+    getDb(c.env).select().from(userPref).where(eq(userPref.userId, person.id)),
+    membershipsOf(c.env, person.id),
+  ]);
+  return c.json({ user: publicUser(person), prefs: saved?.prefs ?? {}, notifPrefs: saved?.notifPrefs ?? {}, workspaces });
+});
+
+me.patch('/prefs', async c => {
+  const prefs = await readBody(c, Prefs);
+  // The database merges, so two changes at once can't overwrite each other.
+  const [saved] = await getDb(c.env)
+    .insert(userPref)
+    .values({ userId: c.get('user').id, prefs })
+    .onConflictDoUpdate({ target: userPref.userId, set: { prefs: sql`json_patch(${userPref.prefs}, excluded.prefs)` } })
+    .returning({ prefs: userPref.prefs });
+  return c.json(saved);
+});
+
+me.patch('/profile', async c => {
+  const { name } = await readBody(c, Profile);
+  const { id } = c.get('user');
+  const db = getDb(c.env);
+  const [[saved]] = await db.batch([
+    db.update(user).set({ name }).where(eq(user.id, id)).returning(),
+    db.update(member).set({ name }).where(eq(member.userId, id)),
+  ]);
+  return c.json({ user: publicUser(saved) });
+});

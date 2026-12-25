@@ -407,8 +407,8 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 
 **Files:**
 
-- Create: `worker/routes/me.js`, `test/worker/me.test.js`
-- Modify: `worker/http.js`, `worker/index.js`
+- Create: `worker/routes/me.js`, `worker/session.js` (`requireUser`), `worker/memberships.js` (`membershipsOf`), `test/worker/me.test.js`
+- Modify: `worker/http.js` (`sameOrigin`, `readBody`), `worker/index.js`
 
 **Interfaces:**
 
@@ -420,13 +420,13 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
   - `PATCH /api/me/prefs` dengan sebagian `prefs` → `{ prefs }`.
   - `PATCH /api/me/profile` dengan `{ name }` → `{ user }`, sekaligus memperbarui `member.name` miliknya.
 
-- [ ] **Step 1: Tulis tes yang gagal:** 401 tanpa sesi; bentuk persis `GET /api/me` untuk pengguna baru dengan `workspaces: []`; `PATCH` prefs menggabungkan, bukan menimpa (`{theme:'dark'}` lalu `{accent:'teal'}` menghasilkan keduanya); kunci prefs yang tidak dikenal ditolak dengan `400 INVALID`; `Origin: https://evil.test` ditolak dengan 403; workspace milik orang lain tidak pernah muncul.
+- [x] **Step 1: Tulis tes yang gagal:** 401 tanpa sesi; bentuk persis `GET /api/me` untuk pengguna baru dengan `workspaces: []`; `PATCH` prefs menggabungkan, bukan menimpa (`{theme:'dark'}` lalu `{accent:'teal'}` menghasilkan keduanya); kunci prefs yang tidak dikenal ditolak dengan `400 INVALID`; `Origin: https://evil.test` ditolak dengan 403; workspace milik orang lain tidak pernah muncul.
 
-- [ ] **Step 2: Jalankan** `npm test -- me`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test -- me`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan** dengan validasi Zod. Kunci prefs yang diterima: `theme accent side density weekStart dateFmt timeFmt lang tz motion home openTasks defaultTab confirmDel showDoneBoard spell`. `sameOrigin` tidak dipasang di `/api/auth/*`, karena Better Auth punya pengecekannya sendiri.
+- [x] **Step 3: Implementasikan** dengan validasi Zod. Kunci prefs yang diterima: `theme accent side density weekStart dateFmt timeFmt lang tz motion home openTasks defaultTab confirmDel showDoneBoard spell`. `sameOrigin` tidak dipasang di `/api/auth/*`, karena Better Auth punya pengecekannya sendiri.
 
-- [ ] **Step 4: Jalankan** `npm test`. Expected: PASS. **Commit** `Add account endpoints`.
+- [x] **Step 4: Jalankan** `npm test`. Expected: PASS. **Commit** `Add account endpoints`.
 
 ---
 

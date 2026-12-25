@@ -1,0 +1,12 @@
+import { createAuth } from './auth.js';
+import { ApiError } from './http.js';
+
+/* Puts the signed-in person in c.get('user'). */
+export async function requireUser(c, next) {
+  const { response, headers } = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers, returnHeaders: true });
+  if (!response) throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
+  c.set('user', response.user);
+  await next();
+  // Better Auth extends the session of an active person once a day. Without this their browser would drop the cookie anyway.
+  for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true });
+}

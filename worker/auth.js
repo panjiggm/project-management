@@ -17,7 +17,7 @@ const NEW_PASSWORD = { '/sign-up/email': 'password', '/reset-password': 'newPass
 const log = (level, message) => (console[level] ?? console.log)(`Auth: ${String(message).split('\nparams:')[0]}`);
 
 /* Google stays off until both credentials are set. */
-const googleProvider = ({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret }) =>
+export const socialProviders = ({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret }) =>
   clientId && clientSecret ? { google: { clientId, clientSecret } } : {};
 
 /* Built per request, because bindings and secrets only exist inside one. */
@@ -48,7 +48,7 @@ export function createAuth(env) {
       sendVerificationEmail: ({ user, url }) => sendEmail(env, { to: user.email, ...verifyEmail({ name: user.name, url }) }),
     },
     session: { expiresIn: 30 * DAY },
-    socialProviders: googleProvider(env),
+    socialProviders: socialProviders(env),
     // An unproven address from Google could belong to someone else, such as a person on the allow list.
     user: {
       validateUserInfo: ({ user, source }) => {
