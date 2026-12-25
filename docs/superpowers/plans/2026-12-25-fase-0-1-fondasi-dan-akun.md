@@ -116,7 +116,7 @@ it('returns JSON for an unknown API path', async () => {
 
 - [ ] **Step 4: Jalankan** `npm test`. Expected: FAIL, entry Worker belum ada.
 
-- [ ] **Step 5: Buat `cloudflare.config.ts`** memakai `defineConfig(({ mode }) => …)` dari `cf/config`. Nama Worker `gr8r-studio-staging` untuk mode `staging`, selain itu `gr8r-studio`. `assets` diatur `notFoundHandling: 'single-page-application'` dan Worker didahulukan untuk `/api/*`. Observability aktif. Semua variabel dari Global Constraints diisi per mode.
+- [ ] **Step 5: Buat `cloudflare.config.ts`** memakai `defineConfig(({ mode }) => …)` dari `cf/config`. Nama Worker `assistlabs-projects-staging` untuk mode `staging`, selain itu `assistlabs-projects`. `assets` diatur `notFoundHandling: 'single-page-application'` dan Worker didahulukan untuk `/api/*`. Observability aktif. Semua variabel dari Global Constraints diisi per mode.
 
 - [ ] **Step 6: Buat `worker/index.js` dan `worker/http.js`.** Error handler Hono mengubah `ApiError` menjadi bentuk error baku. Error lain menjadi `500 INTERNAL` dengan pesan `Something went wrong. Try again.`, dan detailnya hanya masuk log.
 
@@ -203,7 +203,7 @@ it('escapes the name in the HTML body', () => {
 
 - [ ] **Step 2: Jalankan** `npm test -- email`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `staging` dan `production` memanggil `env.EMAIL.send()` dengan `from: env.EMAIL_FROM`. Subjek: `Verify your email for Gr8r Studio` dan `Reset your Gr8r Studio password`. Kegagalan kirim dicatat dengan `code`-nya saja lalu dilempar sebagai `ApiError(502, 'EMAIL_FAILED', "We couldn't send the email. Try again in a minute.")`.
+- [ ] **Step 3: Implementasikan.** `staging` dan `production` memanggil `env.EMAIL.send()` dengan `from: env.EMAIL_FROM`. Subjek: `Verify your email for Projects` dan `Reset your Projects password`. Kegagalan kirim dicatat dengan `code`-nya saja lalu dilempar sebagai `ApiError(502, 'EMAIL_FAILED', "We couldn't send the email. Try again in a minute.")`.
 
 - [ ] **Step 4: Sambungkan** ke `emailVerification.sendVerificationEmail` dan `emailAndPassword.sendResetPassword`.
 
@@ -329,9 +329,9 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 
 - [ ] **Step 1: Pemilik proyek menjalankan** `npx cf auth login`. Periksa dengan `npx cf auth whoami`.
 
-- [ ] **Step 2: Buat database D1 `gr8r-staging`** dan isi ID-nya di konfigurasi mode `staging`. Cari perintah pastinya dengan `npx cf cli search "create a D1 database"`, lihat dulu dengan `--dry-run`, dan minta persetujuan pemilik sebelum membuat resource.
+- [ ] **Step 2: Buat database D1 `assistlabs-projects-staging`** dan isi ID-nya di konfigurasi mode `staging`. Cari perintah pastinya dengan `npx cf cli search "create a D1 database"`, lihat dulu dengan `--dry-run`, dan minta persetujuan pemilik sebelum membuat resource.
 
-- [ ] **Step 3: Isi secret.** Pemilik proyek mengisi `BETTER_AUTH_SECRET` (nilai acak 32 byte) dan `SIGNUP_ALLOWLIST` lewat `npx cf workers secrets update <NAMA> --worker gr8r-studio-staging`, supaya nilainya tidak lewat chat atau repo.
+- [ ] **Step 3: Isi secret.** Pemilik proyek mengisi `BETTER_AUTH_SECRET` (nilai acak 32 byte) dan `SIGNUP_ALLOWLIST` lewat `npx cf workers secrets update <NAMA> --worker assistlabs-projects-staging`, supaya nilainya tidak lewat chat atau repo.
 
 - [ ] **Step 4: Tambahkan route sementara** `/api/spike/live` dan `/api/spike/notify`, hanya jika `APP_ENV === 'staging'`.
 
@@ -437,12 +437,12 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 
 ```js
 it.each([
-  ['Gr8r Studio', 'gr8r-studio'],
+  ['Kopi Studio', 'kopi-studio'],
   ['  Kopi & Teh!  ', 'kopi-teh'],
   ['株式会社', ''],
 ])('toSlug(%s)', (name, slug) => expect(toSlug(name)).toBe(slug));
 it.each(['', 'ab', 'api', 'login', 'invite', 'settings', '-abc', 'A B', 'x'.repeat(41)])('rejects %s', s => expect(slugProblem(s)).toBeTruthy());
-it.each(['abc', 'gr8r-studio', 'tim-2'])('accepts %s', s => expect(slugProblem(s)).toBeNull());
+it.each(['abc', 'kopi-studio', 'tim-2'])('accepts %s', s => expect(slugProblem(s)).toBeNull());
 ```
 
 Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG_TAKEN`; dua permintaan bersamaan dengan slug sama menghasilkan tepat satu workspace dan satu member; `GET /api/w/:slug` oleh bukan anggota → `404 NOT_FOUND`, sama dengan slug yang tidak ada.
@@ -478,7 +478,7 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
 
 - [ ] **Step 2: Jalankan** `npm test`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `store.js` berhenti memanggil `seed()` dan membaca `gr8r.v2`. `save()` hanya menyimpan `views` dan `collapsed`, dengan kunci `gr8r.v3:<userId>:<workspaceId>`. Perubahan `S.prefs` dikirim ke `PATCH /api/me/prefs` dengan jeda 500 ms. `main.js` merender skeleton, memanggil `loadSession`, lalu merender hasilnya. Status `error` memakai tampilan gagal yang sudah ada dengan tombol coba lagi.
+- [ ] **Step 3: Implementasikan.** `store.js` berhenti memanggil `seed()` dan membaca `projects.v2`. `save()` hanya menyimpan `views` dan `collapsed`, dengan kunci `projects.v3:<userId>:<workspaceId>`. Perubahan `S.prefs` dikirim ke `PATCH /api/me/prefs` dengan jeda 500 ms. `main.js` merender skeleton, memanggil `loadSession`, lalu merender hasilnya. Status `error` memakai tampilan gagal yang sudah ada dengan tombol coba lagi.
 
 - [ ] **Step 4: Jalankan** `npm test && npm run build`. Expected: PASS, dan hasil build tidak lagi memuat teks `Audit existing navigation` dari data contoh.
 
@@ -502,15 +502,15 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
 ```js
 it.each([
   ['/login', { auth: 'login', params: {} }],
-  ['/gr8r', { slug: 'gr8r', route: 'home', params: {} }],
-  ['/gr8r/mytasks', { slug: 'gr8r', route: 'mytasks', params: {} }],
-  ['/gr8r/settings/password', { slug: 'gr8r', route: 'settings', params: { sec: 'password' } }],
-  ['/gr8r/project/WEB/board', { slug: 'gr8r', route: 'project', params: { key: 'WEB', tab: 'board' } }],
-  ['/gr8r/task/WEB-103', { slug: 'gr8r', route: 'task', params: { key: 'WEB-103' } }],
+  ['/kopi', { slug: 'kopi', route: 'home', params: {} }],
+  ['/kopi/mytasks', { slug: 'kopi', route: 'mytasks', params: {} }],
+  ['/kopi/settings/password', { slug: 'kopi', route: 'settings', params: { sec: 'password' } }],
+  ['/kopi/project/WEB/board', { slug: 'kopi', route: 'project', params: { key: 'WEB', tab: 'board' } }],
+  ['/kopi/task/WEB-103', { slug: 'kopi', route: 'task', params: { key: 'WEB-103' } }],
 ])('parses %s', (path, out) => expect(parsePath(path)).toEqual(out));
-it.each(['/login', '/gr8r/mytasks', '/gr8r/settings/password', '/gr8r/project/WEB/board'])('round-trips %s', p => expect(roundTrip(p)).toBe(p));
+it.each(['/login', '/kopi/mytasks', '/kopi/settings/password', '/kopi/project/WEB/board'])('round-trips %s', p => expect(roundTrip(p)).toBe(p));
 it.each(['https://evil.test', '//evil.test', '/\\evil.test', 'javascript:alert(1)', '', null])('refuses next=%s', v => expect(safeNext(v)).toBeNull());
-it('keeps a local next path', () => expect(safeNext('/gr8r/task/WEB-103')).toBe('/gr8r/task/WEB-103'));
+it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe('/kopi/task/WEB-103'));
 ```
 
 `roundTrip` adalah helper tes yang memanggil `parsePath` lalu `pathFor` (atau `/<auth>` untuk layar login).
@@ -549,7 +549,7 @@ it('keeps a local next path', () => expect(safeNext('/gr8r/task/WEB-103')).toBe(
   3. Password salah → `Incorrect email or password.` dan isi field email tidak hilang.
   4. Link verifikasi yang sama dibuka dua kali, dan link yang rusak → layar dengan tombol `Resend email`, bukan JSON.
   5. Lupa password → link dari outbox → password baru → login berhasil.
-  6. `/gr8r/settings/password` saat belum login → login → kembali ke halaman itu. `/login?next=https://evil.test` → tetap di app.
+  6. `/kopi/settings/password` saat belum login → login → kembali ke halaman itu. `/login?next=https://evil.test` → tetap di app.
   7. `/login?error=SIGNUP_NOT_ALLOWED` (kembalian Google) → pesan yang sama dengan nomor 2.
 
 - [ ] **Step 3: Jalankan** `npm run test:e2e`. Expected: FAIL.

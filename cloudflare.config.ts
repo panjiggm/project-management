@@ -2,7 +2,7 @@ import { bindings, defineConfig, exports } from 'cf/config';
 import * as entrypoint from './worker/index.js' with { type: 'cf-worker' };
 
 /* Made up: it only names the simulated database on this computer. "npm run db:migrate:local" uses the same value. */
-const LOCAL_DB = { id: '00000000-0000-4000-8000-000000000001', name: 'gr8r-local' };
+const LOCAL_DB = { id: '00000000-0000-4000-8000-000000000001', name: 'projects-local' };
 
 /* One complete Worker per mode. Secrets are declared here and set outside the repository. */
 const MODES = {
@@ -12,16 +12,21 @@ const MODES = {
     APP_ENV: 'staging',
     APP_URL: 'https://projects-staging.assistlabs.co',
     EMAIL_FROM: 'noreply@projects.assistlabs.co',
-    db: { name: 'gr8r-staging' },
+    db: { name: 'assistlabs-projects-staging' },
   },
-  production: { APP_ENV: 'production', APP_URL: 'https://projects.assistlabs.co', EMAIL_FROM: 'noreply@projects.assistlabs.co', db: { name: 'gr8r' } },
+  production: {
+    APP_ENV: 'production',
+    APP_URL: 'https://projects.assistlabs.co',
+    EMAIL_FROM: 'noreply@projects.assistlabs.co',
+    db: { name: 'assistlabs-projects' },
+  },
 } as const;
 
 export default defineConfig(({ mode }) => {
   const vars = MODES[(mode ?? 'production') as keyof typeof MODES];
   if (!vars) throw new Error(`Unknown mode "${mode}"`);
   const live = vars.APP_ENV === 'staging' || vars.APP_ENV === 'production';
-  const name = vars.APP_ENV === 'production' ? 'gr8r-studio' : `gr8r-studio-${vars.APP_ENV}`;
+  const name = vars.APP_ENV === 'production' ? 'assistlabs-projects' : `assistlabs-projects-${vars.APP_ENV}`;
   return {
     worker: {
       name,

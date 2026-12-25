@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../shared/app-name.js';
 const esc = s =>
   String(s)
     .replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
@@ -19,7 +20,7 @@ const layout = ({ name, intro, action, url, note }) => ({
 });
 
 export const verifyEmail = ({ name, url }) => ({
-  subject: 'Verify your email for Gr8r Studio',
+  subject: `Verify your email for ${APP_NAME}`,
   ...layout({
     name,
     url,
@@ -30,7 +31,7 @@ export const verifyEmail = ({ name, url }) => ({
 });
 
 export const resetEmail = ({ name, url }) => ({
-  subject: 'Reset your Gr8r Studio password',
+  subject: `Reset your ${APP_NAME} password`,
   ...layout({
     name,
     url,

@@ -1,3 +1,4 @@
+import { APP_NAME } from '../shared/app-name.js';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware } from 'better-auth/api';
@@ -16,7 +17,7 @@ export function createAuth(env) {
   // Without this, Better Auth would sign with a default secret that anyone can look up.
   if (!(env.BETTER_AUTH_SECRET?.length >= 32)) throw new Error('BETTER_AUTH_SECRET must be at least 32 characters');
   return betterAuth({
-    appName: 'Gr8r Studio',
+    appName: APP_NAME,
     baseURL: env.APP_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(getDb(env), { provider: 'sqlite', schema }),

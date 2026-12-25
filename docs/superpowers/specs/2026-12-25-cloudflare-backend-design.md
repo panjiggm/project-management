@@ -1,4 +1,4 @@
-# Desain: backend Cloudflare untuk Gr8r Studio
+# Desain: backend Cloudflare untuk Projects
 
 - **Tanggal:** 25 Desember 2026
 - **Status:** disetujui pemilik proyek pada 25 Desember 2026
@@ -6,7 +6,7 @@
 
 ## 1. Tujuan
 
-Gr8r Studio sekarang adalah prototipe. Semua data ada di `localStorage` satu browser, dan login hanya simulasi. Tujuannya menjadikannya aplikasi sungguhan: data tersimpan di server, orang login dengan akun sendiri, satu tim bekerja di workspace yang sama, dan perubahan langsung terlihat oleh semua orang.
+Projects sekarang adalah prototipe. Semua data ada di `localStorage` satu browser, dan login hanya simulasi. Tujuannya menjadikannya aplikasi sungguhan: data tersimpan di server, orang login dengan akun sendiri, satu tim bekerja di workspace yang sama, dan perubahan langsung terlihat oleh semua orang.
 
 ### Yang diminta pemilik proyek
 
@@ -55,7 +55,7 @@ Gr8r Studio sekarang adalah prototipe. Semua data ada di `localStorage` satu bro
 | Event kalender | Hanya data contoh, tidak ada UI pembuatnya                                                               | Tidak masuk rilis ini                                                                           |
 | Deskripsi task | Disimpan sebagai `innerHTML` pada setiap ketikan                                                         | Perlu dibersihkan di server dan disimpan dengan jeda                                            |
 | Output HTML    | Beberapa nilai tidak di-escape, misalnya nama tim di `src/pages/members.js` dan `src/overlays/modals.js` | Dengan banyak user ini menjadi celah XSS                                                        |
-| Link salinan   | Menunjuk ke `https://gr8rstudio.com/...` yang tidak ditangani app                                        | Perlu URL sungguhan                                                                             |
+| Link salinan   | Menunjuk ke `domain contoh` yang tidak ditangani app                                                     | Perlu URL sungguhan                                                                             |
 | File           | Hanya nama dan ukuran yang disimpan, dan lampiran dicatat dua kali                                       | Disatukan ke satu tabel, isinya ke R2                                                           |
 | Deploy         | `vercel.json` untuk Vercel                                                                               | Diganti Workers                                                                                 |
 
