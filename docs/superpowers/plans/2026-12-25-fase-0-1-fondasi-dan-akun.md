@@ -445,7 +445,7 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
   - `POST /api/workspaces` dengan `{ name, slug, color }` → `201 { workspace: { id, name, slug, color, memberId, role: 'owner' } }`.
   - `GET /api/w/:slug` → `{ workspace, members: [{ id, name, email, role, title, color, tz, status }] }`.
 
-- [ ] **Step 1: Tulis tes yang gagal**
+- [x] **Step 1: Tulis tes yang gagal**
 
 ```js
 it.each([
@@ -459,11 +459,11 @@ it.each(['abc', 'kopi-studio', 'tim-2'])('accepts %s', s => expect(slugProblem(s
 
 Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG_TAKEN`; dua permintaan bersamaan dengan slug sama menghasilkan tepat satu workspace dan satu member; `GET /api/w/:slug` oleh bukan anggota → `404 NOT_FOUND`, sama dengan slug yang tidak ada.
 
-- [ ] **Step 2: Jalankan** `npm test`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** Slug 3–40 karakter, huruf kecil, angka, dan tanda hubung di tengah. Kata terlarang: `api login signup forgot reset verify onboarding invite settings assets static admin www`. Workspace dan member ditulis dalam satu `db.batch()`, dan kepastian slug unik datang dari database.
+- [x] **Step 3: Implementasikan.** Slug 3–40 karakter, huruf kecil, angka, dan tanda hubung di tengah. Kata terlarang: `api login signup forgot reset verify onboarding invite settings assets static admin www`. Workspace dan member ditulis dalam satu `db.batch()`, dan kepastian slug unik datang dari database.
 
-- [ ] **Step 4: Jalankan** `npm test`. Expected: PASS. **Commit** `Create workspaces with unique URLs`.
+- [x] **Step 4: Jalankan** `npm test`. Expected: PASS. **Commit** `Create workspaces with unique URLs`.
 
 ---
 
@@ -472,6 +472,11 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
 **Catatan dari review Task 1–5:**
 
 - Error Better Auth berbentuk `{ code, message }`, sedangkan error app `{ error: { code, message } }`. `api()` harus menerima keduanya.
+
+**Catatan dari Task 8–9:**
+
+- Kirim hanya kunci prefs yang berubah. Server menolak kunci lain, termasuk `name`, `title`, `permCreate`, `permGuests`, dan `permPublic`, yang di prototipe masih tersimpan di `S.prefs`.
+- Belum ada endpoint untuk menyimpan `notifPrefs`. Endpoint itu dibuat bersama notifikasi di fase 4.
 
 **Files:**
 
