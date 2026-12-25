@@ -251,7 +251,7 @@ it('drops javascript: links but keeps https links', () => {
 
 - [ ] **Step 3: Implementasikan `WorkspaceRoom`** dengan Hibernation API: `ctx.acceptWebSocket()` dan `ctx.getWebSockets()`, bukan `ws.accept()`.
 
-- [ ] **Step 4: Implementasikan `cleanHtml`** dengan `sanitize-html`. Tag yang diizinkan: `p br div h1 h2 h3 ul ol li b strong i em u s code pre blockquote a`. Atribut hanya `href` pada `a`, dengan skema `http`, `https`, `mailto`, dan `rel="noopener noreferrer"` ditambahkan.
+- [ ] **Step 4: Implementasikan `cleanHtml`** dengan `sanitize-html`. Tag yang diizinkan: `p br div h1 h2 h3 h4 ul ol li b strong i em u s code pre blockquote a`. Atribut hanya `href` pada `a`, dengan skema `http`, `https`, `mailto`, dan `rel="noopener noreferrer"` ditambahkan.
 
 - [ ] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Prove realtime room and HTML sanitizing on Workers`.
 
@@ -310,6 +310,13 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 
 **Perlu dari pemilik proyek:** login `cf`, Workers Paid aktif, dan `projects.assistlabs.co` yang sudah diaktifkan untuk Email Sending. Domain `assistlabs.co` sudah ada di Cloudflare. Sebelum mengubah DNS, periksa record yang sudah ada dan minta persetujuan pemilik.
 
+**Catatan dari review Task 1–5:**
+
+- Pasang `domains` untuk `projects-staging.assistlabs.co` dan matikan `workers.dev`. Tanpa itu, login ditolak oleh pengecekan origin dan link email mengarah ke alamat yang belum tersambung.
+- Matikan `invocationLogs`, karena URL reset password memuat token.
+- Beri mode `development` dan `test` nama Worker sendiri, supaya salah ketik mode tidak bisa menimpa produksi.
+- Route sementara `/api/spike/*` terbuka untuk siapa saja. Hapus segera setelah pembuktian.
+
 **Files:**
 
 - Create: `scripts/smoke-staging.mjs`, `docs/deploy.md`
@@ -343,6 +350,12 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 # Fase 1: Akun dan workspace
 
 ### Task 7: Aturan login, sesi, reset, dan Google
+
+**Catatan dari review Task 1–5:**
+
+- Batas percobaan sudah aktif, tetapi hitungannya masih di memori. Task ini memindahkannya ke database.
+- Pertimbangkan ulang `autoSignInAfterVerification`. Jika orang lain mendaftar ulang dengan email yang sama setelah pemiliknya, link terbaru mengaktifkan password orang itu. Meminta password setelah verifikasi membuat pemiliknya langsung sadar.
+- Tambahkan tes lewat route callback Google yang memeriksa redirect `error=SIGNUP_NOT_ALLOWED`.
 
 **Files:**
 
@@ -444,6 +457,10 @@ Tes server: pembuat menjadi `owner` aktif; slug yang sudah dipakai → `409 SLUG
 
 ### Task 10: Memuat sesi di browser
 
+**Catatan dari review Task 1–5:**
+
+- Error Better Auth berbentuk `{ code, message }`, sedangkan error app `{ error: { code, message } }`. `api()` harus menerima keduanya.
+
 **Files:**
 
 - Create: `src/sync/api.js`, `src/sync/session.js`, `test/unit/api.test.js`, `test/unit/session.test.js`
@@ -507,6 +524,11 @@ it('keeps a local next path', () => expect(safeNext('/gr8r/task/WEB-103')).toBe(
 ---
 
 ### Task 12: Menyambungkan layar login
+
+**Catatan dari review Task 1–5:**
+
+- Selalu kirim `errorCallbackURL` untuk Google. Tanpa itu, pengguna yang ditolak melihat halaman error bawaan Better Auth.
+- Hapus spasi di awal dan akhir email sebelum dikirim, karena server menolaknya sebagai email tidak valid.
 
 **Files:**
 
@@ -590,6 +612,10 @@ it('keeps a local next path', () => expect(safeNext('/gr8r/task/WEB-103')).toBe(
 ---
 
 ### Task 15: Header keamanan dan rilis fase 1 ke staging
+
+**Catatan dari review Task 1–5:**
+
+- Perbarui `engines` menjadi `^22.19.0 || >=24`, karena `cf` tidak mendukung Node 20.
 
 **Files:**
 

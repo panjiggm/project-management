@@ -22,6 +22,6 @@ it('drops protocol-relative links and forces a safe rel', () => {
 });
 
 it('keeps every tag the editor can produce', () => {
-  const html = '<h1>a</h1><ul><li>b</li></ul><blockquote>c</blockquote><pre><code>d</code></pre><p><em>e</em><u>f</u><s>g</s></p>';
+  const html = '<h4>a</h4><ul><li>b</li></ul><blockquote>c</blockquote><pre><code>d</code></pre><p><em>e</em><u>f</u><s>g</s></p>';
   expect(cleanHtml(html)).toBe(html);
 });

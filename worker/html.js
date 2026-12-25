@@ -1,7 +1,7 @@
 import sanitizeHtml from 'sanitize-html';
 
 const OPTIONS = {
-  allowedTags: 'p br div h1 h2 h3 ul ol li b strong i em u s code pre blockquote a'.split(' '),
+  allowedTags: 'p br div h1 h2 h3 h4 ul ol li b strong i em u s code pre blockquote a'.split(' '),
   allowedAttributes: { a: ['href', 'rel'] },
   allowedSchemes: ['http', 'https', 'mailto'],
   allowProtocolRelative: false,

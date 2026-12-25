@@ -1,5 +1,6 @@
 import { APIError } from 'better-auth/api';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, ne, notInArray } from 'drizzle-orm';
+import { account, user } from './db/auth-schema.ts';
 import { getDb } from './db/index.js';
 import { member } from './db/schema.js';
 
@@ -28,4 +29,12 @@ export async function assertSignupAllowed(env, email) {
     code: 'SIGNUP_NOT_ALLOWED',
     message: "This email hasn't been invited yet. Ask your workspace admin for an invitation.",
   });
+}
+
+/* Signing up again before verifying starts over. Otherwise someone could register another person's email first,
+   and that person's click on the link would activate the stranger's password. Accounts from Google are left alone. */
+export async function dropPendingSignup(env, rawEmail) {
+  const db = getDb(env);
+  const linkedElsewhere = db.select({ id: account.userId }).from(account).where(ne(account.providerId, 'credential'));
+  await db.delete(user).where(and(eq(user.email, normalizeEmail(rawEmail)), eq(user.emailVerified, false), notInArray(user.id, linkedElsewhere)));
 }
