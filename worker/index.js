@@ -11,4 +11,5 @@ app.notFound(() => {
 app.get('/api/health', c => c.json({ ok: true }));
 app.on(['GET', 'POST'], '/api/auth/*', c => createAuth(c.env).handler(c.req.raw));
 
+export { WorkspaceRoom } from './room.js';
 export default app;

@@ -15,7 +15,16 @@ const worker = cloudflareTest(async () => ({
 export default defineConfig({
   test: {
     projects: [
-      { plugins: [worker], test: { name: 'worker', include: ['test/worker/**/*.test.js'], setupFiles: ['test/worker/setup.js'] } },
+      {
+        plugins: [worker],
+        test: {
+          name: 'worker',
+          include: ['test/worker/**/*.test.js'],
+          setupFiles: ['test/worker/setup.js'],
+          // CommonJS packages that the Workers test runtime can't load file by file.
+          deps: { optimizer: { ssr: { enabled: true, include: ['sanitize-html'] } } },
+        },
+      },
       { test: { name: 'unit', environment: 'node', include: ['test/unit/**/*.test.js'] } },
     ],
   },

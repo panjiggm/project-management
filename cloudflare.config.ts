@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from 'cf/config';
+import { bindings, defineConfig, exports } from 'cf/config';
 import * as entrypoint from './worker/index.js' with { type: 'cf-worker' };
 
 /* Made up: it only names the simulated database on this computer. "npm run db:migrate:local" uses the same value. */
@@ -20,13 +20,15 @@ const MODES = {
 export default defineConfig(({ mode }) => {
   const vars = MODES[(mode ?? 'production') as keyof typeof MODES];
   if (!vars) throw new Error(`Unknown mode "${mode}"`);
+  const name = mode === 'staging' ? 'gr8r-studio-staging' : 'gr8r-studio';
   return {
     worker: {
-      name: mode === 'staging' ? 'gr8r-studio-staging' : 'gr8r-studio',
+      name,
       entrypoint,
       compatibilityDate: '2026-12-01',
       assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
       observability: { enabled: true },
+      exports: { WorkspaceRoom: exports.durableObject({ storage: 'sqlite' }) },
       env: {
         APP_ENV: bindings.text(vars.APP_ENV),
         APP_URL: bindings.text(vars.APP_URL),
@@ -34,6 +36,7 @@ export default defineConfig(({ mode }) => {
         SIGNUP_MODE: bindings.text('restricted'),
         BETTER_AUTH_SECRET: bindings.secret(),
         DB: bindings.d1(vars.db),
+        ROOMS: bindings.durableObject({ worker: name, exportName: 'WorkspaceRoom' }),
         EMAIL: bindings.sendEmail({ allowedSenderAddresses: [vars.EMAIL_FROM] }),
       },
     },
