@@ -84,7 +84,7 @@ Rencana ini hanya merinci fase 0 dan 1. Setiap fase berikutnya mendapat rencana 
 
 - Produces: `class ApiError extends Error { constructor(status, code, message) }` dari `worker/http.js`; `app` (Hono) sebagai default export `worker/index.js`; skrip `npm test`, `npm run dev`.
 
-- [ ] **Step 1: Pasang paket**
+- [x] **Step 1: Pasang paket**
 
 ```bash
 npm i hono@^5.0.5 better-auth@^1.7.32 drizzle-orm@^0.45.4 zod@^4.6.7 sanitize-html@^2.19.0
@@ -93,7 +93,7 @@ npm i -D cf@^1.4.0 @cloudflare/vite-plugin@^2.2.3 @cloudflare/vitest-plugin@late
 
 `@cloudflare/vitest-plugin` harus 1.4.0 atau lebih baru untuk Vitest 5.
 
-- [ ] **Step 2: Tulis tes yang gagal** di `test/worker/health.test.js`
+- [x] **Step 2: Tulis tes yang gagal** di `test/worker/health.test.js`
 
 ```js
 import { exports } from 'cloudflare:workers';
@@ -112,19 +112,19 @@ it('returns JSON for an unknown API path', async () => {
 });
 ```
 
-- [ ] **Step 3: Buat `vitest.config.js`** dengan dua project: `worker` (`test/worker/**`, plugin `cloudflareTest({ config: true })`) dan `unit` (`test/unit/**`, environment `node`). Skrip `"test": "vitest run"`.
+- [x] **Step 3: Buat `vitest.config.js`** dengan dua project: `worker` (`test/worker/**`, plugin `cloudflareTest({ config: true })`) dan `unit` (`test/unit/**`, environment `node`). Skrip `"test": "vitest run"`.
 
-- [ ] **Step 4: Jalankan** `npm test`. Expected: FAIL, entry Worker belum ada.
+- [x] **Step 4: Jalankan** `npm test`. Expected: FAIL, entry Worker belum ada.
 
-- [ ] **Step 5: Buat `cloudflare.config.ts`** memakai `defineConfig(({ mode }) => …)` dari `cf/config`. Nama Worker `assistlabs-projects-staging` untuk mode `staging`, selain itu `assistlabs-projects`. `assets` diatur `notFoundHandling: 'single-page-application'` dan Worker didahulukan untuk `/api/*`. Observability aktif. Semua variabel dari Global Constraints diisi per mode.
+- [x] **Step 5: Buat `cloudflare.config.ts`** memakai `defineConfig(({ mode }) => …)` dari `cf/config`. Nama Worker `assistlabs-projects-staging` untuk mode `staging`, selain itu `assistlabs-projects`. `assets` diatur `notFoundHandling: 'single-page-application'` dan Worker didahulukan untuk `/api/*`. Observability aktif. Semua variabel dari Global Constraints diisi per mode.
 
-- [ ] **Step 6: Buat `worker/index.js` dan `worker/http.js`.** Error handler Hono mengubah `ApiError` menjadi bentuk error baku. Error lain menjadi `500 INTERNAL` dengan pesan `Something went wrong. Try again.`, dan detailnya hanya masuk log.
+- [x] **Step 6: Buat `worker/index.js` dan `worker/http.js`.** Error handler Hono mengubah `ApiError` menjadi bentuk error baku. Error lain menjadi `500 INTERNAL` dengan pesan `Something went wrong. Try again.`, dan detailnya hanya masuk log.
 
-- [ ] **Step 7: Tambahkan plugin `cloudflare()`** ke `vite.config.js` di samping `lucideSubset()`. Ubah skrip `dev` menjadi `cf dev` dan `build` menjadi `cf build`. Tambahkan `.dev.vars*`, `.wrangler/`, dan folder build ke `.gitignore` dan `ignores` ESLint. Beri `worker/**` dan `test/**` globals yang sesuai.
+- [x] **Step 7: Tambahkan plugin `cloudflare()`** ke `vite.config.js` di samping `lucideSubset()`. Ubah skrip `dev` menjadi `cf dev` dan `build` menjadi `cf build`. Tambahkan `.dev.vars*`, `.wrangler/`, dan folder build ke `.gitignore` dan `ignores` ESLint. Beri `worker/**` dan `test/**` globals yang sesuai.
 
-- [ ] **Step 8: Jalankan** `npm test && npm run build`. Expected: 2 tes PASS dan build menghasilkan Worker serta aset. Jalankan `npm run dev` dan pastikan app lama masih tampil di `/`.
+- [x] **Step 8: Jalankan** `npm test && npm run build`. Expected: 2 tes PASS dan build menghasilkan Worker serta aset. Jalankan `npm run dev` dan pastikan app lama masih tampil di `/`.
 
-- [ ] **Step 9: Tambahkan `npm test` ke CI** setelah format check, lalu commit: `Add Cloudflare Worker skeleton and test setup`.
+- [x] **Step 9: Tambahkan `npm test` ke CI** setelah format check, lalu commit: `Add Cloudflare Worker skeleton and test setup`.
 
 ---
 
@@ -140,7 +140,7 @@ it('returns JSON for an unknown API path', async () => {
 - Consumes: `app`, `ApiError`.
 - Produces: `getDb(env)` → Drizzle client; `createAuth(env)` → instance Better Auth, dipasang di `/api/auth/*`; tabel `userPref`, `workspace`, `member`; helper tes `api(path, { method, body, cookie })` → `{ status, json, cookie }`.
 
-- [ ] **Step 1: Tulis tes yang gagal** di `test/worker/auth-basic.test.js`
+- [x] **Step 1: Tulis tes yang gagal** di `test/worker/auth-basic.test.js`
 
 ```js
 it('stores a new account in D1', async () => {
@@ -156,11 +156,11 @@ it('never stores the password as plain text', async () => {
 });
 ```
 
-- [ ] **Step 2: Jalankan** `npm test`. Expected: FAIL dengan 404 dari `/api/auth/sign-up/email`.
+- [x] **Step 2: Jalankan** `npm test`. Expected: FAIL dengan 404 dari `/api/auth/sign-up/email`.
 
-- [ ] **Step 3: Buat `worker/auth.js`** dengan adapter Drizzle `provider: 'sqlite'`, `baseURL` dari `APP_URL`, login email aktif dengan `requireEmailVerification: true` dan `minPasswordLength: 10`, serta `advanced.ipAddress.ipAddressHeaders: ['cf-connecting-ip']`. Instance dibuat per request, tidak di level modul.
+- [x] **Step 3: Buat `worker/auth.js`** dengan adapter Drizzle `provider: 'sqlite'`, `baseURL` dari `APP_URL`, login email aktif dengan `requireEmailVerification: true` dan `minPasswordLength: 10`, serta `advanced.ipAddress.ipAddressHeaders: ['cf-connecting-ip']`. Instance dibuat per request, tidak di level modul.
 
-- [ ] **Step 4: Buat skema.** `auth-schema.ts` dihasilkan oleh `npx auth generate`. `schema.js` mendefinisikan:
+- [x] **Step 4: Buat skema.** `auth-schema.ts` dihasilkan oleh `npx auth generate`. `schema.js` mendefinisikan:
 
 | Tabel       | Kolom                                                                                                                                                                                                                                                                                                                       |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -168,11 +168,11 @@ it('never stores the password as plain text', async () => {
 | `workspace` | `id` PK, `name`, `slug` unik, `color`, `seq` bawaan 0, `perm_create` bawaan true, `perm_guests` bawaan true, `created_at`, `deleted_at`                                                                                                                                                                                     |
 | `member`    | `id` PK, `workspace_id` → `workspace`, `user_id` boleh kosong → `user`, `email`, `name`, `title`, `role` (`owner`, `admin`, `member`, `guest`), `team_id`, `color`, `tz`, `status` (`invited`, `active`, `removed`), `invite_token_hash`, `invite_expires_at`, `last_seen_at`, `created_at`; unik (`workspace_id`, `email`) |
 
-- [ ] **Step 5: Buat migrasi** dengan `npx drizzle-kit generate`. Tambahkan skrip `db:generate` dan `db:migrate:local`. `test/worker/setup.js` menerapkan migrasi yang dibaca dengan `readD1Migrations()`, dan setiap tes mulai dari database kosong.
+- [x] **Step 5: Buat migrasi** dengan `npx drizzle-kit generate`. Tambahkan skrip `db:generate` dan `db:migrate:local`. `test/worker/setup.js` menerapkan migrasi yang dibaca dengan `readD1Migrations()`, dan setiap tes mulai dari database kosong.
 
-- [ ] **Step 6: Jalankan** `npm test`. Expected: PASS.
+- [x] **Step 6: Jalankan** `npm test`. Expected: PASS.
 
-- [ ] **Step 7: Commit** `Store accounts in D1 with Better Auth`.
+- [x] **Step 7: Commit** `Store accounts in D1 with Better Auth`.
 
 ---
 
@@ -187,7 +187,7 @@ it('never stores the password as plain text', async () => {
 
 - Produces: `sendEmail(env, { to, subject, html, text }): Promise<void>`; `outbox: Array<{ to, subject, html, text }>` yang hanya terisi pada `APP_ENV` `development` dan `test`; `verifyEmail({ name, url })` dan `resetEmail({ name, url })` → `{ subject, html, text }`.
 
-- [ ] **Step 1: Tulis tes yang gagal**
+- [x] **Step 1: Tulis tes yang gagal**
 
 ```js
 it('sends a verification link on sign-up', async () => {
@@ -201,13 +201,13 @@ it('escapes the name in the HTML body', () => {
 });
 ```
 
-- [ ] **Step 2: Jalankan** `npm test -- email`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test -- email`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** `staging` dan `production` memanggil `env.EMAIL.send()` dengan `from: env.EMAIL_FROM`. Subjek: `Verify your email for Assist Projects` dan `Reset your Assist Projects password`. Kegagalan kirim dicatat dengan `code`-nya saja lalu dilempar sebagai `ApiError(502, 'EMAIL_FAILED', "We couldn't send the email. Try again in a minute.")`.
+- [x] **Step 3: Implementasikan.** `staging` dan `production` memanggil `env.EMAIL.send()` dengan `from: env.EMAIL_FROM`. Subjek: `Verify your email for Assist Projects` dan `Reset your Assist Projects password`. Kegagalan kirim dicatat dengan `code`-nya saja lalu dilempar sebagai `ApiError(502, 'EMAIL_FAILED', "We couldn't send the email. Try again in a minute.")`.
 
-- [ ] **Step 4: Sambungkan** ke `emailVerification.sendVerificationEmail` dan `emailAndPassword.sendResetPassword`.
+- [x] **Step 4: Sambungkan** ke `emailVerification.sendVerificationEmail` dan `emailAndPassword.sendResetPassword`.
 
-- [ ] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Send verification and reset emails`.
+- [x] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Send verification and reset emails`.
 
 ---
 
@@ -222,7 +222,7 @@ it('escapes the name in the HTML body', () => {
 
 - Produces: `class WorkspaceRoom extends DurableObject` dengan `fetch(request)` untuk upgrade WebSocket dan RPC `notify(seq: number): Promise<number>` yang mengembalikan jumlah koneksi; `cleanHtml(html: string): string`.
 
-- [ ] **Step 1: Tulis tes yang gagal**
+- [x] **Step 1: Tulis tes yang gagal**
 
 ```js
 it('tells every connected browser the new sequence number', async () => {
@@ -247,13 +247,13 @@ it('drops javascript: links but keeps https links', () => {
 
 `connect(room)` adalah helper tes: membuka WebSocket dan `next()` menunggu satu pesan JSON.
 
-- [ ] **Step 2: Jalankan** `npm test`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan `WorkspaceRoom`** dengan Hibernation API: `ctx.acceptWebSocket()` dan `ctx.getWebSockets()`, bukan `ws.accept()`.
+- [x] **Step 3: Implementasikan `WorkspaceRoom`** dengan Hibernation API: `ctx.acceptWebSocket()` dan `ctx.getWebSockets()`, bukan `ws.accept()`.
 
-- [ ] **Step 4: Implementasikan `cleanHtml`** dengan `sanitize-html`. Tag yang diizinkan: `p br div h1 h2 h3 h4 ul ol li b strong i em u s code pre blockquote a`. Atribut hanya `href` pada `a`, dengan skema `http`, `https`, `mailto`, dan `rel="noopener noreferrer"` ditambahkan.
+- [x] **Step 4: Implementasikan `cleanHtml`** dengan `sanitize-html`. Tag yang diizinkan: `p br div h1 h2 h3 h4 ul ol li b strong i em u s code pre blockquote a`. Atribut hanya `href` pada `a`, dengan skema `http`, `https`, `mailto`, dan `rel="noopener noreferrer"` ditambahkan.
 
-- [ ] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Prove realtime room and HTML sanitizing on Workers`.
+- [x] **Step 5: Jalankan** `npm test`. Expected: PASS. **Commit** `Prove realtime room and HTML sanitizing on Workers`.
 
 ---
 
@@ -269,7 +269,7 @@ it('drops javascript: links but keeps https links', () => {
 - Consumes: `getDb(env)`, tabel `member`.
 - Produces: `normalizeEmail(email: string): string`; `isSignupAllowed(env, email: string): Promise<boolean>`.
 
-- [ ] **Step 1: Tulis tes yang gagal.** Env tes: `SIGNUP_MODE=restricted`, `SIGNUP_ALLOWLIST="budi@mail.com, Sari@Mail.com"`.
+- [x] **Step 1: Tulis tes yang gagal.** Env tes: `SIGNUP_MODE=restricted`, `SIGNUP_ALLOWLIST="budi@mail.com, Sari@Mail.com"`.
 
 ```js
 it.each([
@@ -298,11 +298,11 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 });
 ```
 
-- [ ] **Step 2: Jalankan** `npm test -- signup`. Expected: FAIL.
+- [x] **Step 2: Jalankan** `npm test -- signup`. Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan.** Pasang pengecekan di `databaseHooks.user.create.before`, supaya berlaku untuk daftar lewat email **dan** Google. Lempar `APIError('FORBIDDEN', { code: 'SIGNUP_NOT_ALLOWED', message: "This email hasn't been invited yet. Ask your workspace admin for an invitation." })`. Nilai `SIGNUP_MODE` selain `open` diperlakukan sebagai `restricted`.
+- [x] **Step 3: Implementasikan.** Pasang pengecekan di `databaseHooks.user.create.before`, supaya berlaku untuk daftar lewat email **dan** Google. Lempar `APIError('FORBIDDEN', { code: 'SIGNUP_NOT_ALLOWED', message: "This email hasn't been invited yet. Ask your workspace admin for an invitation." })`. Nilai `SIGNUP_MODE` selain `open` diperlakukan sebagai `restricted`.
 
-- [ ] **Step 4: Jalankan** `npm test`. Expected: PASS. **Commit** `Restrict sign-up to invited or allowed emails`.
+- [x] **Step 4: Jalankan** `npm test`. Expected: PASS. **Commit** `Restrict sign-up to invited or allowed emails`.
 
 ---
 
@@ -327,23 +327,34 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 - Consumes: semua task sebelumnya.
 - Produces: `npm run deploy:staging`, `npm run db:migrate:staging`, dan URL staging yang hidup.
 
-- [ ] **Step 1: Pemilik proyek menjalankan** `npx cf auth login`. Periksa dengan `npx cf auth whoami`.
+- [x] **Step 1: Pemilik proyek menjalankan** `npx cf auth login`. Periksa dengan `npx cf auth whoami`.
 
-- [ ] **Step 2: Buat database D1 `assistlabs-projects-staging`** dan isi ID-nya di konfigurasi mode `staging`. Cari perintah pastinya dengan `npx cf cli search "create a D1 database"`, lihat dulu dengan `--dry-run`, dan minta persetujuan pemilik sebelum membuat resource.
+- [x] **Step 2: Buat database D1 `assistlabs-projects-staging`** dan isi ID-nya di konfigurasi mode `staging`. Cari perintah pastinya dengan `npx cf cli search "create a D1 database"`, lihat dulu dengan `--dry-run`, dan minta persetujuan pemilik sebelum membuat resource.
 
-- [ ] **Step 3: Isi secret.** Pemilik proyek mengisi `BETTER_AUTH_SECRET` (nilai acak 32 byte) dan `SIGNUP_ALLOWLIST` lewat `npx cf workers secrets update <NAMA> --worker assistlabs-projects-staging`, supaya nilainya tidak lewat chat atau repo.
+- [x] **Step 3: Isi secret.** Pemilik proyek mengisi `BETTER_AUTH_SECRET` (nilai acak 32 byte) dan `SIGNUP_ALLOWLIST` lewat `npx cf workers secrets update <NAMA> --worker assistlabs-projects-staging`, supaya nilainya tidak lewat chat atau repo.
 
-- [ ] **Step 4: Tambahkan route sementara** `/api/spike/live` dan `/api/spike/notify`, hanya jika `APP_ENV === 'staging'`.
+- [x] **Step 4: Tambahkan route sementara** `/api/spike/live` dan `/api/spike/notify`, hanya jika `APP_ENV === 'staging'`.
 
-- [ ] **Step 5: Tulis `scripts/smoke-staging.mjs`** yang menerima URL dan mencetak `PASS` atau `FAIL` untuk: health check, halaman utama, error JSON 404, dan pesan WebSocket diterima dalam 1.000 ms setelah `notify`.
+- [x] **Step 5: Tulis `scripts/smoke-staging.mjs`** yang menerima URL dan mencetak `PASS` atau `FAIL` untuk: health check, halaman utama, error JSON 404, dan pesan WebSocket diterima dalam 1.000 ms setelah `notify`.
 
-- [ ] **Step 6: Deploy** dengan migrasi lebih dulu, lalu `cf deploy --mode staging`. Jalankan `node scripts/smoke-staging.mjs <URL>`. Expected: semua `PASS`.
+- [x] **Step 6: Deploy** dengan migrasi lebih dulu, lalu `cf deploy --mode staging`. Jalankan `node scripts/smoke-staging.mjs <URL>`. Expected: semua `PASS`.
 
-- [ ] **Step 7: Bukti email.** Pemilik proyek mendaftar dengan emailnya sendiri. Expected: email verifikasi masuk ke kotak masuk, bukan spam, dan link-nya mengubah `email_verified` menjadi 1.
+- [x] **Step 7: Bukti email.** Pemilik proyek mendaftar dengan emailnya sendiri. Expected: email verifikasi masuk ke kotak masuk, bukan spam, dan link-nya mengubah `email_verified` menjadi 1.
 
-- [ ] **Step 8: Hapus route sementara,** tulis langkah deploy di `docs/deploy.md`, deploy ulang, lalu commit `Deploy to staging`.
+- [x] **Step 8: Hapus route sementara,** tulis langkah deploy di `docs/deploy.md`, deploy ulang, lalu commit `Deploy to staging`.
 
-- [ ] **Step 9: GERBANG.** Laporkan hasil tiap bukti kepada pemilik proyek. Jika ada yang gagal, revisi desain sebelum melanjutkan ke fase 1.
+- [x] **Step 9: GERBANG.** Laporkan hasil tiap bukti kepada pemilik proyek. Jika ada yang gagal, revisi desain sebelum melanjutkan ke fase 1.
+
+**Hasil gerbang, 25 Desember 2026: lolos, desain tidak perlu direvisi.**
+
+| Bukti di staging                  | Hasil                                                   |
+| --------------------------------- | ------------------------------------------------------- |
+| Worker, halaman app, dan API      | Lolos                                                   |
+| D1 dengan Better Auth dan Drizzle | Lolos                                                   |
+| Pendaftaran dibatasi              | Lolos, email di luar daftar ditolak dengan 403          |
+| WebSocket lewat Durable Object    | Lolos, pesan diterima dalam 42 ms                       |
+| Email verifikasi                  | Lolos, masuk inbox dan link-nya memverifikasi akun      |
+| Pembersih HTML                    | Lolos di hasil build lokal, belum dipakai route staging |
 
 ---
 
