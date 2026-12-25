@@ -8,6 +8,7 @@ const worker = cloudflareTest(async () => ({
     bindings: {
       TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, 'migrations')),
       BETTER_AUTH_SECRET: 'only-for-tests-only-for-tests-only-for-tests',
+      SIGNUP_ALLOWLIST: 'budi@mail.com, Sari@Mail.com',
     },
   },
 }));

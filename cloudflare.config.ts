@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => {
         EMAIL_FROM: bindings.text(vars.EMAIL_FROM),
         SIGNUP_MODE: bindings.text('restricted'),
         BETTER_AUTH_SECRET: bindings.secret(),
+        SIGNUP_ALLOWLIST: bindings.secret(),
         DB: bindings.d1(vars.db),
         ROOMS: bindings.durableObject({ worker: name, exportName: 'WorkspaceRoom' }),
         EMAIL: bindings.sendEmail({ allowedSenderAddresses: [vars.EMAIL_FROM] }),
