@@ -6,22 +6,37 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "cf dev",
+    "build": "cf build",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test": "vitest run"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/vitest-plugin": "^1.13.2",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "auth": "^1.7.32",
+    "cf": "^1.4.0",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "lucide": "^0.460.0",
     "prettier": "^3.10.3",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "better-auth": "^1.7.32",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.5",
+    "sanitize-html": "^2.19.0",
+    "zod": "^4.6.7"
   }
 }

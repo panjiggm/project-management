@@ -1,3 +1,4 @@
+import { cloudflare } from '@cloudflare/vite-plugin';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,6 +49,6 @@ function lucideSubset() {
 }
 
 export default defineConfig({
-  plugins: [lucideSubset()],
+  plugins: [lucideSubset(), cloudflare()],
   server: { port: 5173 },
 });

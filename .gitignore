@@ -5,3 +5,9 @@ dist/
 __MACOSX/
 *.log
 .env*
+.dev.vars*
+.wrangler/
+.cloudflare/
+.superpowers/
+test-results/
+playwright-report/
