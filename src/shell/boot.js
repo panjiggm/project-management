@@ -9,7 +9,7 @@ import { render, showPage } from './render.js';
 import { parsePath } from './routes.js';
 import { skeleton } from './skeletons.js';
 
-const noMessages = () => ({ errors: {}, notice: null, linkFailed: false });
+const noMessages = () => ({ errors: {}, notice: null, linkFailed: false, devices: null });
 
 /* Loads the session and shows what the address asks for: a page, onboarding, sign-in, or an error page. */
 export async function start() {

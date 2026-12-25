@@ -10,6 +10,10 @@ export const signOut = () => post('sign-out');
 export const sendVerification = ({ email, back }) => post('send-verification-email', { email, callbackURL: back });
 export const requestReset = ({ email, back }) => post('request-password-reset', { email, redirectTo: back });
 export const resetPassword = ({ token, password }) => post('reset-password', { token, newPassword: password });
+export const saveName = name => api('/api/me/profile', { method: 'PATCH', body: { name } });
+export const changePassword = ({ currentPassword, newPassword }) => post('change-password', { currentPassword, newPassword, revokeOtherSessions: true });
+export const revokeSession = id => api(`/api/me/sessions/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: {} });
+export const revokeOthers = () => post('revoke-other-sessions');
 /* The address of the provider's own sign-in page. */
 export const socialUrl = async ({ provider, back }) => (await post('sign-in/social', { provider, callbackURL: back, errorCallbackURL: back })).url;
 /* Without an answer no buttons show. Signing in with a password still works. */
@@ -35,6 +39,10 @@ export function explain(err) {
       return { email: 'Enter a valid email, like name@company.com' };
     case 'WEAK_PASSWORD':
       return { pw: err.message };
+    case 'INVALID_PASSWORD':
+      return { pwCur: 'Your current password is incorrect.' };
+    case 'CREDENTIAL_ACCOUNT_NOT_FOUND':
+      return { form: 'You sign in with Google and have no password yet. Sign out and choose “Forgot password?” to set one.' };
     case 'SLUG_TAKEN':
       return { url: err.message };
     case 'PASSWORD_TOO_LONG':

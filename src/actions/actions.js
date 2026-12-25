@@ -1884,32 +1884,6 @@ A.delWorkspace = () =>
     typeName: D().ws.name,
     run: () => toast("Workspaces can't be deleted yet", { kind: 'info' }),
   });
-A.avColor = el => {
-  me().c = el.dataset.v;
-  save();
-  render();
-};
-A.saveProfile = () => {
-  const n = $('#pf-name').value.trim();
-  if (!n) {
-    S.ui.errors.pname2 = 'Enter your name';
-    render();
-    return;
-  }
-  S.ui.errors.pname2 = null;
-  const tt = $('#pf-title').value.trim();
-  loadingBtn('pf-save', 600, () => {
-    if (
-      mutate(() => {
-        S.prefs.name = n;
-        S.prefs.title = tt;
-        me().name = n;
-        me().title = tt;
-      })
-    )
-      toast('Profile updated');
-  });
-};
 IN.pwStrength = el => {
   S.ui.pwNew = el.value;
   const m = el.parentElement.querySelector('.row .strength')?.parentElement;
@@ -1918,46 +1892,6 @@ IN.pwStrength = el => {
   if (m) m.replaceWith(tmp.firstElementChild || document.createTextNode(''));
   else if (tmp.firstElementChild) el.after(tmp.firstElementChild);
 };
-A.savePassword = () => {
-  const e = (S.ui.errors = {});
-  const cur = $('#pw-cur').value,
-    nw = $('#pw-new').value,
-    cf = $('#pw-conf').value;
-  S.ui.pwDone = false;
-  if (!cur) e.pwCur = 'Enter your current password';
-  if (nw.length < 10 || !/[0-9\W]/.test(nw)) e.pwNew = 'Use at least 10 characters, including a number or symbol';
-  if (nw !== cf) e.pwConf = "Passwords don't match";
-  if (Object.keys(e).length) {
-    render();
-    return;
-  }
-  loadingBtn('pw-save', 800, () => {
-    S.ui.pwDone = true;
-    S.ui.pwNew = '';
-    render();
-    toast('Password updated');
-  });
-};
-A.revokeSession = el => {
-  mutate(() => {
-    D().sessions = D().sessions.filter(s => s.id !== el.dataset.id);
-  });
-  toast('Session signed out');
-};
-A.revokeAll = () =>
-  confirmDlg({
-    title: 'Sign out of all other sessions?',
-    body: "You'll stay signed in on this device. Other devices will need to sign in again.",
-    ok: 'Sign out others',
-    danger: true,
-    icon: 'log-out',
-    run: () => {
-      mutate(() => {
-        D().sessions = D().sessions.filter(s => s.cur);
-      });
-      toast('Signed out of other sessions');
-    },
-  });
 A.setup2fa = () => {
   S.ui.tfaSetup = true;
   S.ui.errors = {};

@@ -24,7 +24,8 @@ function socialBtns(before, after) {
   return `${before}<div class="social">${buttons.join('')}</div>${after}`;
 }
 /* What went wrong with the whole form, above its fields. */
-const formError = () => (S.ui.errors.form ? `<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span>${esc(S.ui.errors.form)}</span></div>` : '');
+export const formError = () =>
+  S.ui.errors.form ? `<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span>${esc(S.ui.errors.form)}</span></div>` : '';
 export const ferr = k => (S.ui.errors[k] ? `<span class="err" id="${k}-err">${ic('circle-alert', 12)}${esc(S.ui.errors[k])}</span>` : '');
 export const icls = k => (S.ui.errors[k] ? 'is-error' : '');
 export function renderAuth() {

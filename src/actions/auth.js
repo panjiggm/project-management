@@ -16,9 +16,9 @@ import { A, EMAIL_RE } from './actions.js';
 const BAD_EMAIL = 'Enter a valid email, like name@company.com';
 const afterVerifying = () => returnTo('verify', { done: 1 });
 
-/* Rendering replaces the inputs, so put back what was typed. */
+/* Rendering replaces the inputs, so put back what was typed. These forms are on the sign-in screens and in the settings. */
 function renderKeeping() {
-  const typed = $$('.auth input[id]').map(({ id, value, checked }) => ({ id, value, checked }));
+  const typed = $$('.auth input[id], .set-body input[id]').map(({ id, value, checked }) => ({ id, value, checked }));
   render();
   for (const { id, ...was } of typed) {
     const el = document.getElementById(id);
@@ -28,7 +28,7 @@ function renderKeeping() {
 export function showErrors(errors) {
   S.ui.errors = errors;
   renderKeeping();
-  $('.auth input.is-error')?.focus();
+  $('.auth input.is-error, .set-body input.is-error')?.focus();
 }
 /* Shows a screen from its start. */
 function openScreen(screen) {
@@ -37,21 +37,23 @@ function openScreen(screen) {
   render();
 }
 
+const place = () => [S.ui.auth, S.ui.route, S.ui.params.sec].join();
+
 /* One request at a time, so a double click counts once. Answers true when it worked and the person is still on the same screen. */
 let busy = false;
 export async function send(buttonId, request) {
   if (busy) return false;
   busy = true;
-  const screen = S.ui.auth;
+  const from = place();
   const button = document.getElementById(buttonId);
   button?.classList.add('is-loading');
   button?.setAttribute('aria-busy', 'true');
   try {
     await request();
-    return S.ui.auth === screen;
+    return place() === from;
   } catch (err) {
     const errors = explain(err);
-    if (S.ui.auth === screen) showErrors(errors);
+    if (place() === from) showErrors(errors);
     return false;
   } finally {
     busy = false;

@@ -1,12 +1,15 @@
 /* =====================================================================
    SETTINGS · AUTH · ONBOARDING · DESIGN SYSTEM · SYSTEM STATES
    ===================================================================== */
-import { dOff, esc, fmtDate } from '../core/utils.js';
+import { ago, dOff, esc, fmtDate } from '../core/utils.js';
+import { deviceName } from '../core/device.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { D, S, me } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
 import { permsTable, teamsGrid } from './members.js';
+import { ferr, formError, icls } from './auth.js';
 import { page404 } from './errors.js';
+import { skRows } from '../shell/skeletons.js';
 import { routeReady, settingReady } from '../core/features.js';
 import { readyShortcuts } from '../overlays/modals.js';
 
@@ -285,18 +288,16 @@ export function settingsBody(sec, title) {
         srow('When my task changes status', '', tog('assign_status', np.assign_status !== false, 'np')) +
         srow('When my task is overdue', '', tog('assign_over', np.assign_over !== false, 'np'))
       );
-    case 'profile': {
-      const err = S.ui.errors.pname2;
+    case 'profile':
+      // The title and avatar color come back in phase 4, when the server stores them.
       return (
         H('How you appear to others in the workspace.') +
-        `<form data-submit="saveProfile" class="col" style="gap:16px;max-width:440px">
-      <div class="row" style="gap:14px">${av(d.me, 'xl', false)}<div><div class="label" style="margin-bottom:6px">Avatar color</div><div class="swatches">${['#5A67D8', '#C54B78', '#3B82C4', '#23918A', '#C48A1E', '#8662C9'].map(c => `<button type="button" class="sw ${me().c === c ? 'on' : ''}" style="--c:${c};width:22px;height:22px" data-a="avColor" data-v="${c}" aria-label="Color"></button>`).join('')}</div></div></div>
-      <div class="field"><label class="label" for="pf-name">Full name</label><input class="input ${err ? 'is-error' : ''}" id="pf-name" value="${esc(P.name)}">${err ? `<span class="err">${ic('circle-alert', 12)}${err}</span>` : ''}</div>
-      <div class="field"><label class="label" for="pf-title">Title</label><input class="input" id="pf-title" value="${esc(P.title)}"></div>
-      <div class="field"><label class="label" for="pf-email">Email</label><input class="input" id="pf-email" value="${esc(me().email)}" disabled><span class="hint">Contact a workspace owner to change your sign-in email.</span></div>
+        `<form data-submit="saveProfile" class="col" style="gap:16px;max-width:440px" novalidate>${formError()}
+      <div>${av(d.me, 'xl', false)}</div>
+      <div class="field"><label class="label" for="pf-name">Full name</label><input class="input ${icls('name')}" id="pf-name" value="${esc(P.name)}" maxlength="80" autocomplete="name">${ferr('name')}</div>
+      <div class="field"><label class="label" for="pf-email">Email</label><input class="input" id="pf-email" value="${esc(me().email)}" disabled><span class="hint">You can't change your sign-in email yet.</span></div>
       <div><button class="btn btn-primary" data-a="saveProfile" id="pf-save">Save profile</button></div></form>`
       );
-    }
     case 'preferences':
       return (
         H('Personal defaults for how you work.') +
@@ -338,31 +339,41 @@ export function settingsBody(sec, title) {
           .join('')
       );
     case 'password': {
-      const e = S.ui.errors;
       const pw = S.ui.pwNew || '';
+      const field = (id, key, label, extra = '', below = '') =>
+        `<div class="field"><label class="label" for="${id}">${label}</label><input type="password" class="input ${icls(key)}" id="${id}" ${extra}>${below}</div>`;
       return (
         H("Use a long password you don't use anywhere else.") +
-        `${S.ui.pwDone ? `<div class="alert ok" style="margin-bottom:14px">${ic('circle-check', 15)}<span>Password updated. Other sessions stay signed in.</span></div>` : ''}<form data-submit="savePassword" class="col" style="gap:14px;max-width:400px">
-      <div class="field"><label class="label" for="pw-cur">Current password</label><input type="password" class="input ${e.pwCur ? 'is-error' : ''}" id="pw-cur" autocomplete="current-password">${e.pwCur ? `<span class="err">${ic('circle-alert', 12)}${e.pwCur}</span>` : ''}</div>
-      <div class="field"><label class="label" for="pw-new">New password</label><input type="password" class="input ${e.pwNew ? 'is-error' : ''}" id="pw-new" data-in="pwStrength" value="${esc(pw)}" autocomplete="new-password">${strengthMeter(pw)}${e.pwNew ? `<span class="err">${ic('circle-alert', 12)}${e.pwNew}</span>` : '<span class="hint">At least 10 characters with a number or symbol.</span>'}</div>
-      <div class="field"><label class="label" for="pw-conf">Confirm new password</label><input type="password" class="input ${e.pwConf ? 'is-error' : ''}" id="pw-conf" autocomplete="new-password">${e.pwConf ? `<span class="err">${ic('circle-alert', 12)}${e.pwConf}</span>` : ''}</div>
+        `${S.ui.pwDone ? `<div class="alert ok" role="status" style="margin-bottom:14px">${ic('circle-check', 15)}<span>Password updated. Other sessions were signed out.</span></div>` : ''}<form data-submit="savePassword" class="col" style="gap:14px;max-width:400px" novalidate>${formError()}
+      ${field('pw-cur', 'pwCur', 'Current password', 'autocomplete="current-password"', ferr('pwCur'))}
+      ${field('pw-new', 'pw', 'New password', `data-in="pwStrength" value="${esc(pw)}" autocomplete="new-password"`, strengthMeter(pw) + (ferr('pw') || '<span class="hint">At least 10 characters with a number or symbol.</span>'))}
+      ${field('pw-conf', 'pwConf', 'Confirm new password', 'autocomplete="new-password"', ferr('pwConf'))}
       <div><button class="btn btn-primary" data-a="savePassword" id="pw-save">Update password</button></div></form>`
       );
     }
-    case 'sessions':
+    case 'sessions': {
+      const list = S.ui.devices;
+      const lead = H('Devices currently signed in to your account.') + formError();
+      if (list === 'error')
+        return `${lead}<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span class="grow">We couldn't load your sessions.</span><button class="btn btn-secondary btn-sm" data-a="retryDevices">Try again</button></div>`;
+      if (!list) return lead + skRows(2);
       return (
-        H('Devices currently signed in to your account.') +
-        d.sessions
-          .map(s =>
-            srow(
-              `<span class="row" style="gap:8px">${ic(s.dev.includes('iPhone') ? 'smartphone' : 'monitor', 15)}${esc(s.dev)}${s.cur ? '<span class="badge green">This device</span>' : ''}</span>`,
-              `${esc(s.loc)} · ${esc(s.at)}`,
-              s.cur ? '' : `<button class="btn btn-secondary btn-sm" data-a="revokeSession" data-id="${s.id}">Sign out</button>`,
-            ),
-          )
+        lead +
+        list
+          .map(s => {
+            const name = deviceName(s.userAgent);
+            return srow(
+              `<span class="row" style="gap:8px">${ic(/iPhone|Android/.test(name) ? 'smartphone' : 'monitor', 15)}${name}${s.current ? '<span class="badge green">This device</span>' : ''}</span>`,
+              [s.ip && esc(s.ip), `Signed in ${ago(s.signedInAt)}`].filter(Boolean).join(' · '),
+              s.current
+                ? ''
+                : `<button class="btn btn-secondary btn-sm" data-a="revokeSession" data-id="${esc(s.id)}" id="revoke-${esc(s.id)}">Sign out</button>`,
+            );
+          })
           .join('') +
-        `<div style="margin-top:16px"><button class="btn btn-danger-ghost" data-a="revokeAll" ${d.sessions.length > 1 ? '' : 'disabled'}>Sign out of all other sessions</button></div>`
+        `<div style="margin-top:16px"><button class="btn btn-danger-ghost" data-a="revokeAll" id="revoke-all" ${list.length > 1 ? '' : 'disabled'}>Sign out of all other sessions</button></div>`
       );
+    }
     case '2fa':
       return (
         H('Add a second step when signing in.') +

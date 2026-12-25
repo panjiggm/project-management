@@ -30,6 +30,7 @@ export const S = {
     notice: null, // 'verified' after someone opened the link in their email
     linkFailed: false, // the link from an email was wrong, used or too old
     providers: null,
+    devices: null, // see src/sync/devices.js
     onb: 0,
     onbData: { use: 'product', team: 'kanban', ws: '', url: '' },
     route: 'home',

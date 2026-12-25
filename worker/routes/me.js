@@ -1,8 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { user } from '../db/auth-schema.ts';
+import { session, user } from '../db/auth-schema.ts';
 import { member, userPref } from '../db/schema.js';
 import { readBody } from '../http.js';
 import { membershipsOf } from '../memberships.js';
@@ -66,4 +66,22 @@ me.patch('/profile', async c => {
     db.update(member).set({ name }).where(eq(member.userId, id)),
   ]);
   return c.json({ user: publicUser(saved) });
+});
+
+/* Better Auth has a list too, but it stops a day after signing in and includes the tokens, which work like passwords. */
+me.get('/sessions', async c => {
+  const rows = await getDb(c.env)
+    .select({ id: session.id, userAgent: session.userAgent, ip: session.ipAddress, createdAt: session.createdAt })
+    .from(session)
+    .where(and(eq(session.userId, c.get('user').id), gt(session.expiresAt, new Date())))
+    .orderBy(desc(session.createdAt));
+  return c.json({ sessions: rows.map(({ createdAt, ...s }) => ({ ...s, signedInAt: createdAt.getTime(), current: s.id === c.get('session').id })) });
+});
+
+/* The same answer when there is nothing to end, so it doesn't matter whether the session existed. */
+me.post('/sessions/:id/revoke', async c => {
+  await getDb(c.env)
+    .delete(session)
+    .where(and(eq(session.id, c.req.param('id')), eq(session.userId, c.get('user').id)));
+  return c.json({ ok: true });
 });

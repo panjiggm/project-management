@@ -634,9 +634,11 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 ### Task 14: Pengaturan akun
 
-**Catatan dari Task 13:**
+**Hasil:**
 
-- Profile, Password, dan Sessions sudah tampil tetapi belum tersambung. Form password masih menampilkan "Password updated" tanpa mengubah apa pun, jadi jangan deploy sebelum task ini selesai.
+- Aksinya ada di `src/actions/account.js`, dan daftar sesi dimuat oleh `src/sync/devices.js`.
+- Daftar sesi memakai endpoint sendiri, `GET /api/me/sessions` dan `POST /api/me/sessions/:id/revoke`. Endpoint `list-sessions` milik Better Auth menolak sesi yang lebih tua dari sehari dan mengirim token sesi ke browser.
+- Warna avatar ikut disembunyikan sampai fase 4, sama seperti jabatan, karena server belum menyimpannya.
 
 **Files:**
 
@@ -647,17 +649,17 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 - Produces: `deviceName(userAgent: string | null): string`, misalnya `Mac · Chrome`, `iPhone · Safari`, `Windows · Edge`, atau `Unknown device`.
 
-- [ ] **Step 1: Tulis tes yang gagal.** Unit: keempat contoh `deviceName` di atas dengan user agent sungguhan. Browser:
+- [x] **Step 1: Tulis tes yang gagal.** Unit: keempat contoh `deviceName` di atas dengan user agent sungguhan. Browser:
   1. Ganti nama → refresh → nama baru tampil di sidebar.
   2. Password sekarang salah → `Your current password is incorrect.`
   3. Ganti password berhasil → login di konteks browser kedua terputus.
   4. Dua browser login → keduanya muncul di Sessions → "Sign out" pada yang satu → browser itu kembali ke login saat memuat ulang.
 
-- [ ] **Step 2: Jalankan.** Expected: FAIL.
+- [x] **Step 2: Jalankan.** Expected: FAIL.
 
-- [ ] **Step 3: Implementasikan** dengan endpoint Better Auth `change-password` (dengan `revokeOtherSessions: true`), `list-sessions`, `revoke-session`, dan `revoke-other-sessions`. Ubah teks sukses menjadi `Password updated. Other sessions were signed out.` Kolom lokasi menampilkan alamat IP, karena lokasi kota tidak disimpan. Field jabatan disembunyikan sampai fase 4.
+- [x] **Step 3: Implementasikan** dengan endpoint Better Auth `change-password` (dengan `revokeOtherSessions: true`), `list-sessions`, `revoke-session`, dan `revoke-other-sessions`. Ubah teks sukses menjadi `Password updated. Other sessions were signed out.` Kolom lokasi menampilkan alamat IP, karena lokasi kota tidak disimpan. Field jabatan disembunyikan sampai fase 4.
 
-- [ ] **Step 4: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. **Commit** `Manage password and sessions`.
+- [x] **Step 4: Jalankan** `npm test && npm run test:e2e`. Expected: PASS. **Commit** `Manage password and sessions`.
 
 ---
 
