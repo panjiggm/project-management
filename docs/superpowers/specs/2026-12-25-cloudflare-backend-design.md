@@ -421,6 +421,15 @@ Email hanya dikirim untuk verifikasi, reset password, dan undangan.
 - Workers Logs aktif. Log tidak memuat isi task, komentar, token, atau password.
 - Vercel tetap hidup sampai produksi di Workers terverifikasi, lalu `vercel.json` dihapus.
 
+### Alamat
+
+| Lingkungan | Alamat app                                           | Pengirim email                   |
+| ---------- | ---------------------------------------------------- | -------------------------------- |
+| Produksi   | `https://projects.assistlabs.co` (keputusan pemilik) | `noreply@projects.assistlabs.co` |
+| Staging    | `https://projects-staging.assistlabs.co`             | `noreply@projects.assistlabs.co` |
+
+Domain `assistlabs.co` sudah dikelola di Cloudflare. Alamat staging dan pengirim adalah usulan. Pengirim memakai subdomain supaya pengaturan email yang mungkin sudah ada di `assistlabs.co` tidak tersentuh.
+
 ### Biaya
 
 Dengan asumsi langganan adalah Workers Paid ($5/bulan), dicek 25 Desember 2026:
@@ -463,7 +472,7 @@ Bentuk pasti payload tiap command, indeks database, tata letak detail UI milesto
 
 | Hal                                                                          | Diperlukan pada |
 | ---------------------------------------------------------------------------- | --------------- |
-| Domain yang DNS-nya dikelola Cloudflare, untuk alamat app dan pengirim email | Fase 0          |
+| Mengaktifkan Email Sending untuk `projects.assistlabs.co` di akun Cloudflare | Fase 0          |
 | Konfirmasi langganan adalah Workers Paid                                     | Fase 0          |
 | Kredensial Google OAuth                                                      | Fase 1          |
 | Daftar email yang diizinkan                                                  | Fase 1          |

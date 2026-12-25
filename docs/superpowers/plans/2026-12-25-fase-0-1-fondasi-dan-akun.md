@@ -29,6 +29,7 @@ Rencana ini hanya merinci fase 0 dan 1. Setiap fase berikutnya mendapat rencana 
 - Satu CLI: `cf`. Jangan menambah file konfigurasi Wrangler.
 - `compatibilityDate` adalah `2026-12-01`, sehingga kompatibilitas Node.js sudah aktif bawaan.
 - Nama binding: `DB`, `EMAIL`, `ROOMS`. Variabel: `APP_ENV` (`development`, `test`, `staging`, `production`), `APP_URL`, `EMAIL_FROM`, `SIGNUP_MODE` (`restricted`, `open`). Secret: `BETTER_AUTH_SECRET`, `SIGNUP_ALLOWLIST`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+- Alamat: produksi `https://projects.assistlabs.co`, staging `https://projects-staging.assistlabs.co`, pengirim email `noreply@projects.assistlabs.co`. Domain `assistlabs.co` sudah ada di Cloudflare.
 - `SIGNUP_ALLOWLIST` berisi alamat email orang, jadi disimpan sebagai secret dan tidak pernah masuk repo.
 - Semua error API berbentuk `{ "error": { "code": "KODE", "message": "Kalimat untuk pengguna" } }`.
 - Teks UI tetap bahasa Inggris, mengikuti app.
@@ -307,7 +308,7 @@ it('lets anyone in when SIGNUP_MODE is open', async () => {
 
 ### Task 6: Staging dan gerbang keputusan
 
-**Perlu dari pemilik proyek:** login `cf`, Workers Paid aktif, dan domain di Cloudflare yang sudah diaktifkan untuk Email Sending.
+**Perlu dari pemilik proyek:** login `cf`, Workers Paid aktif, dan `projects.assistlabs.co` yang sudah diaktifkan untuk Email Sending. Domain `assistlabs.co` sudah ada di Cloudflare. Sebelum mengubah DNS, periksa record yang sudah ada dan minta persetujuan pemilik.
 
 **Files:**
 
