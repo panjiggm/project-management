@@ -19,7 +19,7 @@ Pasang dua secret ini **sebelum push pertama**, di GitHub → Settings → Secre
   - Account → D1 → Edit
   - Zone → Workers Routes → Edit, hanya untuk `assistlabs.co`
 
-Daftar izin ini diambil dari dokumentasi Cloudflare dan belum dicoba. Jika deploy pertama ditolak, pesan errornya menyebut izin yang kurang. Token ini berlaku untuk semua Worker dan database di akun, jadi jangan dipakai di tempat lain.
+Izin ini sudah cukup untuk deploy staging. Token ini berlaku untuk semua Worker dan database di akun, jadi jangan dipakai di tempat lain.
 
 `BETTER_AUTH_SECRET` dan `SIGNUP_ALLOWLIST` tidak perlu ada di GitHub, karena sudah terpasang di Worker.
 
@@ -28,6 +28,12 @@ Daftar izin ini diambil dari dokumentasi Cloudflare dan belum dicoba. Jika deplo
 1. `npm run db:migrate:staging` jika ada migrasi baru. Migrasi selalu dijalankan sebelum deploy.
 2. `npm run deploy:staging`. Secret yang sudah terpasang tidak berubah.
 3. `node scripts/smoke-staging.mjs https://projects-staging.assistlabs.co`. Semua baris harus `PASS`.
+
+## Migrasi database
+
+Migrasi jalan sebelum kode baru terpasang, jadi untuk sesaat kode lama memakai database baru. Karena itu migrasi hanya boleh menambah tabel atau kolom. Menghapus atau mengganti nama kolom dilakukan di deploy berikutnya, setelah tidak ada kode yang memakainya.
+
+Mengembalikan kode ke versi lama tidak mengembalikan isi database.
 
 ## Mengubah daftar email yang boleh daftar
 

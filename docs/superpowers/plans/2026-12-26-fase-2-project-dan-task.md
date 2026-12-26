@@ -776,6 +776,8 @@ it.each(EVERY_PAGE)('%s escapes what people typed', (route, params) => {
 
 - [ ] **Step 3: Ukur bootstrap** dengan 5.000 task di database lokal. Catat ukuran dan waktunya di sini. Bila lebih dari 2 detik, laporkan sebelum rilis.
 
+  Hasil 26 Desember 2026, di komputer lokal, dengan 5.000 task, 10.000 subtask, dan deskripsi sekitar 330 huruf: 62–73 ms dan 5,0 MB sebelum kompresi. Di staging waktunya bergantung pada jaringan. Halaman Tasks yang menampilkan kelima ribunya sekaligus terbuka dalam 2,5 detik dan digambar ulang dalam 0,7 detik; board berisi 1.000 task terbuka dalam 1,2 detik.
+
 - [ ] **Step 4: Perbarui `README.md`**: apa yang tersimpan di mana, dan cara menambah command baru. Commit `Test lost connections and document commands`.
 
 - [ ] **Step 5: Minta review** seluruh perubahan fase ini oleh pembaca baru, lalu perbaiki temuan yang penting.

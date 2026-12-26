@@ -6,8 +6,9 @@ board / list / table / calendar / timeline / files views, members, teams, activi
 The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
 UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1.
 
-Accounts, workspaces and personal settings work with real data. Projects, tasks and the other pages
-are still being connected, and stay hidden until then (`src/core/features.js`).
+Accounts, workspaces, projects, tasks, milestones and personal settings work with real data. Comments,
+files, teams, invitations and the other pages are still being connected, and stay hidden until then
+(`src/core/features.js`).
 
 ![Assist Projects home dashboard](docs/preview.png)
 
@@ -52,7 +53,7 @@ src/
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
   core/                 utilities, constants, icons, store (state + lookups), theme
-  sync/                 talks to the API: session, account, preferences
+  sync/                 talks to the API: session, account, preferences, and the queue of changes
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer
@@ -65,6 +66,10 @@ worker/
   index.js              the API entry; everything under /api
   auth.js  session.js   sign-in with Better Auth
   routes/               one module per group of addresses
+  access.js             who may see and change what
+  html.js               cleans task descriptions
+  read/                 turns rows into the data that the pages use
+  commands/             every change a browser can ask for
   db/                   Drizzle schema
   email/                templates and sending
   room.js               Durable Object for live updates, not used yet
@@ -79,12 +84,44 @@ Dependencies point downward:
 3. `actions/` change state and re-render. Each action module registers its handlers on the
    shared action table (`A`) when it loads, so `main.js` imports them after `actions/actions.js`.
 
+## Data
+
+| What                                                                               | Where                                                |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Accounts, workspaces, projects, tasks, favorites, saved views                      | D1                                                   |
+| Theme, notification choices and other preferences                                  | D1, with your account                                |
+| How a view is sorted, filtered and grouped, the collapsed sidebar, recent searches | `localStorage`, on this device                       |
+| Changes that are not saved yet                                                     | Memory only. The browser warns before the tab closes |
+
+`GET /api/w/:slug/bootstrap` fills `S.data` with everything the person may see. After that the page changes
+`S.data` first, shows it, and sends a command to `POST /api/w/:slug/commands`. Commands wait in one queue
+(`src/sync/queue.js`), go out in order, and are tried again until the server answers. Each has an id, so
+sending it twice changes nothing twice. The answer holds the final version of everything that changed. When the
+server refuses a command, the page explains why and loads the data again.
+
+Changes from another tab or device appear after a reload.
+
+### Adding a command
+
+1. In `worker/commands/`, add `'thing.verb': { payload, run }` to the module of that thing. `payload` is a strict
+   Zod schema made from `fields.js`.
+2. In `run(ctx, payload)`, first look the thing up through `access.js`, which refuses what this person may not
+   touch. This also goes for every other id in the payload. Then collect the statements with `ctx.write()`, name
+   what changed with `ctx.changed()`, and add a line to the activity with `ctx.log()`. The engine runs all of it as
+   one transaction.
+3. A new kind of entity also needs a reader in `worker/read/entities.js` and a place in `src/sync/changes.js`.
+4. Test it in `test/worker/commands/`, and add its ids to `foreign-ids.test.js`, which tries ids from another
+   workspace.
+5. In `src/actions/`, call `mutate(change, commands)`. Use `undoToast()` when it can be undone.
+
 ## Conventions
 
 - **Rendering:** each page or view is a function that returns an HTML string from the store
   (`S`). `render()` rebuilds the shell and keeps focus and scroll positions.
 - **Interactions:** elements declare `data-a="actionName"`. `actions/events.js` delegates the
   click to `A.actionName`. Inputs use `data-in`, blur handlers use `data-blur`.
+- **Text from people:** wrap it in `esc()` where it enters HTML, never when saving it.
+  `test/unit/xss.test.js` checks every page, menu and dialog.
 - **Layout:** every page edge uses `var(--gutter)`, so the breadcrumb, page header, toolbar,
   list, table and board start on the same line.
 - **Dropdowns:** write a normal `<select class="select">`. `ui/select.js` renders it as the
