@@ -2,6 +2,7 @@
    render() replaces every element, so text that is still being typed, a card that is being dragged and a button that
    is being pressed would be lost. Answers from the server can wait until that is over.
    What someone does themselves is drawn at once, with render(). */
+import { selectMenu } from '../ui/select.js';
 import { render } from './render.js';
 
 const TYPED = new Set(['text', 'search', 'email', 'url', 'tel', 'number', 'password', 'date', 'textarea']);
@@ -9,7 +10,7 @@ const isTyped = el => TYPED.has(el.type) && (el.value !== el.defaultValue || Boo
 const isChosen = el => el.type === 'select-one' && el.value !== ([...el.options].find(o => o.defaultSelected) ?? el.options[0])?.value;
 
 export function busy(el, dragging, pressing) {
-  if (dragging || pressing) return true;
+  if (dragging || pressing || selectMenu.el) return true;
   if (!el) return false;
   return Boolean(el.isContentEditable) || isTyped(el);
 }
@@ -39,6 +40,6 @@ export function watchIdle() {
   const press = down => e => (pressing = down && e.button === 0);
   document.addEventListener('pointerdown', press(true), true);
   for (const type of ['pointerup', 'pointercancel', 'dragend', 'contextmenu']) document.addEventListener(type, press(false), true);
-  for (const type of ['focusout', 'dragend', 'pointerup', 'pointercancel', 'contextmenu'])
+  for (const type of ['focusout', 'dragend', 'pointerup', 'pointercancel', 'contextmenu', 'menuclosed'])
     document.addEventListener(type, () => waiting && setTimeout(() => waiting && renderWhenIdle()));
 }

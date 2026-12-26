@@ -120,3 +120,20 @@ test('shows whether this browser is connected', async ({ page, request, context 
   await context.setOffline(false);
   await expect(me).not.toHaveClass(/off/);
 });
+
+test('keeps a dropdown open while something changes elsewhere', async ({ page, request }) => {
+  const { command, tasks } = await workspaceWith(page, request, 'menu', { tasks: [{ title: 'Essay' }] });
+  await page.goto('/menu/project/WR/list');
+  await page.keyboard.press('p');
+  await page.locator('.modal .select-btn').first().click();
+  const menu = page.locator('.select-menu');
+  await expect(menu).toBeVisible();
+  const heard = page.waitForResponse('**/changes?*');
+  await command('task.update', { id: tasks[0], patch: { title: 'Novel' } });
+  await heard;
+  await page.waitForTimeout(300);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('.trow')).toContainText('Novel');
+});

@@ -110,6 +110,7 @@ export const selectMenu = {
     this.btn?.setAttribute('aria-expanded', 'false');
     if (refocus && this.btn?.isConnected) this.btn.focus({ preventScroll: true });
     this.el = this.sel = this.btn = null;
+    document.dispatchEvent(new Event('menuclosed'));
   },
 };
 document.addEventListener(
