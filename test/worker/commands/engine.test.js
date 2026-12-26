@@ -1,13 +1,16 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { COMMANDS } from '../../../worker/commands/index.js';
 import { api, count } from '../helpers.js';
-import { aProject, aTask, bootstrap, cmd, everything, withProject, workspaceFor } from '../data-helpers.js';
+import { runCommand } from '../../../worker/commands/engine.js';
+import { aProject, aTask, bootstrap, cmd, everything, memberOf, withProject, workspaceFor } from '../data-helpers.js';
 
 const BUDI = 'budi@mail.com';
 afterEach(() => {
   vi.restoreAllMocks();
   delete COMMANDS['test.broken'];
+  delete COMMANDS['test.any'];
 });
 
 it('runs a command once, however often it arrives', async () => {
@@ -124,4 +127,67 @@ it('gives up with an answer the browser tries again when others keep going first
   };
   const r = await cmd(ws, 'test.broken', aProject(ws));
   expect([r.status, r.json.error.code]).toEqual([503, 'BUSY']);
+});
+
+/* A command that does whatever a test needs. */
+const doing = run => (COMMANDS['test.any'] = { payload: z.strictObject({}), run });
+const changesFor = async (ws, since = 0) => (await api(`/api/w/${ws.slug}/changes?since=${since}`, { cookie: ws.cookie })).json.changes;
+
+it('keeps a change for one person out of the other answers', async () => {
+  const { ws, project } = await withProject();
+  const sari = await memberOf(ws, 'sari@mail.com');
+  doing(async ctx => ctx.changed('project', project, { projectId: project, only: sari.memberId }));
+  const id = crypto.randomUUID();
+  const r = await cmd(ws, 'test.any', {}, id);
+  expect(r.json).toEqual({ seq: 2, changes: [] });
+  expect((await cmd(ws, 'test.any', {}, id)).json).toEqual({ seq: 2, changes: [] });
+  expect(await changesFor(ws, 1)).toEqual([]);
+  expect((await changesFor(sari, 1)).map(c => c.id)).toEqual([project]);
+});
+
+it('records the same thing for two people', async () => {
+  const { ws, project } = await withProject();
+  const sari = await memberOf(ws, 'sari@mail.com');
+  doing(async ctx => {
+    ctx.changed('project', project, { projectId: project, only: ws.memberId });
+    ctx.changed('project', project, { projectId: project, only: sari.memberId, op: 'resync' });
+  });
+  expect((await cmd(ws, 'test.any', {})).json.changes.map(c => [c.id, c.op])).toEqual([[project, 'put']]);
+  expect(await changesFor(sari, 1)).toEqual([{ op: 'resync' }]);
+});
+
+it('uses the role someone has now', async () => {
+  const ws = await workspaceFor(BUDI);
+  const sari = await memberOf(ws, 'sari@mail.com', 'guest');
+  const command = { id: crypto.randomUUID(), type: 'project.create', payload: aProject(ws) };
+  await expect(runCommand(env, { ...sari, role: 'admin' }, command)).rejects.toMatchObject({ status: 403 });
+  expect(await count('project')).toBe(0);
+});
+
+it('refuses someone who was removed a moment ago', async () => {
+  const ws = await workspaceFor(BUDI);
+  const sari = await memberOf(ws, 'sari@mail.com');
+  await env.DB.prepare("update member set status = 'removed' where id = ?").bind(sari.memberId).run();
+  const command = { id: crypto.randomUUID(), type: 'project.create', payload: aProject(ws) };
+  await expect(runCommand(env, sari, command)).rejects.toMatchObject({ status: 404 });
+  expect(await count('change_log')).toBe(0);
+});
+
+it('runs work after saving once, and only when it was saved', async () => {
+  const { ws, project } = await withProject();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const done = [];
+  doing(async ctx => {
+    ctx.changed('project', project, { projectId: project });
+    ctx.after(async () => {
+      done.push(ctx.seq);
+      ctx.reply({ note: 'hi' });
+    });
+    ctx.after(async () => {
+      throw new Error('mail is down');
+    });
+  });
+  const all = await Promise.all([cmd(ws, 'test.any', {}), cmd(ws, 'test.any', {}), cmd(ws, 'test.any', {})]);
+  expect(all.map(r => [r.status, r.json.reply])).toEqual(Array(3).fill([200, { note: 'hi' }]));
+  expect(done.sort()).toEqual([1, 2, 3]);
 });

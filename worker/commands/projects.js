@@ -55,7 +55,7 @@ async function addProject(ctx, values) {
     ctx.db.insert(projectOrder).values({ memberId, workspaceId, projectId: values.id, position: (top ?? 0) - 1 }),
   );
   ctx.changed('project', values.id, { projectId: values.id });
-  ctx.changed('order', memberId, { onlyMe: true });
+  ctx.changed('order', memberId, { only: memberId });
   ctx.log('created project', { projectId: values.id });
 }
 
@@ -241,7 +241,7 @@ export const projectCommands = {
           order.map((projectId, position) => ({ projectId, position, memberId, workspaceId })),
         ),
       );
-      ctx.changed('order', memberId, { onlyMe: true });
+      ctx.changed('order', memberId, { only: memberId });
     },
   },
 };

@@ -1,12 +1,11 @@
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { atLeast } from '../shared/perms.js';
 import { inList } from './db/index.js';
 import { member, project, projectMember, task, workspace } from './db/schema.js';
 import { ApiError } from './http.js';
 import { membershipsOf } from './memberships.js';
 
-const LEVELS = ['view', 'comment', 'edit', 'full'];
-const level = perm => LEVELS.indexOf(perm);
-export const atLeast = (perm, needed) => level(perm) >= level(needed);
+export { atLeast };
 
 /* What someone may do in a project, or null when they may not open it. The first rule that fits decides.
    "perm" is their own permission from project_member, if they have one. */

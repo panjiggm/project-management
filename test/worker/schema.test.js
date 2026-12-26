@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { getDb } from '../../worker/db/index.js';
-import { changeLog, member, project, task, taskKeyAlias, workspace } from '../../worker/db/schema.js';
+import { changeLog, comment, member, notification, project, reaction, task, taskKeyAlias, team, workspace } from '../../worker/db/schema.js';
 
 const ws = { id: 'w1', name: 'Kopi', slug: 'kopi', color: '#5A67D8' };
 
@@ -67,4 +67,19 @@ it('refuses a second change with the same number', async () => {
   await db.insert(changeLog).values(row);
   await db.insert(changeLog).values({ ...row, ordinal: 1 });
   await expect(db.insert(changeLog).values({ ...row, commandId: 'c2' })).rejects.toThrow();
+});
+
+it('keeps what teams need, and lets a person react once with the same emoji', async () => {
+  const db = await twoWorkspaces();
+  await db.insert(member).values({ id: 'm1', workspaceId: 'w1', email: 'a@mail.com', name: 'A', role: 'member', status: 'active' });
+  await db.insert(project).values(p1);
+  await db.insert(task).values(t1);
+  await db.insert(team).values({ id: 'tm1', workspaceId: 'w1', name: 'Growth', icon: 'users', color: 'teal' });
+  await db.insert(comment).values({ id: 'c1', workspaceId: 'w1', taskId: 't1', authorId: 'm1', body: 'Hi' });
+  expect(await db.select().from(comment)).toMatchObject([{ mentions: [], deletedAt: null }]);
+  const like = { workspaceId: 'w1', commentId: 'c1', memberId: 'm1', emoji: '👍' };
+  await db.insert(reaction).values(like);
+  await expect(db.insert(reaction).values(like)).rejects.toThrow();
+  await db.insert(notification).values({ id: 'n1', workspaceId: 'w1', memberId: 'm1', type: 'mention', text: 'mentioned you in' });
+  expect(await db.select().from(notification)).toMatchObject([{ readAt: null, snippet: '', taskId: null }]);
 });

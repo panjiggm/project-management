@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { requireMembership } from '../access.js';
 import { Command, runCommand } from '../commands/engine.js';
 import { ApiError, readBody, requireOwnOrigin } from '../http.js';
-import { announce, connectLive } from '../live.js';
+import { connectLive } from '../live.js';
 import { loadBootstrap } from '../read/bootstrap.js';
 import { loadChanges } from '../read/changes.js';
 import { requireUser, requireUserQuietly } from '../session.js';
@@ -33,8 +33,5 @@ const oneMegabyte = bodyLimit({
   },
 });
 data.post('/commands', requireUser, requireMembership, oneMegabyte, async c => {
-  const membership = c.get('membership');
-  const answer = await runCommand(c.env, membership, await readBody(c, Command));
-  if (answer.changes.length) announce(c.env, membership.id, answer.seq);
-  return c.json(answer);
+  return c.json(await runCommand(c.env, c.get('membership'), await readBody(c, Command)));
 });

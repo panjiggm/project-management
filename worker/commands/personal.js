@@ -15,7 +15,7 @@ export const personalCommands = {
           ? ctx.db.insert(favorite).values({ memberId, kind, targetId: id, workspaceId }).onConflictDoNothing()
           : ctx.db.delete(favorite).where(and(eq(favorite.memberId, memberId), eq(favorite.kind, kind), eq(favorite.targetId, id))),
       );
-      ctx.changed(kind, id, { projectId, onlyMe: true });
+      ctx.changed(kind, id, { projectId, only: memberId });
     },
   },
 };

@@ -242,6 +242,65 @@ export const activity = sqliteTable(
   t => [index('activity_workspace_time').on(t.workspaceId, t.createdAt)],
 );
 
+export const team = sqliteTable(
+  'team',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    name: text('name').notNull(),
+    icon: text('icon').notNull(),
+    color: text('color').notNull(),
+    description: text('description').notNull().default(''),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  t => [index('team_workspace').on(t.workspaceId)],
+);
+
+export const comment = sqliteTable(
+  'comment',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    taskId: ofTask(),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => member.id),
+    body: text('body').notNull(),
+    // Who was told about it. Only those names are marked in the text.
+    mentions: json('mentions').notNull().default([]),
+    createdAt: integer('created_at').notNull().default(now),
+    deletedAt: integer('deleted_at'),
+  },
+  t => [index('comment_workspace').on(t.workspaceId), index('comment_task').on(t.taskId)],
+);
+const ofComment = () => text('comment_id').references(() => comment.id, { onDelete: 'cascade' });
+
+export const reaction = sqliteTable(
+  'reaction',
+  { commentId: ofComment().notNull(), memberId: ofMember(), emoji: text('emoji').notNull(), workspaceId: inWorkspace() },
+  t => [primaryKey({ columns: [t.commentId, t.memberId, t.emoji] }), index('reaction_workspace').on(t.workspaceId)],
+);
+
+/* memberId receives it, actorId caused it. */
+export const notification = sqliteTable(
+  'notification',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    memberId: ofMember(),
+    type: text('type', { enum: ['mention', 'assign', 'comment', 'update', 'access'] }).notNull(),
+    actorId: text('actor_id'),
+    taskId: text('task_id').references(() => task.id, { onDelete: 'cascade' }),
+    projectId: text('project_id').references(() => project.id, { onDelete: 'cascade' }),
+    commentId: ofComment(),
+    text: text('text').notNull(),
+    snippet: text('snippet').notNull().default(''),
+    readAt: integer('read_at'),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  t => [index('notification_member_time').on(t.memberId, t.createdAt), index('notification_created').on(t.createdAt)],
+);
+
 /* Which things a command touched, never their contents. The primary key also stops two commands from taking the same number. */
 export const changeLog = sqliteTable(
   'change_log',
