@@ -131,6 +131,7 @@ export const lockedProjects = () => D().projects.filter(p => p.locked);
 /* ---------- what this person may do. The server decides, with the same rules (worker/access.js) ---------- */
 export const may = (p, needed) => canSee(p) && atLeast(p.perm, needed);
 export const canEditTask = t => Boolean(t) && may(proj(t.project), 'edit');
+export const canComment = t => Boolean(t) && may(proj(t.project), 'comment');
 export const editableProjects = () => visibleProjects().filter(p => may(p, 'edit'));
 /* Without a project: whether there is any that they can add a task to. */
 export const canAddTo = id => (id ? may(proj(id), 'edit') : editableProjects().length > 0);
@@ -152,7 +153,15 @@ export const assignable = p =>
 export const tasksOf = pid => D().tasks.filter(t => t.project === pid && !t.archived);
 export const allTasks = () => D().tasks.filter(t => !t.archived && canSee(proj(t.project)));
 export const isOver = t => t.due && t.status !== 'done' && diffD(parse(t.due), TODAY) < 0;
-export const commentsOf = tid => D().comments.filter(c => c.task === tid);
+export const commentsOf = tid =>
+  D()
+    .comments.filter(c => c.task === tid)
+    .sort((a, b) => a.at - b.at);
+/* Notifications, the newest first. The server sends everything that changed at once, but one about a task that isn't here has nothing to open. */
+export const inbox = () =>
+  D()
+    .notifs.filter(n => (!n.task || task(n.task)) && (!n.project || canSee(proj(n.project))))
+    .sort((a, b) => b.at - a.at);
 /* When someone last changed the project or one of its tasks. */
 export const lastActive = p => Math.max(p.updatedAt, ...tasksOf(p.id).map(t => t.updated));
 export function progressOf(pid) {

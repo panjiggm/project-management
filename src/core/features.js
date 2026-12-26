@@ -7,7 +7,7 @@ export const PROTOTYPE = import.meta.env.DEV;
 
 const ROUTES = new Set([
   ...['home', 'mytasks', 'favorites', 'search', 'overview', 'projects', 'project', 'task', 'tasks', 'calendar', 'timeline', 'activity', 'archive'],
-  ...['members', 'member', 'teams', 'team'],
+  ...['members', 'member', 'teams', 'team', 'inbox', 'notifications'],
   ...['settings', ...(PROTOTYPE ? ['system', 'states'] : [])],
 ]);
 const SETTINGS = new Set([
@@ -24,9 +24,10 @@ const SETTINGS = new Set([
   'members',
   'permissions',
   'teams',
+  'notifications',
 ]);
 /* Parts of pages that are ready themselves: comments, files, share, invite, teams, members. */
-const PARTS = new Set(['invite', 'members', 'share', 'teams']);
+const PARTS = new Set(['invite', 'members', 'share', 'teams', 'comments']);
 
 /* Pages about people. A guest only knows the people in their own projects. */
 export const notForGuests = ['members', 'teams', 'team', 'permissions', 'workspace'];

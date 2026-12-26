@@ -117,6 +117,7 @@ export function opened(seq) {
 export function takeOver(userId) {
   if (owner !== userId) {
     forgetText();
+    S.ui.drafts = {};
     queue.clear();
   }
   owner = userId;

@@ -27,7 +27,7 @@ import { effectiveDark } from '../core/theme.js';
 import { mutate, refuse, toast, undoToast } from '../ui/toast.js';
 import { retryNow } from '../sync/save.js';
 import { TOO_LONG, flushText, typed } from '../sync/text.js';
-import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
+import { focusKey, fxSet, go, render } from '../shell/render.js';
 import { linkTo, pushAddress, replaceAddress } from '../shell/address.js';
 import { start } from '../shell/boot.js';
 import { viewOf } from '../shell/view-engine.js';
@@ -853,76 +853,6 @@ IN.uploadFiles = el => {
   el.value = '';
 };
 
-/* comments */
-IN.draft = el => {
-  const id = el.dataset.id;
-  S.ui.drafts[id] = el.value;
-  const before = el.value.slice(0, el.selectionStart);
-  const m = before.match(/(?:^|\s)@([A-Za-z]*)$/);
-  const prev = JSON.stringify(S.ui.mention);
-  S.ui.mention = m ? { tid: id, q: m[1] } : null;
-  if (prev !== JSON.stringify(S.ui.mention)) render();
-  if (el.dataset.autosize != null) autosize(el);
-};
-A.pickMention = el => {
-  const id = el.dataset.id;
-  const d = S.ui.drafts[id] || '';
-  S.ui.drafts[id] = d.replace(/@([A-Za-z]*)$/, '@' + el.dataset.name + ' ');
-  S.ui.mention = null;
-  render();
-  const ta = $('#d-cmt');
-  if (ta) {
-    ta.focus();
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  }
-};
-A.insertAt = el => {
-  const id = el.dataset.id;
-  const d = S.ui.drafts[id] || '';
-  S.ui.drafts[id] = d + (d && !d.endsWith(' ') ? ' @' : '@');
-  S.ui.mention = { tid: id, q: '' };
-  render();
-  const ta = $('#d-cmt');
-  if (ta) {
-    ta.focus();
-    ta.setSelectionRange(ta.value.length, ta.value.length);
-  }
-};
-KEY.postComment = el => A.postComment(el);
-A.postComment = el => {
-  const id = el.dataset.id;
-  const txt = (S.ui.drafts[id] || '').trim();
-  if (!txt) {
-    $('#d-cmt, #inbox-reply')?.focus();
-    return;
-  }
-  if (
-    mutate(() => {
-      D().comments.push({ id: uid('c'), task: id, by: D().me, at: Date.now(), text: txt, re: {} });
-      S.ui.drafts[id] = '';
-      S.ui.mention = null;
-      S.ui.drawerTab = 'comments';
-    })
-  ) {
-    if (S.ui.route === 'inbox') toast('Reply posted');
-  }
-};
-A.delComment = el => {
-  const c = D().comments.find(x => x.id === el.dataset.id);
-  mutate(() => (D().comments = D().comments.filter(x => x !== c)));
-  undoToast('Comment deleted', () => D().comments.push(c));
-};
-A.react = el => {
-  const c = D().comments.find(x => x.id === el.dataset.id);
-  const e = el.dataset.e;
-  S.ui.pop = null;
-  mutate(() => {
-    c.re = c.re || {};
-    const l = c.re[e] || [];
-    c.re[e] = l.includes(D().me) ? l.filter(x => x !== D().me) : [...l, D().me];
-  });
-};
-
 /* rich text description */
 document.addEventListener('mousedown', e => {
   const b = e.target.closest('[data-cmd]');
@@ -1458,39 +1388,6 @@ A.delFile = el => {
   });
 };
 
-/* inbox & notifications */
-A.selNotif = el => {
-  const n = D().notifs.find(x => x.id === el.dataset.id);
-  n.read = true;
-  S.ui.inboxSel = n.id;
-  save();
-  render();
-};
-A.toggleRead = el => {
-  const n = D().notifs.find(x => x.id === el.dataset.id);
-  n.read = !n.read;
-  save();
-  render();
-};
-A.markAllRead = () => {
-  const n = D().notifs.filter(x => !x.read).length;
-  D().notifs.forEach(x => (x.read = true));
-  save();
-  render();
-  if (n) toast("You're all caught up.");
-};
-A.toggleUnreadOnly = () => {
-  S.ui.inboxUnread = !S.ui.inboxUnread;
-  render();
-};
-A.openNotif = el => {
-  const n = D().notifs.find(x => x.id === el.dataset.id);
-  n.read = true;
-  save();
-  if (n.task) A.openTask({ dataset: { id: n.task } });
-  else if (n.project) go('project', { id: n.project, tab: 'overview' });
-};
-
 /* search & palette */
 A.openPalette = () => {
   S.ui.palOpener = focusKey(document.activeElement);
@@ -1616,11 +1513,6 @@ IN.noop = () => {};
 IN.prefToggle = el => {
   S.prefs[el.dataset.k] = el.checked;
   save();
-};
-IN.npToggle = el => {
-  D().notifPrefs[el.dataset.k] = el.checked;
-  save();
-  toast('Notification preferences saved', { ms: 1500 });
 };
 IN.prefSel = el => {
   const k = el.dataset.k;

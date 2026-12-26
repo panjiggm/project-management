@@ -8,7 +8,7 @@ import { render } from './render.js';
 
 const removed = new Set();
 const milestone = id => D().projects.some(p => p.milestones.some(m => m.id === id));
-const exists = id => Boolean(task(id) || proj(id) || D().savedViews.some(v => v.id === id) || milestone(id));
+const exists = id => Boolean(task(id) || proj(id) || D().savedViews.some(v => v.id === id) || milestone(id) || D().comments.some(c => c.id === id));
 /* Drawing can wait while someone types, so buttons of something deleted may still be on the page. */
 export const isGone = id => removed.has(id) && !exists(id);
 
@@ -29,7 +29,8 @@ function close() {
   const kinds = [];
   const p = u.pop;
   if (p && (isGone(p.id) || proj(p.id)?.locked)) {
-    kinds.push(p.type === 'pstatus' || p.ctx === 'project' ? 'project' : p.type === 'ctx' && p.ctx !== 'task' ? 'item' : 'task');
+    const kind = p.type === 'emoji' ? 'comment' : 'task';
+    kinds.push(p.type === 'pstatus' || p.ctx === 'project' ? 'project' : p.type === 'ctx' && p.ctx !== 'task' ? 'item' : kind);
     u.pop = null;
   } else if (p?.sid && !task(p.id)?.subtasks.some(s => s.id === p.sid)) {
     kinds.push('subtask');

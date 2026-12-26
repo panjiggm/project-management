@@ -3,7 +3,7 @@ import { TODAY, dayBucket, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { partReady } from '../core/features.js';
 import { STATUSES } from '../core/constants.js';
-import { D, TM, isOver, may, mem, offered, pColor, progressOf, task, tasksOf } from '../core/store.js';
+import { D, TM, isOver, may, mem, offered, pColor, progressOf, tasksOf } from '../core/store.js';
 import { av, avStack, empty, pStatus, picker, stIcon } from '../ui/helpers.js';
 import { sortTasks } from '../shell/view-engine.js';
 import { actHtml, miniRow } from '../components/task-list.js';
@@ -59,11 +59,9 @@ export function projOverview(p) {
   </div>`;
 }
 export function projActivity(p) {
-  const as = D().activity.filter(a => a.project === p.id);
-  const cs = D()
-    .comments.filter(c => task(c.task)?.project === p.id)
-    .map(c => ({ id: c.id, by: c.by, verb: 'commented on', task: c.task, project: p.id, at: c.at, extra: '' }));
-  const all = [...as, ...cs].sort((a, b) => b.at - a.at);
+  const all = D()
+    .activity.filter(a => a.project === p.id)
+    .sort((a, b) => b.at - a.at);
   const b = {};
   all.forEach(a => (b[dayBucket(a.at)] ||= []).push(a));
   return `<div class="page" style="max-width:780px;padding-top:18px">${

@@ -8,9 +8,10 @@ vi.mock('../../src/shell/render.js', () => ({
 }));
 vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api: (await import('./page.js')).fakeApi }));
 vi.stubGlobal('window', globalThis);
-const { D, S, canEditTask, proj, task } = await import('../../src/core/store.js');
+const { D, S, canComment, canEditTask, proj, task } = await import('../../src/core/store.js');
 const { A, BLUR, DBL, KEY, updateTasks } = await import('../../src/actions/actions.js');
-for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'sharing', 'drag-drop', 'rights']) await import(`../../src/actions/${name}.js`);
+for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'sharing', 'comments', 'drag-drop', 'rights'])
+  await import(`../../src/actions/${name}.js`);
 const { commands } = await import('../../src/overlays/palette.js');
 const { renderShell } = await import('../../src/shell/layout.js');
 const { drawerHtml } = await import('../../src/overlays/drawer.js');
@@ -35,6 +36,9 @@ beforeEach(async () => {
     aTask('t4', { archived: true }),
   ];
   Object.assign(S.ui, { openTasks: { t1: true }, sel: new Set(['t1']), calMode: 'month', calDate: DAY, uploads: [], drafts: {}, drawerTab: 'activity' });
+  d.comments = [{ id: 'c1', task: 't1', by: 'm1', at: 1, text: 'Hi', mentions: [], re: { '👍': ['m2'] } }];
+  d.notifs = [{ id: 'n1', type: 'comment', by: 'm2', task: 't1', project: 'p1', text: 'commented on', snippet: 'Hi', at: 1, read: false }];
+  Object.assign(S.ui, { inboxCat: 'all', inboxUnread: false, notifFilter: 'all', mention: null });
   S.views = {};
   S.prefs.name = 'Budi';
 });
@@ -49,6 +53,8 @@ const SCREENS = {
   'an open task': () => drawerHtml(task('t1')),
   'an overdue task': () => drawerHtml(task('t3')),
   'an open subtask': () => ((S.ui.subOpen = { tid: 't1', sid: 's1' }), drawerHtml(task('t1'))),
+  'the comments of a task': () => ((S.ui.drawerTab = 'comments'), drawerHtml(task('t1'))) + (canComment(task('t1')) ? menu({ type: 'emoji', id: 'c1' }) : ''),
+  'the inbox': () => page('inbox', {}, { inboxSel: 'n1' }) + page('notifications'),
   'a board': () => tab('board'),
   'a list': () => tab('list'),
   'a table': () => tab('table'),
@@ -85,6 +91,7 @@ const EDIT = [
   ...['blur:commitDrawerTitle', 'blur:commitSubTitle', 'enter:addSub', 'in:subNote'],
 ];
 const FULL = ['pop:pstatus', 'editProject', 'archiveProject', 'delProject', 'restoreProject'];
+const COMMENT = ['in:draft', 'postComment', 'insertAt', 'react', 'pop:emoji'];
 const CREATE = ['newProject', 'dupProject'];
 const READ = [
   ...[
@@ -104,6 +111,7 @@ const READ = [
   ...['go', 'goTasks', 'goFilteredList', 'openProject', 'projUp', 'projDown', 'set', 'setViewMode', 'sortBy', 'toggleGroup', 'toggleCol', 'colCollapse'],
   ...['clearFilters', 'clearSel', 'calNav', 'tlToday', 'toggleSide', 'openMnav', 'toggleExpand', 'openPalette', 'skipToContent', 'closeMnav', 'back'],
   ...['ws', 'help', 'user', 'filter', 'sort', 'group', 'cols', 'daylist', 'create'].map(p => `pop:${p}`),
+  ...['delComment', 'selNotif', 'openNotif', 'toggleRead', 'markAllRead', 'toggleUnreadOnly'],
   ...['drag:proj', 'in:viewQ', 'in:tlGroup', 'in:projQ', 'in:projStatus', 'in:projSort', 'in:setPref', 'in:prefSel', 'in:prefToggle', 'noop'],
 ];
 function offers(html) {
@@ -124,7 +132,7 @@ function offers(html) {
   return found;
 }
 const give = perm => (proj('p1').perm = perm);
-const known = new Set([...EDIT, ...FULL, ...CREATE, ...READ]);
+const known = new Set([...COMMENT, ...EDIT, ...FULL, ...CREATE, ...READ]);
 const extra = (html, allowed) => [...offers(html)].filter(x => !allowed.includes(x));
 
 describe.each(Object.entries(SCREENS))('%s', (name, draw) => {
@@ -132,13 +140,13 @@ describe.each(Object.entries(SCREENS))('%s', (name, draw) => {
     give(perm);
     const html = draw();
     expect(html.length).toBeGreaterThan(name.startsWith('the menu for') ? -1 : 50);
-    expect(extra(html, [...READ, 'enter:blur'])).toEqual([]);
+    expect(extra(html, [...READ, ...(perm === 'comment' ? COMMENT : []), 'enter:blur'])).toEqual([]);
   });
   it('offers what belongs to "edit" and "full"', () => {
     give('edit');
-    expect(extra(draw(), [...READ, ...EDIT, 'enter:blur'])).toEqual([]);
+    expect(extra(draw(), [...READ, ...COMMENT, ...EDIT, 'enter:blur'])).toEqual([]);
     give('full');
-    expect(extra(draw(), [...READ, ...EDIT, ...FULL, 'enter:blur'])).toEqual([]);
+    expect(extra(draw(), [...READ, ...COMMENT, ...EDIT, ...FULL, 'enter:blur'])).toEqual([]);
   });
 });
 it('offers everything somewhere to someone who may do everything', () => {
@@ -152,7 +160,7 @@ it('offers everything somewhere to someone who may do everything', () => {
     Object.assign(S.ui, { subOpen: null, calMode: 'month', archTab: 'tasks' });
     for (const x of offers(draw())) seen.add(x);
   }
-  expect([...EDIT, ...FULL, ...CREATE].filter(x => !seen.has(x))).toEqual([]);
+  expect([...COMMENT, ...EDIT, ...FULL, ...CREATE].filter(x => !seen.has(x))).toEqual([]);
   expect([...seen].filter(x => !known.has(x) && x !== 'enter:blur')).toEqual([]);
 });
 

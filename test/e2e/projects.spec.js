@@ -1,6 +1,5 @@
 import { expect, reload, test, toast, workspaceWith } from './helpers.js';
 
-const HIDDEN = ['inbox', 'notifications'];
 const side = page => page.locator('#side-projects .sproj .sitem[data-drag-proj]');
 const menu = async (page, name, item) => {
   await page.locator('#side-projects').getByText(name, { exact: true }).click({ button: 'right' });
@@ -77,6 +76,8 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
   await workspaceWith(page, request, 'proj-siap', { tasks: [{ title: 'A task' }] });
   const pages = [
     '',
+    '/inbox',
+    '/notifications',
     '/mytasks',
     '/favorites',
     '/search',
@@ -92,6 +93,8 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
     '/settings/projects',
     '/settings/members',
     '/settings/permissions',
+    '/settings/teams',
+    '/settings/notifications',
   ];
   const tabs = ['overview', 'board', 'list', 'table', 'calendar', 'timeline', 'activity'].map(tab => `/project/WR/${tab}`);
   for (const path of [...pages, ...tabs, '/task/WR-1']) {
@@ -99,12 +102,7 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
     await expect(page.locator('.side'), path).toBeVisible();
     await expect(page.getByText('Page not found'), path).toHaveCount(0);
     await expect(page.getByText('Something went wrong'), path).toHaveCount(0);
-    const routes = await page.locator('[data-r]').evaluateAll(els => els.map(e => e.dataset.r));
-    expect(
-      routes.filter(r => HIDDEN.includes(r)),
-      path,
-    ).toEqual([]);
-    await expect(page.locator('[data-tab=files],[data-k=drawerTab],[data-in=uploadFiles]'), path).toHaveCount(0);
+    await expect(page.locator('[data-tab=files],[data-in=uploadFiles]'), path).toHaveCount(0);
   }
 });
 

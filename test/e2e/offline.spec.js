@@ -1,4 +1,4 @@
-import { expect, PASSWORD, reload, signInThere, test, toast, workspaceWith } from './helpers.js';
+import { expect, joined, PASSWORD, reload, saved, signInThere, test, toast, workspaceWith } from './helpers.js';
 
 /* Whatever goes wrong between the browser and the server: no change is lost, doubled or invented. */
 const TASKS = ['One', 'Two', 'Three'].map(title => ({ title }));
@@ -107,19 +107,24 @@ test('leaves no names of projects or tasks in the browser', async ({ page, reque
   expect(await kept()).not.toMatch(/Secret Launch|Hidden plan/);
 });
 
-test('mentions a description that was replaced after being offline', async ({ page, request }) => {
-  const { tasks } = await workspaceWith(page, request, 'timpa', { tasks: [{ title: 'Essay' }] });
-  await page.route(COMMANDS, async route => {
-    const response = await route.fetch();
-    const json = await response.json();
-    if (!route.request().postDataJSON().payload.base) return route.fulfill({ response });
-    await route.fulfill({ response, json: { ...json, reply: { replaced: { id: tasks[0], by: 'someone', desc: '<p>Theirs</p>' } } } });
-  });
-  await page.goto('/timpa/task/WR-1');
-  await page.locator('#d-desc').fill('Mine');
-  await expect(toast(page, 'Someone changed this description while you were away. Your version replaced theirs.')).toBeVisible();
-  await page.getByRole('button', { name: 'Use theirs' }).click();
-  await expect(page.locator('#d-desc')).toHaveText('Theirs');
-  await reload(page);
-  await expect(page.locator('#d-desc')).toHaveText('Theirs');
+test('mentions a description that was replaced after being offline', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'timpa', { tasks: [{ title: 'Essay' }] });
+  const sari = await joined(browser, request, owner, { email: 'sari-timpa@e2e.test', project: owner.projects[0], perm: 'edit' });
+  for (const p of [page, sari.page]) await p.goto('/timpa/task/WR-1');
+  await expect(sari.page.locator('#d-desc')).toBeVisible();
+  await sari.context.setOffline(true);
+  const tried = sari.page.waitForEvent('requestfailed', r => r.url().endsWith('/commands')); // sent, but it didn't arrive
+  await sari.page.locator('#d-desc').fill('Mine');
+  await tried;
+  await page.locator('#d-desc').fill('Theirs');
+  await page.locator('#d-title').click();
+  await saved(page);
+  await sari.context.setOffline(false);
+  await expect(toast(sari.page, 'Budi Santoso changed this description while you were away. Your version replaced theirs.')).toBeVisible();
+  await expect(page.locator('#d-desc')).toHaveText('Mine');
+  await sari.page.getByRole('button', { name: 'Use theirs' }).click();
+  for (const p of [page, sari.page]) await expect(p.locator('#d-desc')).toHaveText('Theirs');
+  await reload(sari.page);
+  await expect(sari.page.locator('#d-desc')).toHaveText('Theirs');
+  sari.check();
 });

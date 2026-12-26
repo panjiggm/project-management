@@ -18,6 +18,7 @@ import {
   team,
   teamsList,
   visibleProjects,
+  inbox,
 } from '../core/store.js';
 import { av } from '../ui/helpers.js';
 import { ROUTE_NAMES } from './routes.js';
@@ -105,8 +106,8 @@ const WORKSPACE_PAGES = ['overview', 'projects', 'tasks', 'calendar', 'timeline'
 export function renderSidebar() {
   const u = S.ui,
     d = D();
-  const unreadInbox = d.notifs.filter(n => !n.read && n.type !== 'update').length;
-  const unreadAll = d.notifs.filter(n => !n.read).length;
+  const unread = inbox().filter(n => !n.read);
+  const unreadInbox = unread.filter(n => n.type !== 'update').length;
   const myOpen = allTasks().filter(t => t.assignee === d.me && t.status !== 'done' && t.due && diffD(parse(t.due), TODAY) <= 0).length;
   const projs = visibleProjects().filter(p => p.status !== 'complete');
   const inProj = u.route === 'project' ? u.params.id : null;
@@ -127,7 +128,7 @@ export function renderSidebar() {
       ${sItem('inbox', 'Inbox', 'inbox', { ct: unreadInbox || '', dot: true })}
       ${sItem('mytasks', 'My Tasks', 'circle-check', { ct: myOpen || '' })}
       ${sItem('favorites', 'Favorites', 'star')}
-      ${sItem('notifications', 'Notifications', 'bell', { ct: unreadAll || '' })}
+      ${sItem('notifications', 'Notifications', 'bell', { ct: unread.length || '' })}
       ${
         WORKSPACE_PAGES.some(routeReady)
           ? `<div class="sgroup">
@@ -239,14 +240,14 @@ export function renderTopbar() {
     <nav class="crumbs trunc" aria-label="Breadcrumb">${crumbs()}</nav>
     <span class="sp"></span>
     <button class="topsearch" data-a="openPalette" aria-label="${routeReady('search') ? 'Search and commands' : 'Commands'}">${ic('search', 14)}<span class="lbltxt">${routeReady('search') ? 'Search or jump to…' : 'Jump to…'}</span><span class="kbd">${MOD}K</span></button>
-    ${routeReady('notifications') ? `<button class="ibtn" data-a="go" data-r="notifications" data-tip="Notifications" aria-label="Notifications">${ic('bell', 16)}${D().notifs.some(n => !n.read) ? '<span style="position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)"></span>' : ''}</button>` : ''}
+    ${routeReady('notifications') ? `<button class="ibtn" data-a="go" data-r="notifications" data-tip="Notifications" aria-label="Notifications">${ic('bell', 16)}${inbox().some(n => !n.read) ? '<span style="position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)"></span>' : ''}</button>` : ''}
     ${routeReady('tasks') && (canAddTo() || canCreateProject()) ? `<button class="btn btn-secondary btn-sm" data-a="pop" data-pop="create" aria-haspopup="menu" aria-label="Create new">${ic('plus', 14)}<span class="hide-m">New</span>${ic('chevron-down', 12, 'hide-m')}</button>` : ''}
     <button class="ibtn hide-m" data-a="pop" data-pop="user" aria-label="Account menu" style="width:auto;padding:0 2px">${av(D().me, 'md', false)}</button>
   </header>`;
 }
 export function renderBottomNav() {
   const r = S.ui.route;
-  const unread = D().notifs.some(n => !n.read && n.type !== 'update');
+  const unread = inbox().some(n => !n.read && n.type !== 'update');
   const b = (route, label, icon, extra = '') =>
     routeReady(route) ? `<button class="${r === route ? 'on' : ''}" data-a="go" data-r="${route}">${ic(icon, 19)}<span>${label}</span>${extra}</button>` : '';
   return `<nav class="bottomnav" aria-label="Primary">

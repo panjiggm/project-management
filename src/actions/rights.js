@@ -3,7 +3,7 @@
    ===================================================================== */
 /* The page only offers what someone may do. This is for what still gets here: a shortcut, or a button from before
    their permission changed. The server has the last word. */
-import { S, canCreateProject, canEditTask, isAdmin, may, me, proj, task } from '../core/store.js';
+import { S, canComment, canCreateProject, canEditTask, isAdmin, may, me, proj, task } from '../core/store.js';
 import { render } from '../shell/render.js';
 import { refuse } from '../ui/toast.js';
 import { A, BLUR, DBL, IN, KEY } from './actions.js';
@@ -54,6 +54,16 @@ guard(
 
 guard(A, ['shareAdd', 'shareInvite'], () => onProject(S.ui.modals.at(-1).id, 'full'));
 guard(IN, ['sharePerm', 'shareAccess'], el => onProject(el.dataset.id, 'full') || (render(), false));
+
+const NO_COMMENT = 'You can view this project, but not comment on it.';
+const toComment = id => !task(id) || canComment(task(id)) || NO_COMMENT;
+const commentOf = el => S.data.comments.find(c => c.id === el.dataset.id);
+guard(A, ['postComment'], el => toComment(el.dataset.id));
+guard(A, ['react'], el => toComment(commentOf(el)?.task));
+guard(A, ['delComment'], el => {
+  const c = commentOf(el);
+  return !c || c.by === S.data.me || onProject(task(c.task)?.project, 'full') || 'Only the author can delete this comment.';
+});
 
 const ADMINS = 'Only admins can do that.';
 guard(

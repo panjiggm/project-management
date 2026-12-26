@@ -242,6 +242,7 @@ test('makes, changes and deletes a team', async ({ page, request, browser }) => 
   await page.goto('/regu/teams');
   await page.locator('.content').getByRole('button', { name: 'New team' }).first().click();
   const dialog = page.locator('.modal');
+  await expect(dialog.locator('.iconpick rect[width="14"][height="14"]')).toHaveCount(0); // what an unknown icon looks like
   await dialog.getByLabel('Team name').fill('Design');
   await dialog.getByText('Sari Dewi').click();
   await dialog.getByRole('button', { name: 'Create team' }).click();
@@ -272,5 +273,81 @@ test('makes, changes and deletes a team', async ({ page, request, browser }) => 
   await expect(page.locator('.kv')).toContainText('No team');
   await page.goto('/regu/members');
   await expect(row(page, 'Sari Dewi')).toContainText('No team');
+  sari.check();
+});
+
+const box = page => page.getByRole('textbox', { name: 'Comment' });
+const side = page => page.getByRole('navigation', { name: 'Main' });
+
+test('talks about a task', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'obrolan', { tasks: [{ title: 'Essay' }] });
+  const sari = await joined(browser, request, owner, { email: 'sari-obrolan@e2e.test' });
+  await sari.page.goto('/obrolan');
+  await page.goto('/obrolan/task/WR-1');
+  await box(page).pressSequentially('Can you look, @sar');
+  await page.locator('.pop').getByRole('button', { name: 'Sari Dewi' }).click();
+  await box(page).pressSequentially('please?');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(page.locator('.cmt .mention')).toHaveText('@Sari Dewi');
+  await expect(box(page)).toHaveValue('');
+
+  await expect(side(sari.page).getByRole('button', { name: /^Inbox/ })).toHaveText('Inbox1');
+  await side(sari.page)
+    .getByRole('button', { name: /^Inbox/ })
+    .click();
+  await sari.page.getByRole('button', { name: /mentioned you in Essay/ }).click();
+  await expect(side(sari.page).getByRole('button', { name: /^Inbox/ })).toHaveText('Inbox');
+  await sari.page.getByRole('textbox', { name: 'Reply' }).fill('Looks good');
+  await sari.page.getByRole('button', { name: 'Reply', exact: true }).click();
+
+  const reply = page.locator('.cmt', { hasText: 'Looks good' });
+  await expect(reply).toContainText('Sari Dewi');
+  await reply.getByRole('button', { name: 'Add reaction' }).click();
+  await page.getByRole('button', { name: 'React 🎉' }).click();
+  const seen = sari.page.locator('.cmt', { hasText: 'Looks good' });
+  await expect(seen.getByRole('button', { name: '🎉 1' })).toBeVisible();
+
+  await seen.getByRole('button', { name: 'Delete comment' }).click();
+  await expect(reply).toHaveCount(0);
+  await toast(sari.page, 'Comment deleted').getByRole('button', { name: 'Undo' }).click();
+  await expect(reply.getByRole('button', { name: '🎉 1' })).toBeVisible();
+  await reload(sari.page);
+  await sari.page.goto('/obrolan/task/WR-1');
+  await expect(sari.page.locator('.cmt')).toHaveCount(2);
+  sari.check();
+});
+
+test('turns off a kind of notification', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'hening', { tasks: [{ title: 'Essay' }, { title: 'Poem' }] });
+  const sari = await joined(browser, request, owner, { email: 'sari-hening@e2e.test' });
+  await sari.page.goto('/hening/settings/notifications');
+  const saved = sari.page.waitForResponse('**/api/me/notif-prefs');
+  await sari.page.getByRole('checkbox', { name: 'Assignments' }).click();
+  expect((await saved).status()).toBe(200);
+  await owner.command('task.update', { id: owner.tasks[0], patch: { assignee: sari.me } });
+  await owner.command('comment.create', { id: crypto.randomUUID(), task: owner.tasks[1], text: 'Hi', mentions: [sari.me] });
+  await sari.page.goto('/hening/notifications');
+  await expect(sari.page.locator('.nrow')).toHaveCount(1);
+  await expect(sari.page.locator('.nrow')).toContainText('mentioned you in Poem');
+  await sari.page.goto('/hening/settings/notifications');
+  await expect(sari.page.getByRole('checkbox', { name: 'Assignments' })).not.toBeChecked();
+  sari.check();
+});
+
+test('keeps a comment that was refused', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'tertolak', { tasks: [{ title: 'Essay' }] });
+  const sari = await joined(browser, request, owner, { email: 'sari-tertolak@e2e.test', project: owner.projects[0], perm: 'edit' });
+  await sari.page.goto('/tertolak/task/WR-1');
+  await box(sari.page).fill('A long story');
+  await sari.context.setOffline(true);
+  await sari.page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(sari.page.locator('.cmt')).toContainText('A long story');
+  await owner.command('project.setPerm', { id: owner.projects[0], member: sari.me, perm: 'view' });
+  await sari.context.setOffline(false);
+  await expect(toast(sari.page, "Your comment wasn't posted.")).toBeVisible();
+  await expect(sari.page.locator('.cmt')).toHaveCount(0);
+  await expect(box(sari.page)).toHaveCount(0);
+  await expect(sari.page.locator('.drawer')).toContainText('A long story');
+  await expect(sari.page.locator('.drawer').getByRole('button', { name: 'Copy text' })).toBeVisible();
   sari.check();
 });

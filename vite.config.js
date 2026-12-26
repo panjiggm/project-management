@@ -5,7 +5,7 @@ import path from 'node:path';
 import { icons as lucide } from 'lucide';
 
 /* `virtual:icons` exports only the Lucide icons the source actually names, as inline SVG markup,
-   so the bundle carries ~170 icons instead of the full set. Any quoted kebab-case token in src/
+   so the bundle carries ~170 icons instead of the full set. Any quoted kebab-case token in src/ and shared/
    that matches a Lucide icon name is included. */
 function lucideSubset() {
   const id = 'virtual:icons',
@@ -25,7 +25,8 @@ function lucideSubset() {
     resolveId: s => (s === id ? resolved : null),
     load(s) {
       if (s !== resolved) return null;
-      const text = walk(path.resolve('src'))
+      const text = ['src', 'shared']
+        .flatMap(dir => walk(path.resolve(dir)))
         .map(f => fs.readFileSync(f, 'utf8'))
         .join('\n');
       const names = [...new Set([...text.matchAll(/['"`]([a-z][a-z0-9]*(?:-[a-z0-9]+)*)['"`]/g)].map(m => m[1]))].filter(n => lucide[pascal(n)]).sort();

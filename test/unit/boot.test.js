@@ -56,7 +56,7 @@ it('opens the page in the address', async () => {
 
 it('opens Home when the address names no page and the preferred one is not ready', async () => {
   visit('/');
-  S.prefs.home = 'inbox';
+  S.prefs.home = 'files';
   loadSession.mockImplementation(async slug => signedIn(slug));
   await start();
   expect(S.ui.route).toBe('home');

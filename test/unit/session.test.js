@@ -22,7 +22,7 @@ let server;
 beforeEach(() => {
   localStorage.clear();
   server = {
-    '/api/me': [200, { user, prefs: { theme: 'dark' }, notifPrefs: { email_digest: false }, workspaces: [kopi, teh] }],
+    '/api/me': [200, { user, prefs: { theme: 'dark' }, notifPrefs: { comment: false }, workspaces: [kopi, teh] }],
     '/api/w/kopi/bootstrap': [200, { workspace: kopi, members: [budi], ...contents }],
     '/api/w/teh/bootstrap': [200, { workspace: teh, members: [{ ...budi, id: 'm-budi-2', role: 'guest' }], ...contents }],
   };
@@ -53,7 +53,7 @@ it('opens the first workspace', async () => {
   expect(D().ws).toMatchObject({ id: 'w1', name: 'Kopi', url: 'kopi', c: '#5A67D8' });
   expect(D().workspaces.map(w => w.name)).toEqual(['Kopi', 'Teh']);
   expect(S.prefs).toMatchObject({ theme: 'dark', accent: 'indigo', name: 'Budi Santoso' });
-  expect(D().notifPrefs).toMatchObject({ email_digest: false, email_mention: true });
+  expect(D().notifPrefs).toEqual({ comment: false });
   expect(teamsList()).toEqual([]);
 });
 

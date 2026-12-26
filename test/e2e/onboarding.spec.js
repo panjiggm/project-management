@@ -116,31 +116,34 @@ test('hides the pages that are not ready', async ({ page, request }) => {
   const side = page.getByRole('navigation', { name: 'Main' });
   await expect(side.getByRole('button', { name: 'Home' })).toBeVisible();
   await expect(side.getByRole('button')).toHaveText([
-    ...[/Sepi/, '', 'Home', 'My Tasks', 'Favorites', 'Overview', 'Projects', 'Tasks', 'Calendar', 'Timeline', 'Members', 'Activity'],
+    ...[/Sepi/, '', 'Home', 'Inbox', 'My Tasks', 'Favorites', 'Notifications', 'Overview', 'Projects', 'Tasks', 'Calendar', 'Timeline', 'Members', 'Activity'],
     ...['', 'Archive', '', 'Help & resources', 'Settings', /Budi Santoso/],
   ]);
   await expect(page.locator('.content').getByRole('button')).toHaveText(['Create project']);
 
-  for (const key of ['i', 'n']) {
+  for (const [key, path] of [
+    ['i', '/sepi/inbox'],
+    ['n', '/sepi/notifications'],
+    ['h', '/sepi'],
+  ]) {
     await page.keyboard.press('g');
     await page.keyboard.press(key);
+    await expect(page).toHaveURL(path);
   }
-  await expect(page).toHaveURL('/sepi');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('combobox').fill('go to');
   await expect(page.getByRole('option')).toHaveText([
     /^Go to Home/,
+    /^Go to Inbox/,
     /^Go to My Tasks/,
     /^Go to Projects/,
     /^Go to Calendar/,
-    /^Go to Timeline/,
     /^View all results/,
   ]);
   await page.keyboard.press('Escape');
 
-  for (const path of ['/sepi/inbox', '/sepi/settings/plan']) {
+  for (const path of ['/sepi/settings/plan', '/sepi/settings/invoices']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   }
@@ -156,6 +159,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
     'Permissions',
     'Profile',
     'Preferences',
+    'Notifications',
     'Keyboard shortcuts',
     'Password',
     'Sessions',

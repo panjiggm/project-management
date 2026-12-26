@@ -60,7 +60,7 @@ function evilData() {
   });
   d.tasks[2].archived = true;
   spoil(d.comments, 'text');
-  d.comments.forEach(c => (c.re = { '👍': ['m2'] }));
+  d.comments.forEach(c => Object.assign(c, { re: { '👍': ['m2'] }, mentions: ['m2'] }));
   spoil(d.activity, 'verb', 'extra');
   spoil(d.notifs, 'text', 'snippet');
   spoil(d.files, 'name', 'size');
@@ -78,7 +78,15 @@ beforeEach(() => {
   S.views = {};
   S.recent = [EVIL];
   Object.assign(S.ui, structuredClone(calm), {
-    ...{ boot: 'ready', searchQ: EVIL, projQ: '', drafts: { t4: EVIL }, openTasks: { t1: true, t3: true }, expanded: { p1: true }, openGroups: {} },
+    ...{
+      boot: 'ready',
+      searchQ: EVIL,
+      projQ: '',
+      drafts: { t4: { text: EVIL, people: [{ id: 'm2', name: EVIL }] } },
+      openTasks: { t1: true, t3: true },
+      expanded: { p1: true },
+      openGroups: {},
+    },
     ...{ devices: [{ id: EVIL, userAgent: EVIL, ip: EVIL, signedInAt: Date.now(), current: false }], inboxSel: 'n1' },
   });
 });
@@ -203,7 +211,12 @@ describe('on top of a page', () => {
   });
 
   it.each(['comments', 'activity'])('an open task with its %s', drawerTab => {
-    Object.assign(S.ui, { drawer: 't4', drawerTab, mention: { tid: 't4', q: '' }, uploads: [{ id: 'u1', task: 't4', name: EVIL, pct: 5 }] });
+    Object.assign(S.ui, {
+      drawer: 't4',
+      drawerTab,
+      mention: { tid: 't4', q: '', field: 'd-cmt', end: 0 },
+      uploads: [{ id: 'u1', task: 't4', name: EVIL, pct: 5 }],
+    });
     shown(renderLayer());
     S.ui.subOpen = { tid: 't4', sid: D().tasks.find(t => t.id === 't4').subtasks[0].id };
     shown(renderLayer());

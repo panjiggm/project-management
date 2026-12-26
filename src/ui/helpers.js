@@ -1,8 +1,9 @@
 /* ---------- small render helpers ---------- */
 import { TODAY, ago, diffD, esc, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
+import { splitAtNames } from '../core/mentions.js';
 import { LB, PR, PSTAT, ST } from '../core/constants.js';
-import { D, canAddTo, canCreateProject, isOnline, mem, pColor } from '../core/store.js';
+import { canAddTo, canCreateProject, isOnline, mem, pColor } from '../core/store.js';
 
 export const spokenName = m => m.name + (isOnline(m.id) ? ', online' : '');
 export const lastSeen = m => (isOnline(m.id) ? '<span style="color:var(--green)">Online</span>' : m.lastSeen ? ago(m.lastSeen) : 'Never signed in');
@@ -98,13 +99,14 @@ export function hl(text, q) {
   if (i < 0) return esc(text);
   return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
 }
-export function fmtComment(txt) {
-  let h = esc(txt);
-  D().members.forEach(m => {
-    h = h.split('@' + esc(m.name)).join(`<span class="mention">@${esc(m.name)}</span>`);
-  });
-  return h;
-}
+/* The text of a comment. A name stands out only when that person was told about it. */
+export const fmtComment = ({ text, mentions }) =>
+  splitAtNames(
+    text,
+    mentions.map(id => mem(id)?.name),
+  )
+    .map((part, i) => (i % 2 ? `<span class="mention">@${esc(part)}</span>` : esc(part)))
+    .join('');
 export const FT = {
   fig: { c: '#8662C9', i: 'pen-tool', n: 'Figma' },
   pdf: { c: '#C4473A', i: 'file-text', n: 'PDF' },

@@ -34,19 +34,11 @@ export const SET_NAV = [
     ],
   ],
   [
-    'Notifications',
-    [
-      ['notif-email', 'Email', 'mail'],
-      ['notif-push', 'Push', 'smartphone'],
-      ['notif-mentions', 'Mentions', 'at-sign'],
-      ['notif-assign', 'Task assignments', 'user-check'],
-    ],
-  ],
-  [
     'Personal',
     [
       ['profile', 'Profile', 'user'],
       ['preferences', 'Preferences', 'sliders-horizontal'],
+      ['notifications', 'Notifications', 'bell'],
       ['shortcuts', 'Keyboard shortcuts', 'keyboard'],
     ],
   ],
@@ -100,7 +92,6 @@ export function settingsBody(sec, title) {
   if (!settingReady(sec)) return page404();
   const P = S.prefs;
   const d = D();
-  const np = d.notifPrefs;
   const H = lead => `<h1>${title}</h1><p class="lead">${lead}</p>`;
   switch (sec) {
     case 'workspace': {
@@ -273,36 +264,21 @@ export function settingsBody(sec, title) {
         `<div class="sblock"><h2>Role permissions</h2><div style="margin-top:12px">${permsTable()}</div></div>`
       );
     }
-    case 'notif-email':
+    case 'notifications': {
+      const kind = (k, title, desc) =>
+        srow(
+          title,
+          desc,
+          `<input type="checkbox" class="toggle" data-in="npToggle" data-k="${k}" ${d.notifPrefs[k] === false ? '' : 'checked'} aria-label="${title}">`,
+        );
       return (
-        H('Choose which emails you receive.') +
-        srow('Mentions', 'When someone @mentions you.', tog('email_mention', np.email_mention, 'np')) +
-        srow('Assignments', 'When a task is assigned to you.', tog('email_assign', np.email_assign, 'np')) +
-        srow('Comments', 'On tasks you created or are assigned.', tog('email_comment', np.email_comment, 'np')) +
-        srow('Daily digest', 'A summary of what changed, every weekday at 8:00.', tog('email_digest', np.email_digest, 'np'))
+        H('What shows up in your Inbox and Notifications, in every workspace.') +
+        kind('mention', 'Mentions', 'Someone mentions you in a comment.') +
+        kind('assign', 'Assignments', 'Someone assigns you a task.') +
+        kind('comment', 'Comments', 'On tasks you created or are assigned.') +
+        kind('status', 'Status changes', 'Someone moves a task that is assigned to you.')
       );
-    case 'notif-push':
-      return (
-        H('Notifications on desktop and mobile.') +
-        srow('Mentions', '', tog('push_mention', np.push_mention, 'np')) +
-        srow('Assignments', '', tog('push_assign', np.push_assign, 'np')) +
-        srow('Comments', '', tog('push_comment', np.push_comment, 'np')) +
-        srow('Due date reminders', 'One day before a task is due.', tog('push_due', np.push_due, 'np'))
-      );
-    case 'notif-mentions':
-      return (
-        H('Decide which mentions reach you.') +
-        srow('@mentions in comments and descriptions', '', tog('mention_all', np.mention_all, 'np')) +
-        srow('@team mentions', 'When your team is mentioned, e.g. @Product.', tog('mention_team', np.mention_team !== false, 'np')) +
-        srow('@workspace mentions', 'Announcements to everyone.', tog('mention_ws', !!np.mention_ws, 'np'))
-      );
-    case 'notif-assign':
-      return (
-        H('Updates about tasks assigned to you.') +
-        srow("When I'm assigned a task", '', tog('assign_self', np.assign_self, 'np')) +
-        srow('When my task changes status', '', tog('assign_status', np.assign_status !== false, 'np')) +
-        srow('When my task is overdue', '', tog('assign_over', np.assign_over !== false, 'np'))
-      );
+    }
     case 'profile':
       return (
         H('How you appear to others in the workspace.') +
