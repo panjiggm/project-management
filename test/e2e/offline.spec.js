@@ -103,3 +103,20 @@ test('leaves no names of projects or tasks in the browser', async ({ page, reque
   await expect.poll(kept).toContain('projects.v3'); // view settings are written a moment later
   expect(await kept()).not.toMatch(/Secret Launch|Hidden plan/);
 });
+
+test('mentions a description that was replaced after being offline', async ({ page, request }) => {
+  const { tasks } = await workspaceWith(page, request, 'timpa', { tasks: [{ title: 'Essay' }] });
+  await page.route(COMMANDS, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (!route.request().postDataJSON().payload.base) return route.fulfill({ response });
+    await route.fulfill({ response, json: { ...json, reply: { replaced: { id: tasks[0], by: 'someone', desc: '<p>Theirs</p>' } } } });
+  });
+  await page.goto('/timpa/task/WR-1');
+  await page.locator('#d-desc').fill('Mine');
+  await expect(toast(page, 'Someone changed this description while you were away. Your version replaced theirs.')).toBeVisible();
+  await page.getByRole('button', { name: 'Use theirs' }).click();
+  await expect(page.locator('#d-desc')).toHaveText('Theirs');
+  await reload(page);
+  await expect(page.locator('#d-desc')).toHaveText('Theirs');
+});

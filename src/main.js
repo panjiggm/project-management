@@ -64,7 +64,7 @@ import { render, go } from './shell/render.js';
 import { openAddress, start } from './shell/boot.js';
 import { renderWhenIdle, watchIdle } from './shell/idle.js';
 import { showOnline } from './shell/presence.js';
-import { onElsewhere } from './shell/tidy.js';
+import { onElsewhere, onReplaced } from './shell/tidy.js';
 import { watchLive } from './sync/live.js';
 import { flushPrefs, onPrefsFailed } from './sync/prefs.js';
 import { onSaving, retryNow, unsaved } from './sync/save.js';
@@ -80,7 +80,7 @@ import { toast } from './ui/toast.js';
     document.body.appendChild(l);
   }
   onPrefsFailed(() => toast("Your preference couldn't be saved. We'll try again with your next change.", { kind: 'err' }));
-  onSaving({ show: renderWhenIdle, complain: message => toast(message, { kind: 'err' }), expired: start, changed: onElsewhere });
+  onSaving({ show: renderWhenIdle, complain: message => toast(message, { kind: 'err' }), expired: start, changed: onElsewhere, replaced: onReplaced });
   watchIdle();
   watchLive({ online: showOnline });
   addEventListener('online', retryNow);

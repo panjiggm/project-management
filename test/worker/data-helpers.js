@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { getDb } from '../../worker/db/index.js';
-import { project, projectMember, task } from '../../worker/db/schema.js';
+import { member, project, projectMember, task } from '../../worker/db/schema.js';
 import { api, signedIn } from './helpers.js';
 
 /* Someone with an empty workspace of their own: { cookie, slug, id, memberId }. */
@@ -82,3 +82,13 @@ export async function withTask(values) {
   return { ws, project, task: t.id };
 }
 export const readTask = async (ws, id) => (await bootstrap(ws)).json.tasks.find(t => t.id === id);
+/* Someone else in the same workspace, put straight into the database. The result works like the one of workspaceFor(). */
+export async function memberOf(ws, email, role = 'member', name = 'Sari Dewi') {
+  const cookie = await signedIn(email);
+  const memberId = crypto.randomUUID();
+  const { user } = (await api('/api/me', { cookie })).json;
+  await getDb(env).insert(member).values({ id: memberId, workspaceId: ws.id, userId: user.id, email, name, role, status: 'active' });
+  return { ...ws, cookie, memberId, email, role };
+}
+/* Gives someone a permission in a project, straight in the database. */
+export const letIn = (who, projectId, perm) => getDb(env).insert(projectMember).values({ projectId, memberId: who.memberId, workspaceId: who.id, perm });

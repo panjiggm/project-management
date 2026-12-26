@@ -126,6 +126,8 @@ export const task = sqliteTable(
     key: text('key').notNull(),
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
+    // Who wrote the description last, to tell someone else when they replace it without having seen it.
+    descriptionBy: text('description_by'),
     status: text('status', { enum: ids(STATUSES) })
       .notNull()
       .default('todo'),

@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
-import { aTask, bootstrap, cmd, readTask, withProject, withTask } from '../data-helpers.js';
+import { textHash } from '../../../shared/text-hash.js';
+import { aTask, bootstrap, cmd, letIn, memberOf, readTask, withProject, withTask } from '../data-helpers.js';
 
 const uuid = () => crypto.randomUUID();
 const update = (ws, id, patch) => cmd(ws, 'task.update', { id, patch });
@@ -197,4 +198,37 @@ it('spaces a column out again when two cards get too close', async () => {
       .map(x => x.id)
       .sort(),
   ).toEqual([b, c]);
+});
+
+/* Two people who both write in the description of one task. */
+async function twoWriters() {
+  const { ws, project, task } = await withTask();
+  const sari = await memberOf(ws, 'sari@mail.com');
+  await letIn(sari, project, 'edit');
+  const write = async (who, desc, base) =>
+    (await cmd(who, 'task.update', { id: task, patch: { desc }, ...(base !== undefined && { base: textHash(base) }) })).json;
+  return { ws, sari, task, write };
+}
+it('tells who wrote the description that was replaced', async () => {
+  const { ws, sari, task, write } = await twoWriters();
+  await write(ws, '<p>Mine</p>');
+  const { reply } = await write(sari, '<p>Hers</p>', '');
+  expect(reply).toEqual({ replaced: { id: task, by: ws.memberId, desc: '<p>Mine</p>' } });
+  expect((await readTask(ws, task)).desc).toBe('<p>Hers</p>');
+});
+it('says nothing when the newest text was known', async () => {
+  const { ws, sari, write } = await twoWriters();
+  await write(ws, '<p>Mine</p>');
+  expect((await write(sari, '<p>Hers</p>', '<p>Mine</p>')).reply).toBeUndefined();
+});
+it('says nothing about your own text', async () => {
+  const { sari, write } = await twoWriters();
+  await write(sari, '<p>One</p>', '');
+  expect((await write(sari, '<p>Two</p>', '')).reply).toBeUndefined();
+});
+it('says nothing when only the title changed, or when both wrote the same', async () => {
+  const { ws, sari, task, write } = await twoWriters();
+  await cmd(ws, 'task.update', { id: task, patch: { title: 'New' } });
+  expect((await write(sari, '<p>Hers</p>', '')).reply).toBeUndefined();
+  expect((await write(ws, '<p>Hers</p>', '')).reply).toBeUndefined();
 });

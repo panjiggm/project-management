@@ -7,8 +7,9 @@ import { createQueue } from './queue.js';
 import { anyText, flushText, forgetText, keepTyped, notedText } from './text.js';
 
 /* What the page does about it. show: draw the new data. complain(message): a change was refused. expired: sign in again.
+   replaced({ id, by, desc }): the description that was just saved replaced one by someone else, which was never shown here.
    changed(changes, before): something from elsewhere is in S.data now. "before" has the descriptions of tasks and projects by id. */
-const nothing = { show() {}, complain() {}, expired() {}, changed() {} };
+const nothing = { show() {}, complain() {}, expired() {}, replaced() {}, changed() {} };
 let page = nothing;
 export const onSaving = handlers => {
   page = { ...nothing, ...handlers };
@@ -130,6 +131,7 @@ export function sendQuietly(commands) {
 }
 export async function sendTo(slug, commands) {
   const results = await Promise.all([commands].flat().map(command => queue.push(slug, command)));
+  for (const { reply } of results) if (reply?.replaced && isOpen(slug)) page.replaced(reply.replaced);
   return { ok: results.every(r => r.ok), changes: results.flatMap(r => r.changes) };
 }
 

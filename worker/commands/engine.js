@@ -20,6 +20,7 @@ function makeContext(env, db, membership, { seq, permCreate }) {
   const statements = [];
   const activities = [];
   const touched = new Map();
+  const replies = {};
   const now = Date.now();
   const ctx = {
     env,
@@ -33,13 +34,15 @@ function makeContext(env, db, membership, { seq, permCreate }) {
     changed(entity, id, { projectId = null, op = 'put', onlyMe = false } = {}) {
       touched.set(entity + id, { entity, entityId: id, op, projectId, onlyMemberId: onlyMe ? membership.memberId : null });
     },
+    /* Something only the browser that sent the command has to know. Sending it again doesn't repeat this. */
+    reply: values => void Object.assign(replies, values),
     log(verb, { taskId = null, projectId = null, extra = '' }) {
       const id = crypto.randomUUID();
       activities.push({ id, workspaceId: membership.id, actorId: membership.memberId, verb, taskId, projectId, extra, createdAt: now });
       ctx.changed('activity', id, { projectId });
     },
   };
-  return { ctx, statements, activities, touched };
+  return { ctx, statements, activities, touched, replies };
 }
 
 /* Runs a command as one transaction and answers with the final version of everything it touched.
@@ -72,7 +75,7 @@ export async function runCommand(env, membership, { id: commandId, type, payload
     ]);
     if (earlier.length) return answer(earlier[0].seq, earlier);
 
-    const { ctx, statements, activities, touched } = makeContext(env, db, membership, current);
+    const { ctx, statements, activities, touched, replies } = makeContext(env, db, membership, current);
     await command.run(ctx, input.data);
     if (!touched.size) return { seq: current.seq, changes: [] };
 
@@ -104,7 +107,7 @@ export async function runCommand(env, membership, { id: commandId, type, payload
       if (column) throw new ApiError(409, 'ID_TAKEN', 'This was already saved. Reload the page to see it.');
       throw err;
     }
-    return answer(seq, rows);
+    return { ...(await answer(seq, rows)), ...(Object.keys(replies).length && { reply: replies }) };
   }
   throw new ApiError(503, 'BUSY', 'The server is busy. Try again.');
 }

@@ -2,7 +2,7 @@
    Another tab, device or person can delete what is open, selected or about to be clicked. */
 import { D, S, canSee, mem, proj, task, visibleProjects } from '../core/store.js';
 import { editedElsewhere, forgetText } from '../sync/text.js';
-import { toast } from '../ui/toast.js';
+import { mutate, toast } from '../ui/toast.js';
 import { keepFields } from './idle.js';
 import { render } from './render.js';
 
@@ -92,4 +92,19 @@ export function onElsewhere(changes, before) {
   if (message) toast(message, { kind: 'info' });
   // Not when it is convenient: until then someone could go on typing into something that is gone.
   keepFields(render);
+}
+
+/* Our description was saved over one that never showed here. */
+export function onReplaced({ id, by, desc }) {
+  if (!task(id)) return;
+  toast(`${mem(by)?.name ?? 'Someone'} changed this description while you were away. Your version replaced theirs.`, {
+    kind: 'info',
+    ms: 15_000,
+    action: 'Use theirs',
+    onAction() {
+      if (!S.data || !task(id)) return;
+      forgetText(id);
+      mutate(() => (task(id).desc = desc), { type: 'task.update', payload: { id, patch: { desc } } });
+    },
+  });
 }

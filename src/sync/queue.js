@@ -42,14 +42,14 @@ export function createQueue({ send, wait, onIdle, onState, onRejected, onExpired
       item.body = { id: crypto.randomUUID(), ...command };
     }
     try {
-      const { seq, changes } = await send(item.slug, item.body);
+      const { seq, changes, reply } = await send(item.slug, item.body);
       if (mine !== round) return;
       onState('ok');
       const h = heldFor(item.slug);
       h.seq = seq;
       if (changes.length) h.own.push(seq);
       h.changes.push(...changes);
-      finish(item, { ok: true, changes });
+      finish(item, { ok: true, changes, reply });
     } catch (err) {
       if (mine !== round) return;
       if (err.status === 401) {

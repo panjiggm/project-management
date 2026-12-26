@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { textHash } from '../../shared/text-hash.js';
 import { aSubtask, aTask, answers, el, fakeApi, fire, reset, said, sent, toasts } from './page.js';
 
 vi.mock('../../src/core/icons.js', () => ({ ic: () => '', I: {}, wsLogo: () => '' }));
@@ -23,7 +24,7 @@ const { A, IN } = await import('../../src/actions/actions.js');
 await import('../../src/actions/subtasks.js');
 
 const later = ms => vi.advanceTimersByTimeAsync(ms);
-const desc = value => ({ type: 'task.update', payload: { id: 't1', patch: { desc: value } } });
+const desc = (value, base = '') => ({ type: 'task.update', payload: { id: 't1', patch: { desc: value }, base: textHash(base) } });
 const editor = (id, innerHTML) => {
   const node = { dataset: { rte: id }, innerHTML, closest: selector => (selector.includes('data-rte') ? node : null) };
   return node;
@@ -171,4 +172,21 @@ it('forgets the text of one thing', async () => {
   forgetText('t1');
   await later(1000);
   expect(sent.map(c => c.type)).toEqual(['subtask.update']);
+});
+
+it('sends which text was edited', async () => {
+  task('t1').desc = '<p>Old</p>';
+  type('New');
+  await later(1000);
+  expect(sent).toEqual([desc('New', '<p>Old</p>')]);
+});
+
+it('passes on the text that was replaced', async () => {
+  const replaced = vi.fn();
+  onSaving({ replaced });
+  const text = { id: 't1', by: 'm2', desc: 'Theirs' };
+  api.mockResolvedValueOnce({ seq: 1, changes: [], reply: { replaced: text } });
+  type('Mine');
+  await later(1000);
+  expect(replaced).toHaveBeenCalledExactlyOnceWith(text);
 });

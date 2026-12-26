@@ -1,6 +1,7 @@
 /* ---------- saving long text while it is being typed ----------
    A description or note is saved a second after the last key, and at once before anything else happens. */
 import { LIMITS } from '../../shared/limits.js';
+import { textHash } from '../../shared/text-hash.js';
 import { D } from '../core/store.js';
 import { $ } from '../core/utils.js';
 import { complain, sendTo } from './save.js';
@@ -24,10 +25,10 @@ export function typed(kind, id, value) {
   if (tooLong && !before?.tooLong) complain(TOO_LONG);
 }
 function send(id) {
-  const { kind, value, slug, timer } = waiting.get(id);
+  const { kind, value, base, slug, timer } = waiting.get(id);
   clearTimeout(timer);
   waiting.delete(id);
-  sendTo(slug, { type: KINDS[kind].type, payload: { id, patch: { [KINDS[kind].field]: value } } });
+  sendTo(slug, { type: KINDS[kind].type, payload: { id, patch: { [KINDS[kind].field]: value }, ...(kind === 'task' && { base: textHash(base ?? '') }) } });
 }
 export function flushText() {
   for (const [id, { tooLong }] of [...waiting]) if (!tooLong) send(id);

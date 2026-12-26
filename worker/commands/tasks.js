@@ -1,6 +1,7 @@
 import { and, eq, isNull, max, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { LIMITS, withSuffix } from '../../shared/limits.js';
+import { textHash } from '../../shared/text-hash.js';
 import { ESTIMATES, LABELS, PRIOS, RECUR_DAYS, STATUSES } from '../../shared/vocab.js';
 import { findMembers, findProject, findTask, findTasks } from '../access.js';
 import { inList, insertMany } from '../db/index.js';
@@ -237,13 +238,20 @@ async function updateTasks(ctx, items) {
 
   const placed = [];
   const completed = [];
-  items.forEach(({ id: taskId, patch: raw }, i) => {
+  const { memberId } = ctx.membership;
+  items.forEach(({ id: taskId, patch: raw, base }, i) => {
     const old = tasks[i];
     const patch = cleaned(raw);
     const values = { ...columnsOf(patch), updatedAt: ctx.now };
     if (patch.status && patch.status !== old.status) {
       if (patch.status === 'done') Object.assign(values, { completedAt: ctx.now, prevStatus: old.status });
       else values.completedAt = null;
+    }
+    if (patch.desc !== undefined && patch.desc !== old.description) {
+      values.descriptionBy = memberId;
+      const theirs = old.descriptionBy && old.descriptionBy !== memberId;
+      if (theirs && base !== undefined && base !== textHash(old.description))
+        ctx.reply({ replaced: { id: taskId, by: old.descriptionBy, desc: old.description } });
     }
     const row = { ...old, ...values };
     const { labels, deps, subtasks } = { ...parts(taskId), ...(patch.labels && { labels: patch.labels }), ...(patch.deps && { deps: patch.deps }) };
@@ -297,7 +305,8 @@ export const taskCommands = {
     },
   },
   'task.update': {
-    payload: z.strictObject({ id, patch: patchOf(fields) }),
+    // base: textHash() of the description that was edited.
+    payload: z.strictObject({ id, patch: patchOf(fields), base: z.string().max(20).optional() }),
     run: (ctx, item) => updateTasks(ctx, [item]),
   },
   /* Every task has its own patch, so that Undo can give each one its old values back. */

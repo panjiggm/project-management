@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { aSubtask, reset, said, toasts } from './page.js';
+import { aSubtask, clickToast, reset, said, sent, toasts } from './page.js';
 
 vi.mock('../../src/core/icons.js', () => ({ ic: () => '' }));
 vi.mock('../../src/shell/render.js', () => ({ render: vi.fn() }));
+vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api: (await import('./page.js')).fakeApi }));
 const { S, proj, task } = await import('../../src/core/store.js');
 const { render } = await import('../../src/shell/render.js');
-const { isGone, onElsewhere } = await import('../../src/shell/tidy.js');
+const { isGone, onElsewhere, onReplaced } = await import('../../src/shell/tidy.js');
 
 const before = () => new Map([...S.data.tasks, ...S.data.projects].map(x => [x.id, x.desc]));
 /* t1 disappears, as it would after applyChanges. */
@@ -138,4 +139,15 @@ it('knows that a view or milestone came back', () => {
   S.data.savedViews.push(view);
   onElsewhere([{ entity: 'view', id: view.id, op: 'put', by: 'm2', data: view }], before());
   expect(isGone(view.id)).toBe(false);
+});
+
+it('offers the text that was replaced', () => {
+  onReplaced({ id: 't1', by: 'm2', desc: 'Theirs' });
+  expect(said()).toBe('Sari changed this description while you were away. Your version replaced theirs.');
+  task('t1').desc = 'Mine';
+  clickToast();
+  expect(task('t1').desc).toBe('Theirs');
+  expect(sent.at(-1)).toEqual({ type: 'task.update', payload: { id: 't1', patch: { desc: 'Theirs' } } });
+  remove('t1');
+  expect(() => clickToast()).not.toThrow();
 });
