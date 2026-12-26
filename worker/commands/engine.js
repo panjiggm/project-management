@@ -77,7 +77,15 @@ export async function runCommand(env, membership, { id: commandId, type, payload
     if (!touched.size) return { seq: current.seq, changes: [] };
 
     const seq = current.seq + 1;
-    const rows = [...touched.values()].map((change, ordinal) => ({ ...change, workspaceId: membership.id, seq, ordinal, commandId, createdAt: ctx.now }));
+    const rows = [...touched.values()].map((change, ordinal) => ({
+      ...change,
+      workspaceId: membership.id,
+      seq,
+      ordinal,
+      commandId,
+      actorId: membership.memberId,
+      createdAt: ctx.now,
+    }));
     try {
       await db.batch([
         // First, so that losing a race always shows up here and not as some other error.

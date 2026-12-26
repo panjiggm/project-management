@@ -253,7 +253,12 @@ export const changeLog = sqliteTable(
     op: text('op', { enum: ['put', 'delete', 'resync'] }).notNull(),
     projectId: text('project_id'),
     onlyMemberId: text('only_member_id'),
+    actorId: text('actor_id'), // empty in rows from before this column
     createdAt: integer('created_at').notNull().default(now),
   },
-  t => [primaryKey({ columns: [t.workspaceId, t.seq, t.ordinal] }), index('change_log_command').on(t.workspaceId, t.commandId)],
+  t => [
+    primaryKey({ columns: [t.workspaceId, t.seq, t.ordinal] }),
+    index('change_log_command').on(t.workspaceId, t.commandId),
+    index('change_log_created').on(t.createdAt),
+  ],
 );

@@ -22,6 +22,13 @@
       "when": 1798244494076,
       "tag": "0002_projects_and_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798252285690,
+      "tag": "0003_change_log_actor",
+      "breakpoints": true
     }
   ]
 }
