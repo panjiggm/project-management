@@ -9,7 +9,9 @@ import { COMMANDS } from './index.js';
 
 export const Command = z.strictObject({ id: uuid, type: z.string(), payload: z.unknown() });
 
-const ATTEMPTS = 5;
+const ATTEMPTS = 10;
+/* A random wait, so commands that collided don't collide again at the next attempt. */
+const pause = attempt => new Promise(resolve => setTimeout(resolve, Math.random() * Math.min(20 * 2 ** attempt, 500)));
 
 const uniqueError = err => /UNIQUE constraint failed: ([\w.]+)/.exec(`${err.message} ${err.cause?.message}`)?.[1];
 
@@ -86,7 +88,10 @@ export async function runCommand(env, membership, { id: commandId, type, payload
       ]);
     } catch (err) {
       const column = uniqueError(err);
-      if (column?.startsWith('change_log.')) continue;
+      if (column?.startsWith('change_log.')) {
+        await pause(attempt);
+        continue;
+      }
       // The browser would send a 500 again forever, and this can never succeed.
       if (column) throw new ApiError(409, 'ID_TAKEN', 'This was already saved. Reload the page to see it.');
       throw err;

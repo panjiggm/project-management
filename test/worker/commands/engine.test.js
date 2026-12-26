@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, expect, it, vi } from 'vitest';
 import { COMMANDS } from '../../../worker/commands/index.js';
 import { api, count } from '../helpers.js';
-import { aProject, bootstrap, cmd, everything, workspaceFor } from '../data-helpers.js';
+import { aProject, aTask, bootstrap, cmd, everything, withProject, workspaceFor } from '../data-helpers.js';
 
 const BUDI = 'budi@mail.com';
 afterEach(() => {
@@ -39,6 +39,14 @@ it('gives every command its own number when they arrive together', async () => {
   const all = await Promise.all(['A one', 'B two', 'C three', 'D four'].map(name => cmd(ws, 'project.create', aProject(ws, { name }))));
   expect(all.map(r => r.status)).toEqual([200, 200, 200, 200]);
   expect(all.map(r => r.json.seq).sort()).toEqual([1, 2, 3, 4]);
+});
+
+it('saves twenty commands sent at the same moment', async () => {
+  const { ws, project } = await withProject();
+  const all = await Promise.all(Array.from({ length: 20 }, () => cmd(ws, 'task.create', aTask(project))));
+  expect(all.map(r => r.status)).toEqual(Array(20).fill(200));
+  expect(new Set(all.map(r => r.json.seq)).size).toBe(20);
+  expect(new Set((await bootstrap(ws)).json.tasks.map(t => t.key)).size).toBe(20);
 });
 
 it('saves nothing when one statement fails, and keeps what people typed out of the log', async () => {

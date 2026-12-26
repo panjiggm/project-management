@@ -132,13 +132,17 @@ test('keeps saying that a description is too long', async ({ page, request }) =>
   const notice = drawer(page).getByRole('alert');
   await expect(editor).toBeVisible();
   await expect(notice).toBeHidden();
-  await editor.fill('x'.repeat(100_001));
+  // Putting it in directly: the browser's own editor needs seconds for text this long.
+  await editor.evaluate(el => {
+    el.textContent = 'word '.repeat(20_001);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await expect(notice).toHaveText('Too long to save. Your latest changes are only on this screen until you shorten it.');
   await page.keyboard.press('Escape');
   await expect(drawer(page)).toHaveCount(0);
   await card(page, 'Essay').click();
   await expect(notice).toBeVisible();
-  expect((await editor.textContent()).length).toBe(100_001);
+  expect((await editor.textContent()).length).toBe(100_005);
   await editor.fill('Short');
   await expect(notice).toBeHidden();
   await reload(page);
