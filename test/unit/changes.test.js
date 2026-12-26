@@ -15,6 +15,10 @@ beforeEach(() => {
       { id: 'c1', task: 't1' },
       { id: 'c2', task: 't2' },
     ],
+    files: [
+      { id: 'f1', project: 'p1' },
+      { id: 'f2', project: 'p2' },
+    ],
     notifs: [],
     projOrder: ['p1', 'p2'],
   };
@@ -47,6 +51,13 @@ it('drops the tasks and views of a deleted project', () => {
 it('still knows that a task waits for one in a project that became private', () => {
   applyChanges(data, [put('project', 'p1', { locked: true })]);
   expect(data.tasks[0].deps).toEqual(['t1', 'hidden']);
+});
+
+it('drops the files of a deleted project', () => {
+  applyChanges(data, [del('project', 'p1')]);
+  expect(ids(data.files)).toEqual(['f2']);
+  applyChanges(data, [put('file', 'f3', { project: 'p2' }), put('project', 'p2', { locked: true })]);
+  expect(data.files).toEqual([]);
 });
 
 it('replaces the order of the projects', () => {

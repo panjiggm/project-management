@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { getDb, insertMany } from '../../../worker/db/index.js';
-import { member, project, projectMember, task } from '../../../worker/db/schema.js';
+import { file, member, project, projectMember, task } from '../../../worker/db/schema.js';
 import { aProject, bootstrap, cmd, everything, memberOf, workspaceFor } from '../data-helpers.js';
 
 /* Section 8 of the design, written out by hand. Nothing here is calculated with the code it checks. */
@@ -16,18 +16,22 @@ const LEVELS = {
 };
 /* What each level may do, with one command for each. */
 const STATUS = {
-  //            view comment edit full
-  none: [404, 404, 404, 404],
-  view: [200, 403, 403, 403],
-  comment: [200, 200, 403, 403],
-  edit: [200, 200, 200, 403],
-  full: [200, 200, 200, 200],
+  //            view comment edit (files) full
+  none: [404, 404, 404, 404, 404, 404, 404, 404],
+  view: [200, 403, 403, 403, 403, 403, 403, 403],
+  comment: [200, 200, 403, 403, 403, 403, 403, 403],
+  edit: [200, 200, 200, 200, 200, 200, 200, 403],
+  full: [200, 200, 200, 200, 200, 200, 200, 200],
 };
 const uuid = () => crypto.randomUUID();
-const actions = ({ id, taskId }) => [
+const actions = ({ id, taskId, fileId, deletedFileId }) => [
   ['favorite.set', { kind: 'project', id, on: true }],
   ['comment.create', { id: uuid(), task: taskId, text: 'Hi', mentions: [] }],
   ['task.update', { id: taskId, patch: { priority: 'high' } }],
+  ['file.rename', { id: fileId, name: 'New.pdf' }],
+  ['file.setTask', { id: fileId, task: null }],
+  ['file.delete', { id: fileId }],
+  ['file.restore', { id: deletedFileId }],
   ['project.update', { id, patch: { status: 'active' } }],
 ];
 
@@ -54,23 +58,47 @@ it('every level allows exactly what the design says', { timeout: 60_000 }, async
     for (const leads of [false, true])
       for (const access of ['workspace', 'private'])
         PERMS.forEach((perm, i) =>
-          cases.push({ role, leads, access, perm, id: uuid(), taskId: uuid(), level: LEVELS[leads ? 'lead' : role][access][i], who: people[role] }),
+          cases.push({
+            role,
+            leads,
+            access,
+            perm,
+            id: uuid(),
+            taskId: uuid(),
+            fileId: uuid(),
+            deletedFileId: uuid(),
+            level: LEVELS[leads ? 'lead' : role][access][i],
+            who: people[role],
+          }),
         );
   expect(cases).toHaveLength(80);
   const base = { workspaceId, icon: 'globe', color: 'blue', start: '2026-12-01', due: '2026-12-31' };
   const projects = cases.map((c, i) => ({ ...base, id: c.id, key: `P${i}`, name: `Project ${i}`, access: c.access, leadId: c.leads ? c.who.memberId : other }));
   const tasks = cases.map((c, i) => ({ id: c.taskId, workspaceId, projectId: c.id, key: `P${i}-1`, title: 'A task', position: i, createdBy: other }));
   const places = cases.filter(c => c.perm).map(c => ({ projectId: c.id, memberId: c.who.memberId, workspaceId, perm: c.perm }));
-  await db.batch([...insertMany(db, project, projects), ...insertMany(db, projectMember, places), ...insertMany(db, task, tasks)]);
+  const files = cases.flatMap(c => {
+    const row = { workspaceId, projectId: c.id, taskId: c.taskId, name: 'a.pdf', sizeBytes: 1, uploadedBy: other, status: 'ready', deletedAt: null };
+    return [
+      { ...row, id: c.fileId },
+      { ...row, id: c.deletedFileId, deletedAt: 1 },
+    ];
+  });
+  const rows = [
+    [project, projects],
+    [projectMember, places],
+    [task, tasks],
+    [file, files],
+  ];
+  await db.batch(rows.flatMap(([table, list]) => insertMany(db, table, list)));
 
   // What they get to see.
   for (const [role, who] of Object.entries(people)) {
     const { json } = await bootstrap(who);
     for (const c of cases.filter(c => c.role === role)) {
-      const { id, level, taskId } = c;
+      const { id, level, taskId, fileId } = c;
       const p = json.projects.find(p => p.id === id);
-      const seen = [p?.perm ?? null, p?.locked ?? false, json.tasks.some(t => t.id === taskId)];
-      expect([describeCase(c), ...seen]).toEqual([describeCase(c), level, !level && role !== 'guest', Boolean(level)]);
+      const seen = [p?.perm ?? null, p?.locked ?? false, json.tasks.some(t => t.id === taskId), json.files.some(f => f.id === fileId)];
+      expect([describeCase(c), ...seen]).toEqual([describeCase(c), level, !level && role !== 'guest', Boolean(level), Boolean(level)]);
     }
   }
 

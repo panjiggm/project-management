@@ -2,7 +2,7 @@ import { and, eq, isNull, ne } from 'drizzle-orm';
 import { ST } from '../../shared/vocab.js';
 import { effectivePerm } from '../access.js';
 import { inList, insertMany } from '../db/index.js';
-import { comment, member, notification, project, projectMember, task, userPref } from '../db/schema.js';
+import { comment, file, member, notification, project, projectMember, task, userPref } from '../db/schema.js';
 
 /* ---------- telling people about something ----------
    The only place that writes notifications. */
@@ -106,5 +106,10 @@ export async function tasksCameOrWent(ctx, ids) {
     .innerJoin(task, eq(task.id, comment.taskId))
     .where(and(inList(comment.taskId, ids), isNull(comment.deletedAt)));
   for (const c of comments) ctx.changed('comment', c.id, { projectId: c.projectId });
+  const files = await ctx.db
+    .select({ id: file.id, projectId: file.projectId })
+    .from(file)
+    .where(and(inList(file.taskId, ids), isNull(file.deletedAt), eq(file.status, 'ready')));
+  for (const f of files) ctx.changed('file', f.id, { projectId: f.projectId });
   await inboxesChanged(ctx, notification.taskId, ids);
 }

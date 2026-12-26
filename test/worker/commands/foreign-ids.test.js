@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { getDb } from '../../../worker/db/index.js';
-import { team as teams } from '../../../worker/db/schema.js';
+import { file as files, team as teams } from '../../../worker/db/schema.js';
 import { COMMANDS } from '../../../worker/commands/index.js';
 import { aProject, aTask, bootstrap, cmd, everything, insertComment, insertNotification, workspaceFor } from '../data-helpers.js';
 
@@ -86,6 +86,13 @@ const CASES = {
   'comment.react': (_, theirs) => [{ id: theirs.comment, emoji: '👍', on: true }],
   'notification.setRead': (mine, theirs) => [{ ids: [mine.notification, theirs.notification], read: true }],
   'notification.markAllRead': () => [],
+  'file.rename': (_, theirs) => [{ id: theirs.file, name: 'x' }],
+  'file.setTask': (mine, theirs) => [
+    { id: theirs.file, task: null },
+    { id: mine.file, task: theirs.task },
+  ],
+  'file.delete': (_, theirs) => [{ id: theirs.file }],
+  'file.restore': (_, theirs) => [{ id: theirs.deletedFile }],
   'subtask.create': (_, theirs) => [{ id: uuid(), task: theirs.task, title: 'x' }],
   'subtask.update': (mine, theirs) => [
     { id: theirs.subtask, patch: { done: true } },
@@ -110,6 +117,14 @@ async function fullWorkspace(email) {
   const [subtask, deletedSubtask] = [uuid(), uuid()];
   for (const id of [subtask, deletedSubtask]) await cmd(ws, 'subtask.create', { id, task, title: 'Sub' });
   await cmd(ws, 'subtask.delete', { id: deletedSubtask });
+  const [file, deletedFile] = [uuid(), uuid()];
+  const row = { workspaceId: ws.id, projectId: p.id, name: 'a.pdf', sizeBytes: 1, uploadedBy: ws.memberId, status: 'ready' };
+  await getDb(env)
+    .insert(files)
+    .values([
+      { ...row, id: file },
+      { ...row, id: deletedFile, deletedAt: 1 },
+    ]);
   const team = uuid();
   await getDb(env).insert(teams).values({ id: team, workspaceId: ws.id, name: 'Growth', icon: 'users', color: 'teal' });
   const [comment, deletedComment] = [await insertComment(ws, task), await insertComment(ws, task, { deletedAt: 1 })];
@@ -117,6 +132,8 @@ async function fullWorkspace(email) {
   return {
     ...ws,
     team,
+    file,
+    deletedFile,
     comment,
     deletedComment,
     notification,

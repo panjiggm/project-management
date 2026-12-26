@@ -29,7 +29,18 @@ it('returns nothing but the workspace when it is new', async () => {
   const ws = await workspaceFor(BUDI);
   const { status, json } = await bootstrap(ws);
   expect(status).toBe(200);
-  expect(json).toMatchObject({ projects: [], tasks: [], savedViews: [], activity: [], projOrder: [], teams: [], comments: [], notifications: [], seq: 0 });
+  expect(json).toMatchObject({
+    projects: [],
+    tasks: [],
+    savedViews: [],
+    activity: [],
+    projOrder: [],
+    teams: [],
+    comments: [],
+    files: [],
+    notifications: [],
+    seq: 0,
+  });
   expect(json.workspace).toMatchObject({ id: ws.id, slug: ws.slug, memberId: ws.memberId, role: 'owner', permCreate: true, permGuests: true });
   expect(json.members).toEqual([
     {

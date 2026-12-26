@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm';
+import { copyName } from '../shared/files.js';
 import { LIMITS } from '../shared/limits.js';
-import { findProject, findTask, missing } from './access.js';
+import { findFile, findProject, findTask, missing } from './access.js';
 import { saveChange } from './commands/engine.js';
 import { getDb } from './db/index.js';
 import { file } from './db/schema.js';
@@ -83,4 +84,13 @@ export async function storeFile(env, membership, { id, project: projectId, task:
     if (err instanceof ApiError && err.status < 500) await discard(env, db, row);
     throw err;
   }
+}
+
+/* R2 can't copy, so the contents are read and stored again. */
+export async function copyFile(env, membership, id, newId) {
+  const from = await findFile({ db: getDb(env), membership }, id, 'edit');
+  const object = await readObject(env, from);
+  if (!object) throw missing('file');
+  const about = { id: newId, project: from.projectId, task: from.taskId, name: copyName(from.name), size: object.size };
+  return storeFile(env, membership, about, object.body);
 }

@@ -5,7 +5,7 @@ import { textHash } from '../../shared/text-hash.js';
 import { ESTIMATES, LABELS, PRIOS, RECUR_DAYS, STATUSES } from '../../shared/vocab.js';
 import { canSeeTasks, findProject, findTask, findTasks } from '../access.js';
 import { inList, insertMany } from '../db/index.js';
-import { project, subtask, task, taskDep, taskKeyAlias, taskLabel } from '../db/schema.js';
+import { file, project, subtask, task, taskDep, taskKeyAlias, taskLabel } from '../db/schema.js';
 import { cleanHtml } from '../html.js';
 import { ApiError } from '../http.js';
 import { assign, keepAssignees } from './assignments.js';
@@ -385,6 +385,8 @@ export const taskCommands = {
           .set({ projectId, key, assigneeId: stillFor(t.assigneeId), updatedAt: ctx.now })
           .where(eq(task.id, taskId)),
         ctx.db.insert(taskKeyAlias).values({ workspaceId, taskId, key: t.key }),
+        // Also the deleted ones and those still on their way.
+        ctx.db.update(file).set({ projectId }).where(eq(file.taskId, taskId)),
       );
       // The old project, so that a guest who can't open the new one hears that it is gone.
       ctx.changed('task', taskId, { projectId: t.projectId });

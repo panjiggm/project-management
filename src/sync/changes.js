@@ -1,7 +1,7 @@
 /* ---------- putting the server's answer into the data of the page ---------- */
 import { toPeople, toProject, toTeams, toWorkspace } from './data.js';
 
-const LISTS = { project: 'projects', task: 'tasks', view: 'savedViews', comment: 'comments' };
+const LISTS = { project: 'projects', task: 'tasks', view: 'savedViews', comment: 'comments', file: 'files' };
 /* What the server sends whole, because there is one of each. */
 const WHOLE = {
   order: projOrder => ({ projOrder }),
@@ -19,6 +19,7 @@ const ACTIVITY_LIMIT = 200;
 function empty(data, id) {
   data.tasks = data.tasks.filter(t => t.project !== id);
   data.savedViews = data.savedViews.filter(v => v.project !== id);
+  data.files = data.files.filter(f => f.project !== id);
   data.projOrder = data.projOrder.filter(p => p !== id);
 }
 

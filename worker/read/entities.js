@@ -6,6 +6,7 @@ import {
   activity,
   comment,
   favorite,
+  file,
   milestone,
   notification,
   project,
@@ -252,6 +253,18 @@ export function shapeComments(visible, [rows, reactions]) {
     });
 }
 
+export const fileQuery = (db, { id: ws }, list) =>
+  db
+    .select(getTableColumns(file))
+    .from(file)
+    .leftJoin(task, eq(task.id, file.taskId))
+    .where(and(scope(file, file.id, ws, list), eq(file.status, 'ready'), isNull(file.deletedAt), isNull(task.deletedAt)))
+    .orderBy(asc(file.createdAt), asc(sql`${file}.rowid`));
+export const shapeFiles = (visible, rows) =>
+  rows
+    .filter(f => visible.has(f.projectId))
+    .map(f => ({ id: f.id, project: f.projectId, task: f.taskId, name: f.name, size: f.sizeBytes, by: f.uploadedBy, at: f.createdAt }));
+
 /* The newest notifications of this person. A few more than are sent, because some may be about things they can't open now. */
 export const INBOX_LIMIT = 100;
 const about = alias(project, 'about');
@@ -295,7 +308,7 @@ export async function readEntities(env, membership, refs) {
   if (!refs.length) return [];
   const db = getDb(env);
   const idsOf = entity => [...new Set(refs.filter(r => r.entity === entity).map(r => r.id))];
-  const [order, known, views, activities, inbox, people, teams, space, ...rest] = await db.batch([
+  const [order, known, views, activities, inbox, people, teams, space, files, ...rest] = await db.batch([
     orderQuery(db, membership),
     knownQuery(db, membership),
     viewQuery(db, membership, idsOf('view')),
@@ -304,6 +317,7 @@ export async function readEntities(env, membership, refs) {
     peopleQuery(db, membership),
     teamQuery(db, membership),
     workspaceQuery(db, membership),
+    fileQuery(db, membership, idsOf('file')),
     ...projectQueries(db, membership, idsOf('project')),
     ...taskQueries(db, membership, idsOf('task')),
     ...commentQueries(db, membership, idsOf('comment')),
@@ -314,6 +328,7 @@ export async function readEntities(env, membership, refs) {
     project: shapeProjects(membership, rest.slice(0, 4)),
     task: shapeTasks(membership, order, visible, rest.slice(4, 10)),
     comment: shapeComments(visible, rest.slice(10)),
+    file: shapeFiles(visible, files),
     view: shapeViews(visible, views),
     activity: shapeActivity(membership, visible, activities),
   };

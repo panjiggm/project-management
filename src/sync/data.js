@@ -27,7 +27,7 @@ export const lockedProject = p => ({ ...LOCKED, members: [], perms: {}, mileston
 export const toProject = p => (p.locked ? lockedProject(p) : p);
 
 /* The parts that come with the workspace itself. They are replaced when it is loaded again. */
-const LISTS = ['tasks', 'comments', 'savedViews', 'activity', 'projOrder'];
+const LISTS = ['tasks', 'comments', 'files', 'savedViews', 'activity', 'projOrder'];
 export const contentsOf = ({ workspace, members, teams = [], projects = [], notifications = [], ...more }) => ({
   ws: toWorkspace(workspace),
   me: workspace.memberId,
@@ -38,11 +38,10 @@ export const contentsOf = ({ workspace, members, teams = [], projects = [], noti
   ...Object.fromEntries(LISTS.map(list => [list, more[list] ?? []])),
 });
 
-/* All of S.data. Files arrive in a later phase, so that list stays empty. */
+/* All of S.data. */
 export const workspaceData = ({ workspaces, notifPrefs = {}, ...opened }) => ({
   ...contentsOf(opened),
   workspaces: workspaces.map(toWorkspace),
-  files: [],
   events: [],
   sessions: [],
   invoices: [],

@@ -1,17 +1,17 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { cleanName, previewType } from '../../shared/files.js';
+import { previewType } from '../../shared/files.js';
 import { findFile, missing, requireMembership } from '../access.js';
 import { id } from '../commands/fields.js';
+import { fileName } from '../commands/files.js';
 import { getDb } from '../db/index.js';
-import { readObject, storeFile } from '../files.js';
-import { ApiError, parse } from '../http.js';
+import { copyFile, readObject, storeFile } from '../files.js';
+import { ApiError, parse, readBody } from '../http.js';
 import { requireUser } from '../session.js';
 
 /* The contents of files. Everything about them that isn't contents goes through the commands. */
 export const files = new Hono();
 
-const fileName = z.string('Give the file a name').transform(cleanName).pipe(z.string().min(1, 'Give the file a name'));
 const Upload = z.object({ id, project: id, task: id.optional(), name: fileName });
 
 files.put('/:id/content', requireUser, requireMembership, async c => {
@@ -19,6 +19,11 @@ files.put('/:id/content', requireUser, requireMembership, async c => {
   if (!/^\d{1,15}$/.test(length)) throw new ApiError(411, 'NO_LENGTH', 'Send the size of the file.');
   const about = parse(Upload, { ...c.req.query(), id: c.req.param('id') });
   return c.json(await storeFile(c.env, c.get('membership'), { ...about, size: Number(length) }, c.req.raw.body));
+});
+
+files.post('/:id/copy', requireUser, requireMembership, async c => {
+  const { id: newId } = await readBody(c, z.strictObject({ id }));
+  return c.json(await copyFile(c.env, c.get('membership'), c.req.param('id'), newId));
 });
 
 /* encodeURIComponent leaves a few characters that have a meaning in this header. */
