@@ -32,7 +32,7 @@ export const addToProject = (ctx, projectId, memberId, perm) =>
     ctx.db
       .insert(projectMember)
       .values({ projectId, memberId, workspaceId: ctx.membership.id, perm })
-      .onConflictDoUpdate({ target: [projectMember.projectId, projectMember.memberId], set: { perm } }),
+      .onConflictDoUpdate({ target: [projectMember.projectId, projectMember.memberId], set: { perm, permBefore: null } }),
   );
 
 export const sharingCommands = {

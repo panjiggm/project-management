@@ -2,7 +2,7 @@
    ACTIONS · COMMENTS, INBOX AND NOTIFICATIONS
    ===================================================================== */
 import { $ } from '../core/utils.js';
-import { mentionedIn } from '../core/mentions.js';
+import { mentionedIn, movedPeople } from '../core/mentions.js';
 import { D, S, inbox, mem, task } from '../core/store.js';
 import { api } from '../sync/api.js';
 import { copy, mutate, toast, undoToast } from '../ui/toast.js';
@@ -16,6 +16,8 @@ const commentOf = el => D().comments.find(c => c.id === el.dataset.id);
    picked from the menu, in which workspace, and who is writing. The menu is open while S.ui.mention = { tid, q, field, end }: what was typed after the @,
    in which box, and where that ends. */
 const draftOf = id => S.ui.drafts[id] ?? { text: '', people: [], ws: D().ws.url, by: S.email };
+/* The draft with another text. The people in it move along. */
+const edited = (draft, text, cursor) => ({ ...draft, text, people: movedPeople(draft.people, draft.text, text, cursor) });
 /* Shows a draft that was changed by a button, with the cursor there. */
 function showDraft(field, at) {
   render();
@@ -25,8 +27,8 @@ function showDraft(field, at) {
 }
 IN.draft = el => {
   const { id } = el.dataset;
-  S.ui.drafts[id] = { ...draftOf(id), text: el.value };
   const end = el.selectionStart;
+  S.ui.drafts[id] = edited(draftOf(id), el.value, end);
   const typed = el.value.slice(0, end).match(/(?:^|\s)@([\p{L}\p{N}'’-]*)$/u);
   const before = S.ui.mention;
   S.ui.mention = typed ? { tid: id, q: typed[1], field: el.id, end } : null;
@@ -37,12 +39,14 @@ A.pickMention = el => {
   const { id, member } = el.dataset;
   const { q, field, end } = S.ui.mention;
   const draft = draftOf(id);
-  const { text, people } = draft;
+  const { text } = draft;
   const { name } = mem(member);
   const before = `${text.slice(0, end - q.length)}${name}`;
   const after = text.slice(end);
   const space = after.startsWith(' ') ? '' : ' ';
-  S.ui.drafts[id] = { ...draft, text: before + space + after, people: [...people.filter(p => p.id !== member), { id: member, name }] };
+  const next = edited(draft, before + space + after, before.length + space.length);
+  next.people = [...next.people, { id: member, name, at: end - q.length - 1 }];
+  S.ui.drafts[id] = next;
   S.ui.mention = null;
   showDraft(field, before.length + 1);
 };
@@ -52,7 +56,7 @@ A.insertAt = el => {
   const { text } = draft;
   const at = $('#' + field)?.selectionStart ?? text.length;
   const before = text.slice(0, at) + (/\S$/.test(text.slice(0, at)) ? ' @' : '@');
-  S.ui.drafts[id] = { ...draft, text: before + text.slice(at) };
+  S.ui.drafts[id] = edited(draft, before + text.slice(at), before.length);
   S.ui.mention = { tid: id, q: '', field, end: before.length };
   showDraft(field, before.length);
 };
@@ -66,7 +70,7 @@ A.postComment = el => {
   const text = draft.text.trim();
   if (!text || !task(id)) return $('#d-cmt, #inbox-reply')?.focus();
   const me = D().me;
-  const values = { id: newId(), task: id, text, mentions: mentionedIn(text, draft.people) };
+  const values = { id: newId(), task: id, text, mentions: mentionedIn(draft.text, draft.people) };
   const { done } = mutate(
     () => {
       D().comments.push({ ...values, by: me, at: Date.now(), re: {} });

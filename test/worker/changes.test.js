@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { getDb, insertMany } from '../../worker/db/index.js';
 import { changeLog, member, project, team } from '../../worker/db/schema.js';
 import { api } from './helpers.js';
-import { aTask, bootstrap, cmd, insertComment, insertNotification, letIn, memberOf, withProject, withTask, workspaceFor } from './data-helpers.js';
+import { aProject, aTask, bootstrap, cmd, insertComment, insertNotification, letIn, memberOf, withProject, withTask, workspaceFor } from './data-helpers.js';
 
 const changes = (ws, since, slug = ws.slug) => api(`/api/w/${slug}/changes?since=${since}`, { cookie: ws.cookie });
 const tasksIn = r => r.json.changes.filter(c => c.entity === 'task');
@@ -126,4 +126,44 @@ it('sends new people to a guest with the change that shows them', async () => {
   expect(people(await changes(sari, 2))).toEqual(['Budi', 'Sari', 'Ani']);
   expect(people(await changes(ws, 2))).toBeUndefined();
   expect((await changes(sari, 3)).json.changes).toEqual([]);
+});
+
+it('tells a guest nothing about projects they are not in, not even that something is gone', async () => {
+  const { ws, project: open, task } = await withTask();
+  const sari = await memberOf(ws, 'sari@mail.com', 'guest', 'Sari');
+  const ani = await memberOf(ws, 'ani@mail.com', 'admin', 'Ani');
+  await letIn(sari, open, 'comment');
+  const { seq } = (await bootstrap(ws)).json;
+  const secret = aProject(ws, { name: 'Secret Plan' });
+  await cmd(ani, 'project.create', secret);
+  const hidden = aTask(secret.id);
+  await cmd(ani, 'task.create', hidden);
+  await cmd(ani, 'task.delete', { ids: [hidden.id] });
+  const quiet = await changes(sari, seq);
+  expect(quiet.json.changes.map(c => c.entity)).toEqual(['people']);
+  for (const id of [secret.id, hidden.id, ani.memberId]) expect(quiet.text).not.toContain(id);
+  expect(tasksIn(await changes(ws, seq))).toMatchObject([{ id: hidden.id, op: 'delete' }]);
+
+  // What they did have still goes away: a task that moves out of sight, and a project that is deleted.
+  const before = quiet.json.seq;
+  await cmd(ws, 'task.move', { id: task, project: secret.id });
+  expect(tasksIn(await changes(sari, before))).toMatchObject([{ id: task, op: 'delete' }]);
+  await cmd(ws, 'project.delete', { id: open });
+  expect((await changes(sari, before + 1)).json.changes).toContainEqual(expect.objectContaining({ entity: 'project', id: open, op: 'delete' }));
+});
+
+it('gives a guest no old number from a project they are not in', async () => {
+  const { ws, project: open } = await withTask();
+  const sari = await memberOf(ws, 'sari@mail.com', 'guest', 'Sari');
+  await letIn(sari, open, 'comment');
+  const secret = aProject(ws, { name: 'Secret Plan' });
+  await cmd(ws, 'project.create', secret);
+  const t = aTask(secret.id);
+  await cmd(ws, 'task.create', t);
+  const { seq } = (await bootstrap(ws)).json;
+  await cmd(ws, 'task.move', { id: t.id, project: open });
+  const oldKeys = list => list.find(x => x.id === t.id).oldKeys;
+  expect(oldKeys((await bootstrap(ws)).json.tasks)).toEqual(['SP-1']);
+  expect(oldKeys((await bootstrap(sari)).json.tasks)).toEqual([]);
+  expect(oldKeys(tasksIn(await changes(sari, seq)).map(c => c.data))).toEqual([]);
 });

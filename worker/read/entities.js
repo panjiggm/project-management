@@ -110,13 +110,21 @@ export const activityQuery = (db, membership, list) =>
 
 export const orderQuery = (db, { id: ws, memberId }) =>
   db
-    .select({ id: project.id, access: project.access, leadId: project.leadId, perm: projectMember.perm, position: projectOrder.position })
+    .select({ id: project.id, key: project.key, access: project.access, leadId: project.leadId, perm: projectMember.perm, position: projectOrder.position })
     .from(project)
     .leftJoin(projectMember, and(eq(projectMember.projectId, project.id), eq(projectMember.memberId, memberId)))
     .leftJoin(projectOrder, and(eq(projectOrder.projectId, project.id), eq(projectOrder.memberId, memberId)))
     .where(and(eq(project.workspaceId, ws), isNull(project.deletedAt)))
     // SQLite puts empty values first, so a project without a place comes before the sorted ones.
     .orderBy(asc(projectOrder.position), desc(project.createdAt), asc(project.id));
+
+/* Every project this person may open or could open until it was deleted. */
+const knownQuery = (db, membership) =>
+  db
+    .select({ id: project.id })
+    .from(project)
+    .leftJoin(projectMember, and(eq(projectMember.projectId, project.id), eq(projectMember.memberId, membership.memberId)))
+    .where(and(eq(project.workspaceId, membership.id), mayOpen(membership)));
 
 function groupBy(rows, key) {
   const groups = new Map();
@@ -164,18 +172,27 @@ export function shapeProjects(membership, [rows, members, milestones, favorites]
   });
 }
 
-export function shapeTasks(visible, [rows, labels, deps, subtasks, aliases, favorites]) {
+/* An old number starts with the key of the project it is from. A guest may not know that project. */
+const mayKnow = ({ role }, order, visible) => {
+  if (role !== 'guest') return () => true;
+  const keys = new Set(order.filter(p => visible.has(p.id)).map(p => p.key));
+  return number => keys.has(number.slice(0, number.lastIndexOf('-')));
+};
+export function shapeTasks(membership, order, visible, [rows, labels, deps, subtasks, aliases, favorites]) {
   const labelsOf = groupBy(labels, 'taskId');
   const depsOf = groupBy(deps, 'taskId');
   const subtasksOf = groupBy(subtasks, 'taskId');
   const aliasesOf = groupBy(aliases, 'taskId');
   const favs = new Set(favorites.map(f => f.id));
+  const known = mayKnow(membership, order, visible);
   return rows
     .filter(t => visible.has(t.projectId))
     .map(t => ({
       id: t.id,
       key: t.key,
-      oldKeys: aliasesOf(t.id).map(a => a.key),
+      oldKeys: aliasesOf(t.id)
+        .map(a => a.key)
+        .filter(known),
       project: t.projectId,
       title: t.title,
       status: t.status,
@@ -270,15 +287,17 @@ export const shapeInbox = ({ memberId }, visible, rows) =>
       read: n.readAt != null,
     }));
 
-/* The current state of the things a command touched, for this person. What they can't see is reported as deleted.
-   refs: [{ entity, id, op }], from change_log. */
+/* The current state of the things a command touched, for this person. What they can't see is reported as deleted,
+   but a guest hears nothing at all about a project they are not in.
+   refs: [{ entity, id, op, projectId }], from change_log. */
 export async function readEntities(env, membership, refs) {
   if (refs.some(r => r.op === 'resync')) return [{ op: 'resync' }];
   if (!refs.length) return [];
   const db = getDb(env);
   const idsOf = entity => [...new Set(refs.filter(r => r.entity === entity).map(r => r.id))];
-  const [order, views, activities, inbox, people, teams, space, ...rest] = await db.batch([
+  const [order, known, views, activities, inbox, people, teams, space, ...rest] = await db.batch([
     orderQuery(db, membership),
+    knownQuery(db, membership),
     viewQuery(db, membership, idsOf('view')),
     activityQuery(db, membership, idsOf('activity')),
     inboxQuery(db, membership),
@@ -293,7 +312,7 @@ export async function readEntities(env, membership, refs) {
   const visible = new Set(projOrder);
   const found = {
     project: shapeProjects(membership, rest.slice(0, 4)),
-    task: shapeTasks(visible, rest.slice(4, 10)),
+    task: shapeTasks(membership, order, visible, rest.slice(4, 10)),
     comment: shapeComments(visible, rest.slice(10)),
     view: shapeViews(visible, views),
     activity: shapeActivity(membership, visible, activities),
@@ -308,12 +327,16 @@ export async function readEntities(env, membership, refs) {
     workspace: () => shapeWorkspace(membership, space),
   };
   // Any change can show a guest someone new, or hide someone.
-  const all = membership.role === 'guest' ? [...refs, { entity: 'people', id: membership.id }] : refs;
+  const guest = membership.role === 'guest';
+  const all = guest ? [...refs, { entity: 'people', id: membership.id }] : refs;
+  const knownIds = new Set(known.map(p => p.id));
+  const had = new Set(refs.filter(r => knownIds.has(r.projectId)).map(r => r.entity + r.id));
   const seen = new Set();
   return all.flatMap(({ entity, id }) => {
     if (seen.has(entity + id)) return [];
     seen.add(entity + id);
     const data = whole[entity] ? whole[entity]() : byId[entity].get(id);
-    return data ? { entity, id, op: 'put', data } : { entity, id, op: 'delete' };
+    if (data) return { entity, id, op: 'put', data };
+    return guest && !had.has(entity + id) ? [] : { entity, id, op: 'delete' };
   });
 }

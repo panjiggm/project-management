@@ -118,6 +118,35 @@ describe('writing a comment', () => {
     await post();
     expect(sent.map(c => c.payload.mentions)).toEqual([['m3'], []]);
   });
+  it('tells the right one of two people with the same name when the other is taken out', async () => {
+    // Where the cursor is afterwards says which of the two went.
+    const edit = (value, at) => IN.draft({ id: 'd-cmt', dataset: { id: 't1' }, value, selectionStart: at });
+    const both = () => {
+      type('@sa');
+      pick('m2');
+      type('@sa');
+      pick('m3');
+      expect(S.ui.drafts.t1.text).toBe('@Sari Dewi @Sari Dewi ');
+    };
+    both();
+    edit('@Sari Dewi ', 11);
+    await post();
+    both();
+    edit('@Sari Dewi ', 0);
+    edit('Hi @Sari Dewi ', 3);
+    await post();
+    both();
+    await post();
+    expect(sent.map(c => c.payload.mentions)).toEqual([['m2'], ['m3'], ['m2', 'm3']]);
+  });
+  it('still mentions someone whose name was cut and pasted', async () => {
+    type('@sa');
+    pick('m2');
+    S.ui.drafts.t1.text = '';
+    type('  Ask @Sari Dewi');
+    await post();
+    expect(sent[0].payload.mentions).toEqual(['m2']);
+  });
   it('offers only people who can open the project', () => {
     Object.assign(proj('p1'), { access: 'private', members: ['m1', 'm2'] });
     type('@');

@@ -39,7 +39,7 @@ export async function loadBootstrap(env, membership) {
     members: shapePeople(membership, people),
     teams: shapeTeams(membership, teams),
     projects: shapeProjects(membership, rest.slice(0, 4)),
-    tasks: shapeTasks(visible, rest.slice(4, 10)),
+    tasks: shapeTasks(membership, order, visible, rest.slice(4, 10)),
     comments: shapeComments(visible, rest.slice(10)),
     savedViews: shapeViews(visible, views),
     activity: shapeActivity(membership, visible, activities),

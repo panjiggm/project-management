@@ -27,7 +27,13 @@ export async function loadChanges(env, membership, since) {
   const changes = await readEntities(
     env,
     membership,
-    mine.map(r => ({ entity: r.entity, id: r.entityId, op: r.op })),
+    mine.map(r => ({ entity: r.entity, id: r.entityId, op: r.op, projectId: r.projectId })),
   );
-  return { seq, changes: changes.map(c => (c.op === 'resync' ? c : { ...c, by: by.get(c.entity + c.id) })) };
+  // A guest doesn't get to know about people who are not in their projects.
+  const shown = membership.role === 'guest' && new Set(changes.find(c => c.entity === 'people')?.data.map(m => m.id));
+  const named = c => {
+    const who = by.get(c.entity + c.id);
+    return shown && !shown.has(who) ? c : { ...c, by: who };
+  };
+  return { seq, changes: changes.map(c => (c.op === 'resync' ? c : named(c))) };
 }

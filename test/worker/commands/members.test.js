@@ -322,3 +322,46 @@ it('shows a new name to the others', async () => {
   expect(changes).toMatchObject([{ entity: 'people', by: sari.memberId }]);
   expect(changes[0].data.find(m => m.id === sari.memberId).name).toBe('Sari Dewi');
 });
+
+it('someone who is a guest for a while gets their permissions and team back', async () => {
+  const { ws, sari, project } = await threePeople();
+  const [team, gone] = [uuid(), uuid()];
+  const other = aProject(ws, { name: 'Other' });
+  await cmd(ws, 'project.create', other);
+  for (const id of [project, other.id]) await cmd(ws, 'project.addMember', { id, member: sari.memberId, perm: 'full' });
+  const role = r => cmd(ws, 'member.setRole', { id: sari.memberId, role: r });
+  const now = async () => [
+    (await people(ws)).find(m => m.id === sari.memberId).team,
+    (await projectOf(ws, project)).perms[sari.memberId],
+    (await projectOf(ws, other.id)).perms[sari.memberId],
+  ];
+  for (const [id, name] of [
+    [team, 'Growth'],
+    [gone, 'Gone'],
+  ])
+    await cmd(ws, 'team.create', { id, name, icon: 'users', color: 'teal', desc: '', members: id === team ? [sari.memberId] : [] });
+  await role('guest');
+  expect(await now()).toEqual(['', 'comment', 'comment']);
+  // What was chosen while they were a guest counts.
+  await cmd(ws, 'project.setPerm', { id: other.id, member: sari.memberId, perm: 'view' });
+  const { seq } = (await bootstrap(ws)).json;
+  await role('member');
+  expect(await now()).toEqual([team, 'full', 'view']);
+  expect((await heard(ws, seq)).changes.filter(c => c.entity === 'project').map(c => c.id)).toEqual([project]);
+
+  await role('guest');
+  await cmd(ws, 'team.delete', { id: team });
+  await role('admin');
+  expect((await now())[0]).toBe('');
+});
+
+it('someone who is invited again keeps their name', async () => {
+  const { ws, sari } = await threePeople();
+  await cmd(ws, 'member.remove', { id: sari.memberId });
+  await run('update member set name = ? where id = ?', 'Sari Dewi', sari.memberId);
+  await run('update member set invite_expires_at = null');
+  outbox.length = 0;
+  await cmd(ws, 'member.invite', invite('sari@mail.com'));
+  expect((await people(ws)).find(m => m.id === sari.memberId)).toMatchObject({ name: 'Sari Dewi', status: 'invited' });
+  expect(outbox[0].text).toContain('Sari Dewi');
+});

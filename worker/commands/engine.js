@@ -135,6 +135,6 @@ export async function runCommand(env, { id: workspaceId, memberId }, { id: comma
 
   const { seq, rows, membership, reply } = await saveChange(env, { workspaceId, memberId, commandId }, ctx => command.run(ctx, input.data));
   const mine = rows.filter(r => !r.onlyMemberId || r.onlyMemberId === memberId);
-  const refs = mine.map(r => ({ entity: r.entity, id: r.entityId, op: r.op }));
+  const refs = mine.map(r => ({ entity: r.entity, id: r.entityId, op: r.op, projectId: r.projectId }));
   return { seq, changes: await readEntities(env, membership, refs), ...(reply && { reply }) };
 }

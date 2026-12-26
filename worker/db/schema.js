@@ -48,6 +48,7 @@ export const member = sqliteTable(
     title: text('title'),
     role: text('role', { enum: ['owner', 'admin', 'member', 'guest'] }).notNull(),
     teamId: text('team_id'),
+    teamBefore: text('team_before'), // of a guest: the team to go back to
     color: text('color'),
     tz: text('tz'),
     status: text('status', { enum: ['invited', 'active', 'removed'] }).notNull(),
@@ -115,6 +116,7 @@ export const projectMember = sqliteTable(
       .references(() => member.id, { onDelete: 'cascade' }),
     workspaceId: inWorkspace(),
     perm: text('perm', { enum: ['view', 'comment', 'edit', 'full'] }).notNull(),
+    permBefore: text('perm_before', { enum: ['edit', 'full'] }), // of a guest: what they could do before
   },
   t => [primaryKey({ columns: [t.projectId, t.memberId] }), index('project_member_workspace').on(t.workspaceId)],
 );

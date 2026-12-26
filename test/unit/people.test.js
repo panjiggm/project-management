@@ -220,8 +220,24 @@ describe('someone who is here', () => {
   it('says nothing went well when the server refuses the role', async () => {
     const { ApiFailure: Failure } = await import('../../src/sync/api.js');
     answers.push(new Failure(400, 'INVALID', 'Choose another lead for Web first.'));
-    await A.setRole(el({ id: 'm2', v: 'Guest' }));
+    A.setRole(el({ id: 'm2', v: 'Guest' }));
+    A.confirmOk();
+    await settle();
     expect(toasts.map(t => t.innerHTML).join()).not.toContain('is now');
+  });
+  it('becomes a guest only after hearing what that means', async () => {
+    D().projects.find(p => p.id === 'p1').members = ['m1'];
+    D().tasks.push(aTask('t8', { assignee: 'm2', project: 'p1' }));
+    A.setRole(el({ id: 'm2', v: 'Guest' }));
+    const { title, body } = S.ui.modals[0];
+    expect(title).toBe('Make Sari a guest?');
+    expect(body).toContain("only see the projects they're in");
+    expect(body.replace(/<\/?b>/g, '')).toContain('1 open task in other projects will have no assignee.');
+    expect([sent, mem('m2').role]).toEqual([[], 'Member']);
+    A.confirmOk();
+    await settle();
+    expect(sent).toEqual([{ type: 'member.setRole', payload: { id: 'm2', role: 'guest' } }]);
+    expect(said()).toBe('Sari is now a Guest');
   });
   it('is removed after hearing what happens, without a way back', async () => {
     D().projects.push(aProject('p3', 'SE', { name: 'Se<b>cret', lead: 'm2', archived: true }));

@@ -1,10 +1,10 @@
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { LIMITS } from '../../shared/limits.js';
 import { LEVELS } from '../../shared/perms.js';
 import { effectivePerm, findMembers, findProject, findTeam, forbidden, isAdmin, missing, requireAdmin } from '../access.js';
 import { inList } from '../db/index.js';
-import { favorite, member, notification, project, projectMember, projectOrder } from '../db/schema.js';
+import { favorite, member, notification, project, projectMember, projectOrder, team } from '../db/schema.js';
 import { ApiError } from '../http.js';
 import { mailInvite, mayEmail, newInvite, renewInvite, sentAt } from '../invites.js';
 import { disconnectMember } from '../live.js';
@@ -93,12 +93,12 @@ export const memberCommands = {
       project: id.optional(),
       perm: oneOf(LEVELS, 'Choose what they may do').optional(),
     }),
-    async run(ctx, { people, role, team, project: projectId, perm = 'comment' }) {
+    async run(ctx, { people, role, team: teamId, project: projectId, perm = 'comment' }) {
       await requireMayInvite(ctx, { role, project: projectId });
       if (projectId) await findProject(ctx, projectId, 'full');
       requireRoom(role, projectId ? perm : 'view');
-      if (team && role === 'guest') throw invalid("Guests can't be in a team.");
-      if (team) await findTeam(ctx, team);
+      if (teamId && role === 'guest') throw invalid("Guests can't be in a team.");
+      if (teamId) await findTeam(ctx, teamId);
 
       const inWorkspace = eq(member.workspaceId, ctx.membership.id);
       const emails = people.map(p => p.email);
@@ -115,10 +115,10 @@ export const memberCommands = {
       // A millisecond apart, so that the list keeps the order they were typed in.
       for (const p of people) {
         const { token, hash, expiresAt } = await newInvite(ctx.now);
-        const name = p.email.split('@')[0].slice(0, 80);
-        const values = { name, role, teamId: team ?? null, status: 'invited', inviteTokenHash: hash, inviteExpiresAt: expiresAt };
-        // Someone who comes back keeps their old id, so that what they did before still has their name.
+        // Someone who comes back keeps their old id and name, for what they did before.
         const before = known.find(m => m.email === p.email);
+        const name = before?.name ?? p.email.split('@')[0].slice(0, 80);
+        const values = { name, role, teamId: teamId ?? null, status: 'invited', inviteTokenHash: hash, inviteExpiresAt: expiresAt };
         const memberId = before?.id ?? p.id;
         ctx.write(
           before
@@ -160,10 +160,16 @@ export const memberCommands = {
           throw invalid(`Choose another lead for ${visible ? first.project.name : 'a private project'} first.`);
         }
         takeOver(ctx, led);
-        values.teamId = null;
+        Object.assign(values, { teamId: null, teamBefore: m.teamId });
         const tooMuch = and(eq(projectMember.memberId, memberId), inArray(projectMember.perm, ['edit', 'full']));
         for (const { projectId } of await ctx.db.select().from(projectMember).where(tooMuch)) ctx.changed('project', projectId, { projectId });
-        ctx.write(ctx.db.update(projectMember).set({ perm: 'comment' }).where(tooMuch));
+        ctx.write(ctx.db.update(projectMember).set({ perm: 'comment', permBefore: projectMember.perm }).where(tooMuch));
+      } else if (m.role === 'guest') {
+        const [before] = m.teamBefore ? await ctx.db.select().from(team).where(eq(team.id, m.teamBefore)) : [];
+        Object.assign(values, { teamId: before?.id ?? null, teamBefore: null });
+        const less = and(eq(projectMember.memberId, memberId), isNotNull(projectMember.permBefore));
+        for (const { projectId } of await ctx.db.select().from(projectMember).where(less)) ctx.changed('project', projectId, { projectId });
+        ctx.write(ctx.db.update(projectMember).set({ perm: projectMember.permBefore, permBefore: null }).where(less));
       }
       setMember(ctx, memberId, values);
       await releaseTasks(ctx, { memberIds: [memberId] }, then => ({ ...then, role }));
@@ -200,7 +206,7 @@ export const memberCommands = {
       takeOver(ctx, led);
       if (led.length) reload(ctx, led[0].project.id, ctx.membership.memberId);
       // The time of the invitation stays, because it counts for the number of emails in a day.
-      setMember(ctx, memberId, { status: 'removed', userId: null, teamId: null, inviteTokenHash: null });
+      setMember(ctx, memberId, { status: 'removed', userId: null, teamId: null, teamBefore: null, inviteTokenHash: null });
       ctx.after(async () => disconnectMember(ctx.env, ctx.membership.id, memberId, { ended: true }));
     },
   },

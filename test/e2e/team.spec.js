@@ -20,6 +20,7 @@ test('manages members', async ({ page, request }) => {
   expect(await mailsTo(request, 'joko@e2e.test')).toHaveLength(1);
   await row(page, 'rina@e2e.test').getByRole('button', { name: 'Member', exact: true }).click();
   await page.locator('.pop.floating').getByRole('button', { name: 'Guest' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'Make guest' }).click();
   await expect(toast(page, 'rina is now a Guest')).toBeVisible();
   await menuOf(page, 'joko@e2e.test', 'removeMember');
   await page.locator('.modal').getByRole('button', { name: 'Cancel invitation' }).click();

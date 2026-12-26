@@ -2,7 +2,7 @@
    ACTIONS: people of the workspace, their roles, and the workspace itself
    ===================================================================== */
 import { $, esc } from '../core/utils.js';
-import { D, S, me, mem } from '../core/store.js';
+import { D, S, me, mem, proj } from '../core/store.js';
 import { pushAddress } from '../shell/address.js';
 import { start } from '../shell/boot.js';
 import { go, render } from '../shell/render.js';
@@ -95,13 +95,30 @@ A.copyInviteLink = async el => {
 };
 
 /* ---------- roles, and leaving ---------- */
-A.setRole = async el => {
+A.setRole = el => {
   const { id, v } = el.dataset;
   const m = mem(id);
   S.ui.pop = null;
   if (m.role === v) return render();
-  const { done } = mutate(() => (m.role = v), { type: 'member.setRole', payload: { id, role: v.toLowerCase() } });
-  if ((await done).ok) toast(`${m.name} is now ${v === 'Admin' ? 'an' : 'a'} ${v}`);
+  const run = async () => {
+    const { done } = mutate(() => (m.role = v), { type: 'member.setRole', payload: { id, role: v.toLowerCase() } });
+    if ((await done).ok) toast(`${m.name} is now ${v === 'Admin' ? 'an' : 'a'} ${v}`);
+  };
+  if (v !== 'Guest') return run();
+  const lost = D().tasks.filter(t => t.assignee === id && t.status !== 'done' && !proj(t.project)?.members?.includes(id)).length;
+  confirmDlg({
+    title: `Make ${m.name} a guest?`,
+    body: [
+      `${esc(m.name)} will only see the projects they're in, and can view and comment there, but not edit.`,
+      lost && `Their <b>${plural(lost, 'open task')}</b> in other projects will have no assignee.`,
+      'If you change their role back later, they get back their team and what they could do in those projects.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+    ok: 'Make guest',
+    icon: 'user',
+    run,
+  });
 };
 const listed = names =>
   names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more projects` : names.join(', ').replace(/, ([^,]*)$/, ' and $1');

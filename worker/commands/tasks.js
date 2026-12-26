@@ -386,7 +386,8 @@ export const taskCommands = {
           .where(eq(task.id, taskId)),
         ctx.db.insert(taskKeyAlias).values({ workspaceId, taskId, key: t.key }),
       );
-      ctx.changed('task', taskId, { projectId });
+      // The old project, so that a guest who can't open the new one hears that it is gone.
+      ctx.changed('task', taskId, { projectId: t.projectId });
       await tasksCameOrWent(ctx, [taskId]);
       ctx.log('moved', { taskId, projectId, extra: `to ${to.name}` });
     },
