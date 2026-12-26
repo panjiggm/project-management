@@ -31,6 +31,7 @@ const { PTABS } = await import('../../src/pages/project.js');
 const { av } = await import('../../src/ui/helpers.js');
 const { renderAuth } = await import('../../src/pages/auth.js');
 const { A } = await import('../../src/actions/actions.js');
+const { lockedProject } = await import('../../src/sync/data.js');
 const { viewOf } = await import('../../src/shell/view-engine.js');
 
 /* Everything a person can type. Descriptions of tasks are HTML, which the server cleans. */
@@ -66,6 +67,8 @@ function evilData() {
   spoil(d.events, 'title', 'time');
   spoil(d.savedViews, 'name');
   spoil(d.sessions, 'dev', 'loc', 'at');
+  d.projects.push(lockedProject({ id: 'p9', key: 'SE', name: EVIL, icon: 'globe', color: 'blue', lead: 'm2', locked: true }));
+  d.people = d.members;
   return d;
 }
 const calm = structuredClone(S.ui);
@@ -97,6 +100,7 @@ const EVERY_PAGE = [
   ...['m1', 'm2', 'm8'].map(id => ['member', { id }]),
   ...['design', 'mkt'].map(id => ['team', { id }]),
   ...[...PTABS.map(([tab]) => tab), 'v:v1'].map(tab => ['project', { id: 'p1', tab }]),
+  ['project', { id: 'p9' }],
   ...SET_NAV.flatMap(([, items]) => items.map(([sec]) => ['settings', { sec }])),
 ];
 it.each(EVERY_PAGE)('the page %s %o escapes what people typed', (route, params) => {

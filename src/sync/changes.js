@@ -1,6 +1,26 @@
 /* ---------- putting the server's answer into the data of the page ---------- */
-const LISTS = { project: 'projects', task: 'tasks', view: 'savedViews' };
+import { toPeople, toProject, toTeams, toWorkspace } from './data.js';
+
+const LISTS = { project: 'projects', task: 'tasks', view: 'savedViews', comment: 'comments' };
+/* What the server sends whole, because there is one of each. */
+const WHOLE = {
+  order: projOrder => ({ projOrder }),
+  people: toPeople,
+  teams: teams => ({ teams: toTeams(teams) }),
+  inbox: notifs => ({ notifs }),
+  workspace: (value, data) => {
+    const ws = toWorkspace(value);
+    return { ws: { ...data.ws, ...ws }, workspaces: data.workspaces.map(w => (w.id === ws.id ? { ...w, ...ws } : w)) };
+  },
+};
 const ACTIVITY_LIMIT = 200;
+
+/* Forgets what is in a project that is gone, or that this person may not open any more. */
+function empty(data, id) {
+  data.tasks = data.tasks.filter(t => t.project !== id);
+  data.savedViews = data.savedViews.filter(v => v.project !== id);
+  data.projOrder = data.projOrder.filter(p => p !== id);
+}
 
 /* changes: [{ entity, id, op: 'put' | 'delete' | 'resync', data }]. Answers true when everything has to be loaded again. */
 export function applyChanges(data, changes) {
@@ -12,20 +32,21 @@ export function applyChanges(data, changes) {
     data.activity = [...news.reverse(), ...rest].sort((a, b) => b.at - a.at).slice(0, ACTIVITY_LIMIT);
   }
   for (const { entity, id, op, data: value } of changes) {
-    if (entity === 'order') data.projOrder = value;
+    if (Object.hasOwn(WHOLE, entity)) Object.assign(data, WHOLE[entity](value, data));
     const key = LISTS[entity];
     if (!key) continue;
     if (op === 'delete') {
       data[key] = data[key].filter(x => x.id !== id);
-      if (entity !== 'project') continue;
-      data.tasks = data.tasks.filter(t => t.project !== id);
-      data.savedViews = data.savedViews.filter(v => v.project !== id);
-      data.projOrder = data.projOrder.filter(p => p !== id);
+      if (entity === 'project') empty(data, id);
       continue;
     }
+    if (value.locked) empty(data, id);
+    const item = entity === 'project' ? toProject(value) : value;
     const at = data[key].findIndex(x => x.id === id);
-    if (at < 0) data[key].push(value);
-    else data[key][at] = value;
+    if (at < 0) data[key].push(item);
+    else data[key][at] = item;
   }
+  const tasks = new Set(data.tasks.map(t => t.id));
+  data.comments = data.comments.filter(c => tasks.has(c.task));
   return false;
 }

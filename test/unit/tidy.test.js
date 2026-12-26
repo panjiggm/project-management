@@ -5,6 +5,7 @@ vi.mock('../../src/core/icons.js', () => ({ ic: () => '' }));
 vi.mock('../../src/shell/render.js', () => ({ render: vi.fn() }));
 vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api: (await import('./page.js')).fakeApi }));
 const { S, proj, task } = await import('../../src/core/store.js');
+const { applyChanges } = await import('../../src/sync/changes.js');
 const { render } = await import('../../src/shell/render.js');
 const { isGone, onElsewhere, onReplaced } = await import('../../src/shell/tidy.js');
 
@@ -123,6 +124,30 @@ it('moves a new task that is being written to another project when its project i
   expect(S.ui.modals).toHaveLength(1);
   expect(S.ui.form).toEqual({ title: 'Half written', project: 'p2' });
   expect(said()).toBe('That project was deleted. Your new task goes to “Project MA” now.');
+});
+
+/* The project is still there, but only its name. */
+const lock = id => {
+  const known = before();
+  applyChanges(S.data, [{ entity: 'project', id, op: 'put', data: { id, key: 'WR', name: 'Project WR', lead: 'm2', locked: true } }]);
+  onElsewhere([], known);
+};
+it.each([
+  ['a menu', { pop: { type: 'pstatus', id: 'p1' } }, NO_PROJECT],
+  ['a dialog', { modals: [{ type: 'project', edit: 'p1' }] }, NO_PROJECT],
+  ['an open task', { drawer: 't1' }, NO_TASK],
+])('closes %s of a project that became private', (_, ui, message) => {
+  Object.assign(S.ui, ui);
+  lock('p1');
+  expect([S.ui.pop, S.ui.modals, S.ui.drawer]).toEqual([null, [], null]);
+  expect(said()).toBe(message);
+  expect([isGone('t1'), isGone('p1')]).toEqual([true, false]);
+});
+it('moves a new task out of a project that became private', () => {
+  Object.assign(S.ui, { modals: [{ type: 'task' }], form: { title: 'Half written', project: 'p1' } });
+  lock('p1');
+  expect(S.ui.form.project).toBe('p2');
+  expect(said()).toBe('You no longer have access to that project. Your new task goes to “Project MA” now.');
 });
 
 it('closes the dialog of a new task when no project is left', () => {

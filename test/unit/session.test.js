@@ -40,7 +40,7 @@ const signedOut = [401, { error: { code: 'UNAUTHENTICATED', message: 'Sign in to
 
 it('has every key the prototype had, and starts without any content', () => {
   const data = workspaceData({ user, workspace: kopi, members: [budi], workspaces: [kopi] });
-  expect(Object.keys(data).sort()).toEqual([...Object.keys(seed()), 'teams'].sort());
+  expect(Object.keys(data).sort()).toEqual([...Object.keys(seed()), 'teams', 'people'].sort());
   for (const key of ['projects', 'tasks', 'comments', 'activity', 'notifs', 'files', 'events', 'projOrder', 'savedViews', 'teams', 'invoices'])
     expect(data[key], key).toEqual([]);
   for (const key of Object.keys(seed().members[0])) expect(data.members[0], key).toHaveProperty(key);

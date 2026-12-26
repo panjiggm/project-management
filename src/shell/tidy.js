@@ -16,10 +16,10 @@ export const isGone = id => removed.has(id) && !exists(id);
 function goneFrom(m) {
   if (m.type === 'task') {
     if (m.edit) return !task(m.edit) && 'task';
-    return !proj(S.ui.form.project) && !visibleProjects().some(canSee) && 'project';
+    return !canSee(proj(S.ui.form.project)) && !visibleProjects().length && 'project';
   }
   const project = { project: m.edit, milestone: m.project, saveView: m.pid, share: m.id }[m.type];
-  if (project && !proj(project)) return 'project';
+  if (project && !canSee(proj(project))) return 'project';
   return m.type === 'milestone' && m.id && !milestone(m.id) && 'milestone';
 }
 /* Closes everything about things that are gone. Answers with what kinds of things those were. */
@@ -27,7 +27,7 @@ function close() {
   const u = S.ui;
   const kinds = [];
   const p = u.pop;
-  if (p && isGone(p.id)) {
+  if (p && (isGone(p.id) || proj(p.id)?.locked)) {
     kinds.push(p.type === 'pstatus' || p.ctx === 'project' ? 'project' : p.type === 'ctx' && p.ctx !== 'task' ? 'item' : 'task');
     u.pop = null;
   } else if (p?.sid && !task(p.id)?.subtasks.some(s => s.id === p.sid)) {
@@ -55,14 +55,19 @@ function close() {
 /* The project chosen in the dialog of a task is gone, but the task isn't. */
 function moveForm() {
   const m = S.ui.modals.find(m => m.type === 'task');
-  if (!m || proj(S.ui.form.project)) return;
+  if (!m) return;
+  const from = proj(S.ui.form.project);
+  if (canSee(from)) return;
   if (m.edit) {
     S.ui.form.project = m.was.project = task(m.edit).project;
     return;
   }
-  const { id, name } = visibleProjects().find(canSee);
+  const [{ id, name }] = visibleProjects();
   S.ui.form.project = id;
-  toast(`That project was deleted. Your new task goes to “${name}” now.`, { kind: 'info', ms: 8000 });
+  toast(`${from ? 'You no longer have access to that project.' : 'That project was deleted.'} Your new task goes to “${name}” now.`, {
+    kind: 'info',
+    ms: 8000,
+  });
 }
 const LOST = {
   task: 'That task was deleted or you no longer have access to it.',

@@ -110,25 +110,29 @@ export const aTask = (id, more) => ({
   ...more,
 });
 export const aSubtask = (id, more) => ({ id, title: `Sub ${id}`, done: false, note: '', assignee: null, due: null, ...more });
-export const theData = () => ({
-  ws: { id: 'w1', url: 'kopi', name: 'Kopi' },
-  workspaces: [],
-  me,
-  members: [
+export const theData = () => {
+  const members = [
     { id: me, name: 'Budi', email: 'budi@mail.com', role: 'Owner', team: '', status: 'active' },
     { id: 'm2', name: 'Sari', email: 'sari@mail.com', role: 'Member', team: '', status: 'active' },
-  ],
-  teams: [],
-  projects: [aProject('p1', 'WR'), aProject('p2', 'MA')],
-  projOrder: ['p1', 'p2'],
-  tasks: [aTask('t1'), aTask('t2'), aTask('t3', { status: 'done', prevStatus: 'review', completedAt: day })],
-  savedViews: [{ id: 'v1', project: 'p1', name: 'Mine', type: 'list', filters: [] }],
-  activity: [],
-  comments: [],
-  notifs: [],
-  files: [],
-  events: [],
-});
+  ];
+  return {
+    ws: { id: 'w1', url: 'kopi', name: 'Kopi' },
+    workspaces: [],
+    me,
+    members,
+    people: [...members],
+    teams: [],
+    projects: [aProject('p1', 'WR'), aProject('p2', 'MA')],
+    projOrder: ['p1', 'p2'],
+    tasks: [aTask('t1'), aTask('t2'), aTask('t3', { status: 'done', prevStatus: 'review', completedAt: day })],
+    savedViews: [{ id: 'v1', project: 'p1', name: 'Mine', type: 'list', filters: [] }],
+    activity: [],
+    comments: [],
+    notifs: [],
+    files: [],
+    events: [],
+  };
+};
 /* Starts a test from the same workspace, with nothing waiting. */
 export function reset(S) {
   for (const list of [toasts, sent, answers]) list.length = 0;

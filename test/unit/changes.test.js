@@ -11,6 +11,11 @@ beforeEach(() => {
     ],
     savedViews: [{ id: 'v1', project: 'p1' }],
     activity: [{ id: 'a1', at: 10 }],
+    comments: [
+      { id: 'c1', task: 't1' },
+      { id: 'c2', task: 't2' },
+    ],
+    notifs: [],
     projOrder: ['p1', 'p2'],
   };
 });
@@ -48,6 +53,41 @@ it('puts new activity first and keeps 200', () => {
   applyChanges(data, [put('activity', 'a', { at: 300 }), put('activity', 'b', { at: 301 })]);
   expect(data.activity).toHaveLength(200);
   expect(ids(data.activity).slice(0, 3)).toEqual(['b', 'a', 'old0']);
+});
+
+it('keeps comments with their task', () => {
+  applyChanges(data, [put('comment', 'c3', { task: 't1' }), put('comment', 'c2', { task: 't2', text: 'New' })]);
+  expect([ids(data.comments), data.comments[1].text]).toEqual([['c1', 'c2', 'c3'], 'New']);
+  applyChanges(data, [del('comment', 'c3'), del('task', 't2')]);
+  expect(ids(data.comments)).toEqual(['c1']);
+  applyChanges(data, [del('project', 'p1')]);
+  expect(data.comments).toEqual([]);
+});
+
+it('locks a project, and drops what was in it', () => {
+  const locked = { key: 'WR', name: 'Website', lead: 'm2', locked: true };
+  applyChanges(data, [put('project', 'p1', locked)]);
+  expect(data.projects[0]).toMatchObject({ ...locked, members: [], milestones: [], desc: '', perm: null });
+  expect([ids(data.tasks), data.savedViews, ids(data.comments), data.projOrder]).toEqual([['t2'], [], ['c2'], ['p2']]);
+});
+
+it('replaces the people, the teams and the inbox', () => {
+  const people = [
+    { id: 'm1', name: 'Budi', email: 'budi@mail.com', role: 'admin', status: 'active' },
+    { id: 'm2', name: 'Sari', color: '#23918A', status: 'removed' },
+  ];
+  const whole = (entity, value) => ({ entity, id: 'w1', op: 'put', data: value });
+  applyChanges(data, [whole('people', people), whole('teams', [{ id: 'e1', name: 'Design', color: '#C54B78' }]), whole('inbox', [{ id: 'n1' }])]);
+  expect([ids(data.people), ids(data.members), data.members[0].role]).toEqual([['m1', 'm2'], ['m1'], 'Admin']);
+  expect([data.teams, data.notifs]).toEqual([[{ id: 'e1', name: 'Design', c: '#C54B78' }], [{ id: 'n1' }]]);
+});
+
+it('shows a new name of the workspace everywhere', () => {
+  data.ws = { id: 'w1', name: 'Kopi' };
+  data.workspaces = [{ id: 'w2', name: 'Teh' }, data.ws];
+  applyChanges(data, [put('workspace', 'w1', { name: 'Kopi Enak', slug: 'kopi', color: '#5A67D8', permCreate: false, permGuests: true })]);
+  expect(data.ws).toMatchObject({ name: 'Kopi Enak', url: 'kopi', c: '#5A67D8', permCreate: false });
+  expect(data.workspaces.map(w => w.name)).toEqual(['Teh', 'Kopi Enak']);
 });
 
 it('says when everything has to be loaded again', () => expect(applyChanges(data, [{ op: 'resync' }])).toBe(true));

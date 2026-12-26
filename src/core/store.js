@@ -1,6 +1,7 @@
 /* ---------- store ---------- */
 import { TODAY, diffD, iso, parse } from './utils.js';
 import { PCOLORS } from './constants.js';
+import { atLeast } from '../../shared/perms.js';
 import { syncPrefs } from '../sync/prefs.js';
 
 export const DEFAULT_PREFS = {
@@ -110,7 +111,8 @@ export function save() {
 /* ---------- lookups ---------- */
 export const D = () => S.data;
 export const me = () => D().members.find(m => m.id === D().me);
-export const mem = id => D().members.find(m => m.id === id);
+/* Also finds someone who left, because what they did keeps their name. Lists and choices use D().members. */
+export const mem = id => D().people.find(m => m.id === id);
 export const proj = id => D().projects.find(p => p.id === id);
 export const task = id => D().tasks.find(t => t.id === id);
 export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
@@ -119,8 +121,15 @@ export const visibleProjects = () =>
     .projOrder.map(proj)
     .filter(Boolean)
     .filter(p => !p.archived);
-/* The server only sends projects this person may open. */
-export const canSee = Boolean;
+/* Of a private project that someone isn't in, the server only sends the name and the lead. */
+export const canSee = p => Boolean(p) && !p.locked;
+export const lockedProjects = () => D().projects.filter(p => p.locked);
+
+/* ---------- what this person may do. The server decides, with the same rules (worker/access.js) ---------- */
+export const may = (p, needed) => canSee(p) && atLeast(p.perm, needed);
+export const isAdmin = () => ['Owner', 'Admin'].includes(me()?.role);
+export const canCreateProject = () => isAdmin() || (me()?.role === 'Member' && D().ws.permCreate);
+export const canInviteTo = p => may(p, 'full') && (isAdmin() || (me()?.role === 'Member' && D().ws.permGuests));
 export const tasksOf = pid => D().tasks.filter(t => t.project === pid && !t.archived);
 export const allTasks = () => D().tasks.filter(t => !t.archived && canSee(proj(t.project)));
 export const isOver = t => t.due && t.status !== 'done' && diffD(parse(t.due), TODAY) < 0;
