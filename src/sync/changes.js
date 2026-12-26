@@ -37,7 +37,11 @@ export function applyChanges(data, changes) {
     if (!key) continue;
     if (op === 'delete') {
       data[key] = data[key].filter(x => x.id !== id);
-      if (entity === 'project') empty(data, id);
+      if (entity === 'project') {
+        const gone = new Set(data.tasks.filter(t => t.project === id).map(t => t.id));
+        empty(data, id);
+        for (const t of data.tasks) if (t.deps.some(d => gone.has(d))) t.deps = t.deps.filter(d => !gone.has(d));
+      }
       continue;
     }
     if (value.locked) empty(data, id);

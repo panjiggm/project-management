@@ -3,7 +3,7 @@ import { PROTOTYPE, partReady, routeReady, settingReady } from '../core/features
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { LABELS, PRIOS, PSTAT, STATUSES, REACTIONS } from '../core/constants.js';
-import { D, S, allTasks, canSee, me, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, assignable, canAddTo, canCreateProject, canEditTask, editableProjects, isAdmin, me, mem, pColor, proj, task } from '../core/store.js';
 import { av, avStack, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { FIELDS, viewOf } from '../shell/view-engine.js';
@@ -92,6 +92,13 @@ export function miniCal(p, val) {
       })
       .join('')}</div></div>`;
 }
+/* The people who can be given a task in every one of these projects. */
+function people(projects, chosen) {
+  const able = projects.map(id => assignable(proj(id)));
+  return D()
+    .members.filter(m => able.every(list => list.includes(m)))
+    .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: chosen === m.id }));
+}
 export function popHtml(p) {
   let inner = '',
     cls = '',
@@ -99,22 +106,16 @@ export function popHtml(p) {
   const t = ['status', 'priority', 'assignee', 'labels', 'date', 'project', 'deps', 'recur', 'estimate'].includes(p.type) ? tgt(p) : null;
   switch (p.type) {
     case 'create':
-      inner = `<div class="mh">Create</div><button class="mi" data-a="newTask">${ic('circle-check', 15)}Task<span class="r"><kbd>N</kbd></span></button><button class="mi" data-a="newProject">${ic('folder-plus', 15)}Project<span class="r"><kbd>P</kbd></span></button>${partReady('teams') ? `<button class="mi" data-a="newTeam">${ic('users', 15)}Team</button>` : ''}${partReady('invite') ? `<div class="msep"></div><button class="mi" data-a="invite">${ic('user-plus', 15)}Invite member</button>` : ''}`;
+      inner = `<div class="mh">Create</div>${canAddTo() ? `<button class="mi" data-a="newTask">${ic('circle-check', 15)}Task<span class="r"><kbd>N</kbd></span></button>` : ''}${canCreateProject() ? `<button class="mi" data-a="newProject">${ic('folder-plus', 15)}Project<span class="r"><kbd>P</kbd></span></button>` : ''}${partReady('teams') && isAdmin() ? `<button class="mi" data-a="newTeam">${ic('users', 15)}Team</button>` : ''}${partReady('invite') ? `<div class="msep"></div><button class="mi" data-a="invite">${ic('user-plus', 15)}Invite member</button>` : ''}`;
       style = 'width:220px';
       break;
     case 'subassignee': {
       const tk = task(p.id);
       const sb = tk?.subtasks.find(s => s.id === p.sid);
       if (!sb) break;
-      inner = popList(
-        [
-          { id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !sb.assignee },
-          ...D()
-            .members.filter(m => m.status !== 'deactivated')
-            .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: sb.assignee === m.id })),
-        ],
-        { search: 'Assign subtask to…' },
-      );
+      inner = popList([{ id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !sb.assignee }, ...people([tk.project], sb.assignee)], {
+        search: 'Assign subtask to…',
+      });
       break;
     }
     case 'status':
@@ -124,15 +125,9 @@ export function popHtml(p) {
       inner = popList(PRIOS.map(x => ({ id: x.id, name: x.name, html: prIcon(x.id), on: t?.priority === x.id })));
       break;
     case 'assignee':
-      inner = popList(
-        [
-          { id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !t?.assignee },
-          ...D()
-            .members.filter(m => m.status !== 'deactivated')
-            .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: t?.assignee === m.id })),
-        ],
-        { search: 'Assign to…' },
-      );
+      inner = popList([{ id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !t?.assignee }, ...people([t?.project], t?.assignee)], {
+        search: 'Assign to…',
+      });
       break;
     case 'labels':
       inner = popList(
@@ -148,8 +143,8 @@ export function popHtml(p) {
       break;
     case 'project':
       inner = popList(
-        visibleProjects()
-          .filter(q => canSee(q) && q.status !== 'complete')
+        editableProjects()
+          .filter(q => q.status !== 'complete')
           .map(q => ({ id: q.id, name: q.name, html: `<span class="pdot" style="--c:${pColor(q)}"></span>`, on: t?.project === q.id })),
         { search: 'Move to project…' },
       );
@@ -370,7 +365,17 @@ export function popHtml(p) {
       inner = PRIOS.map(s => `<button class="mi" data-a="bulkSet" data-f="priority" data-v="${s.id}">${prIcon(s.id)}${s.name}</button>`).join('');
       break;
     case 'bulk-assignee':
-      inner = [{ id: '', name: 'Unassigned' }, ...D().members]
+      inner = [
+        { id: '', name: 'Unassigned' },
+        ...people([
+          ...new Set(
+            [...S.ui.sel]
+              .map(task)
+              .filter(canEditTask)
+              .map(x => x.project),
+          ),
+        ]),
+      ]
         .map(m => `<button class="mi" data-a="bulkSet" data-f="assignee" data-v="${m.id}">${av(m.id || null, 'sm', false)}${esc(m.name)}</button>`)
         .join('');
       break;

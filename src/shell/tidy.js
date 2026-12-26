@@ -1,6 +1,6 @@
 /* ---------- when data changes underneath the page ----------
    Another tab, device or person can delete what is open, selected or about to be clicked. */
-import { D, S, canSee, mem, proj, task, visibleProjects } from '../core/store.js';
+import { D, S, assignable, canSee, editableProjects, may, mem, proj, task } from '../core/store.js';
 import { editedElsewhere, forgetText } from '../sync/text.js';
 import { mutate, toast } from '../ui/toast.js';
 import { keepFields } from './idle.js';
@@ -16,7 +16,7 @@ export const isGone = id => removed.has(id) && !exists(id);
 function goneFrom(m) {
   if (m.type === 'task') {
     if (m.edit) return !task(m.edit) && 'task';
-    return !canSee(proj(S.ui.form.project)) && !visibleProjects().length && 'project';
+    return !may(proj(S.ui.form.project), 'edit') && !editableProjects().length && 'project';
   }
   const project = { project: m.edit, milestone: m.project, saveView: m.pid, share: m.id }[m.type];
   if (project && !canSee(proj(project))) return 'project';
@@ -57,14 +57,17 @@ function moveForm() {
   const m = S.ui.modals.find(m => m.type === 'task');
   if (!m) return;
   const from = proj(S.ui.form.project);
-  if (canSee(from)) return;
+  if (may(from, 'edit')) return;
   if (m.edit) {
     S.ui.form.project = m.was.project = task(m.edit).project;
     return;
   }
-  const [{ id, name }] = visibleProjects();
-  S.ui.form.project = id;
-  toast(`${from ? 'You no longer have access to that project.' : 'That project was deleted.'} Your new task goes to “${name}” now.`, {
+  const [{ id, name }] = editableProjects();
+  const why = !from ? 'That project was deleted.' : from.locked ? 'You no longer have access to that project.' : 'You can no longer add tasks to that project.';
+  const f = S.ui.form;
+  f.project = id;
+  if (f.assignee && !assignable(proj(id)).some(m => m.id === f.assignee)) f.assignee = null;
+  toast(`${why} Your new task goes to “${name}” now.`, {
     kind: 'info',
     ms: 8000,
   });

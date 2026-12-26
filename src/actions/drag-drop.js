@@ -1,8 +1,8 @@
 /* ---------- drag & drop ---------- */
 import { $, $$, addD, diffD, fmtDate, iso, parse } from '../core/utils.js';
 import { PR, ST } from '../core/constants.js';
-import { D, S, proj, save, task } from '../core/store.js';
-import { toast } from '../ui/toast.js';
+import { D, S, canEditTask, may, proj, save, task } from '../core/store.js';
+import { refuse, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
 import { handleFiles, orderProjects, updateTask } from './actions.js';
@@ -135,6 +135,10 @@ document.addEventListener('drop', e => {
   clearDropMarks();
   // It may have been deleted elsewhere while it was dragged.
   if (!(d.type === 'proj' ? proj(d.id) : task(d.id))) return render();
+  if (d.type !== 'proj' && !canEditTask(task(d.id))) {
+    refuse();
+    return render();
+  }
   if (d.type === 'card' && d.col) {
     const t = task(d.id);
     const colTs = D()
@@ -169,7 +173,7 @@ document.addEventListener('drop', e => {
       if (g === 'status' && ST[d.group]) patch.status = d.group;
       if (g === 'priority' && PR[d.group]) patch.priority = d.group;
       if (g === 'assignee') patch.assignee = d.group === 'none' ? null : d.group;
-      if (g === 'project' && proj(d.group)) patch.project = d.group;
+      if (g === 'project' && may(proj(d.group), 'edit')) patch.project = d.group;
     }
     const switched = v && v.sort.f !== 'manual';
     if (switched) v.sort = { f: 'manual', dir: 1 };
@@ -249,7 +253,7 @@ document.addEventListener('pointerdown', e => {
     }, 60);
     const days = Math.round((ev.clientX - x0) / dw);
     const t = task(b.dataset.bar);
-    if (!days || !t) {
+    if (!days || !canEditTask(t)) {
       render();
       return;
     }

@@ -6,8 +6,8 @@ beforeEach(() => {
   data = {
     projects: [{ id: 'p1' }, { id: 'p2' }],
     tasks: [
-      { id: 't1', project: 'p1' },
-      { id: 't2', project: 'p2' },
+      { id: 't1', project: 'p1', deps: [] },
+      { id: 't2', project: 'p2', deps: ['t1', 'hidden'] },
     ],
     savedViews: [{ id: 'v1', project: 'p1' }],
     activity: [{ id: 'a1', at: 10 }],
@@ -41,6 +41,11 @@ it('deletes, and does not mind something that is already gone', () => {
 it('drops the tasks and views of a deleted project', () => {
   applyChanges(data, [del('project', 'p1')]);
   expect([ids(data.projects), ids(data.tasks), data.savedViews, data.projOrder]).toEqual([['p2'], ['t2'], [], ['p2']]);
+  expect(data.tasks[0].deps).toEqual(['hidden']);
+});
+it('still knows that a task waits for one in a project that became private', () => {
+  applyChanges(data, [put('project', 'p1', { locked: true })]);
+  expect(data.tasks[0].deps).toEqual(['t1', 'hidden']);
 });
 
 it('replaces the order of the projects', () => {

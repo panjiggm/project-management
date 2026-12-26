@@ -43,7 +43,11 @@ vi.stubGlobal('history', {
 export const fire = (type, event) => events[type]?.forEach(fn => fn({ preventDefault() {}, stopPropagation() {}, ...event }));
 
 /* The text of the newest toast, and its button. */
-export const said = () => toasts.at(-1)?.innerHTML.match(/<span class="grow">(.*?)<\/span>/)[1];
+export const said = () =>
+  toasts
+    .at(-1)
+    ?.innerHTML.match(/<span class="grow">(.*?)<\/span>/)[1]
+    .replaceAll('&#39;', "'");
 export const clickToast = () => toasts.at(-1).querySelector('.ta').onclick();
 export const settle = () => new Promise(resolve => setTimeout(resolve, 15));
 

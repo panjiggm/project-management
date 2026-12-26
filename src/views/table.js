@@ -2,8 +2,8 @@
 import { LIMITS } from '../../shared/limits.js';
 import { esc, fmtDate, iso } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, isOver, mem, pColor, proj, task } from '../core/store.js';
-import { av, dueHtml, empty, lbl, prPill, stIcon, stPill } from '../ui/helpers.js';
+import { S, canAddTo, canEditTask, isOver, mem, pColor, proj, task } from '../core/store.js';
+import { av, dueHtml, empty, lbl, prPill, privateTask, stIcon, stPill } from '../ui/helpers.js';
 import { groupTasks, viewOf } from '../shell/view-engine.js';
 
 export const TCOLS = [
@@ -19,33 +19,38 @@ export const TCOLS = [
   ['created', 'Created', 112],
   ['project', 'Project', 156],
 ];
+const NONE = '<span class="faint">—</span>';
+const row = (html, gap = 6) => `<span class="row" style="gap:${gap}px">${html}</span>`;
 export function tcell(t, c) {
-  const ed = S.ui.editCell && S.ui.editCell.id === t.id && S.ui.editCell.f === c;
+  const can = canEditTask(t);
+  const ed = can && S.ui.editCell && S.ui.editCell.id === t.id && S.ui.editCell.f === c;
+  const cell = (html, { pop = c, field = '', cls = '', style = '' } = {}) =>
+    `<td class="${can ? 'cellbtn' : ''} ${cls}" ${can ? `data-a="pop" data-pop="${pop}" ${field && `data-field="${field}"`} data-id="${t.id}"` : ''} ${style && `style="${style}"`}>${html}</td>`;
   switch (c) {
     case 'title':
       return ed
         ? `<td class="sticky editing"><input id="edit-cell" maxlength="${LIMITS.title}" data-blur="commitCell" data-key-enter="commitCell" data-id="${t.id}" data-f="title" value="${esc(t.title)}" aria-label="Title"></td>`
-        : `<td class="sticky cellbtn" data-a="openTask" data-id="${t.id}" data-dbl="editCell" data-f="title" title="Double-click to rename"><span class="row" style="gap:8px">${stIcon(t.status, 13)}<span class="trunc" style="font-weight:450">${esc(t.title)}</span><span class="mono faint" style="font-size:11px;margin-left:auto">${t.key}</span></span></td>`;
+        : `<td class="sticky cellbtn" data-a="openTask" data-id="${t.id}" ${can ? 'data-dbl="editCell" data-f="title" title="Double-click to rename"' : ''}><span class="row" style="gap:8px">${stIcon(t.status, 13)}<span class="trunc" style="font-weight:450">${esc(t.title)}</span><span class="mono faint" style="font-size:11px;margin-left:auto">${t.key}</span></span></td>`;
     case 'status':
-      return `<td class="cellbtn" data-a="pop" data-pop="status" data-id="${t.id}"><span class="row" style="gap:6px">${stPill(t.status)}</span></td>`;
+      return cell(row(stPill(t.status)));
     case 'priority':
-      return `<td class="cellbtn" data-a="pop" data-pop="priority" data-id="${t.id}"><span class="row" style="gap:6px">${prPill(t.priority)}</span></td>`;
+      return cell(row(prPill(t.priority)));
     case 'assignee':
-      return `<td class="cellbtn" data-a="pop" data-pop="assignee" data-id="${t.id}"><span class="row" style="gap:6px">${av(t.assignee, 'sm', false)}<span class="trunc ${t.assignee ? '' : 'faint'}">${esc(mem(t.assignee)?.name || 'Unassigned')}</span></span></td>`;
+      return cell(row(`${av(t.assignee, 'sm', false)}<span class="trunc ${t.assignee ? '' : 'faint'}">${esc(mem(t.assignee)?.name || 'Unassigned')}</span>`));
     case 'due':
-      return `<td class="cellbtn num ${isOver(t) ? '' : ''}" data-a="pop" data-pop="date" data-field="due" data-id="${t.id}" style="${isOver(t) ? 'color:var(--red)' : ''}">${t.due ? fmtDate(t.due) : '<span class="faint">—</span>'}</td>`;
+      return cell(t.due ? fmtDate(t.due) : NONE, { pop: 'date', field: 'due', cls: 'num', style: isOver(t) ? 'color:var(--red)' : '' });
     case 'start':
-      return `<td class="cellbtn num" data-a="pop" data-pop="date" data-field="start" data-id="${t.id}">${t.start ? fmtDate(t.start) : '<span class="faint">—</span>'}</td>`;
+      return cell(t.start ? fmtDate(t.start) : NONE, { pop: 'date', field: 'start', cls: 'num' });
     case 'labels':
-      return `<td class="cellbtn" data-a="pop" data-pop="labels" data-id="${t.id}"><span class="row" style="gap:4px">${t.labels.map(lbl).join('') || '<span class="faint">—</span>'}</span></td>`;
+      return cell(row(t.labels.map(lbl).join('') || NONE, 4));
     case 'deps':
-      return `<td class="cellbtn" data-a="pop" data-pop="deps" data-id="${t.id}">${t.deps.map(d => (task(d) ? `<span class="depchip" title="${esc(task(d).title)}">${task(d).key}</span>` : '')).join('') || '<span class="faint">—</span>'}</td>`;
+      return cell(t.deps.map(d => (task(d) ? `<span class="depchip" title="${esc(task(d).title)}">${task(d).key}</span>` : privateTask())).join('') || NONE);
     case 'estimate':
-      return `<td class="cellbtn num" data-a="pop" data-pop="estimate" data-id="${t.id}">${t.estimate ? esc(t.estimate) : '<span class="faint">—</span>'}</td>`;
+      return cell(t.estimate ? esc(t.estimate) : NONE, { cls: 'num' });
     case 'created':
       return `<td class="num muted">${fmtDate(iso(new Date(t.created)))}</td>`;
     case 'project':
-      return `<td class="cellbtn" data-a="pop" data-pop="project" data-id="${t.id}"><span class="row" style="gap:6px"><span class="pdot" style="--c:${pColor(proj(t.project))}"></span><span class="trunc">${esc(proj(t.project).name)}</span></span></td>`;
+      return cell(row(`<span class="pdot" style="--c:${pColor(proj(t.project))}"></span><span class="trunc">${esc(proj(t.project).name)}</span>`));
   }
 }
 export function tableHtml(ts, key, p) {
@@ -74,7 +79,7 @@ export function tableHtml(ts, key, p) {
       ${g.tasks.map(t => `<tr data-ctx="task" data-id="${t.id}">${cols.map(c => tcell(t, c[0])).join('')}</tr>`).join('')}`,
       )
       .join('')}
-      <tr><td class="sticky cellbtn" data-a="newTask" ${p ? `data-project="${p.id}"` : ''} colspan="${cols.length}" style="color:var(--text-3)"><span class="row" style="gap:6px">${ic('plus', 14)}New task</span></td></tr>
+      ${!canAddTo(p?.id) ? '' : `<tr><td class="sticky cellbtn" data-a="newTask" ${p ? `data-project="${p.id}"` : ''} colspan="${cols.length}" style="color:var(--text-3)"><span class="row" style="gap:6px">${ic('plus', 14)}New task</span></td></tr>`}
     </tbody></table></div>
     <div class="only-m" style="padding:8px 16px 90px">${ts.map(t => `<div class="panel" style="padding:12px;margin-bottom:8px" data-a="openTask" data-id="${t.id}"><div class="row" style="margin-bottom:8px">${stIcon(t.status)}<b style="font-weight:500" class="grow">${esc(t.title)}</b><span class="mono faint" style="font-size:11px">${t.key}</span></div><div class="row" style="flex-wrap:wrap;gap:10px;font-size:12px" class="muted">${prPill(t.priority)}${av(t.assignee, 'sm', false)}<span class="muted">${esc(mem(t.assignee)?.name || 'Unassigned')}</span>${dueHtml(t)}${t.estimate ? `<span class="faint">${ic('timer', 12)} ${esc(t.estimate)}</span>` : ''}</div></div>`).join('')}</div>`;
 }

@@ -127,9 +127,23 @@ export const lockedProjects = () => D().projects.filter(p => p.locked);
 
 /* ---------- what this person may do. The server decides, with the same rules (worker/access.js) ---------- */
 export const may = (p, needed) => canSee(p) && atLeast(p.perm, needed);
+export const canEditTask = t => Boolean(t) && may(proj(t.project), 'edit');
+export const editableProjects = () => visibleProjects().filter(p => may(p, 'edit'));
+/* Without a project: whether there is any that they can add a task to. */
+export const canAddTo = id => (id ? may(proj(id), 'edit') : editableProjects().length > 0);
 export const isAdmin = () => ['Owner', 'Admin'].includes(me()?.role);
 export const canCreateProject = () => isAdmin() || (me()?.role === 'Member' && D().ws.permCreate);
 export const canInviteTo = p => may(p, 'full') && (isAdmin() || (me()?.role === 'Member' && D().ws.permGuests));
+/* The project that a list of tasks is about: 'p:<project>', 'sv:<saved view>', or a page with tasks of every project. */
+export function projectFromKey(key) {
+  if (!key) return null;
+  if (key.startsWith('p:')) return key.slice(2);
+  if (key.startsWith('sv:')) return D().savedViews.find(v => v.id === key.slice(3))?.project;
+  return null;
+}
+/* Who can be given a task there: everybody who can open the project. */
+export const assignable = p =>
+  D().members.filter(m => m.status !== 'deactivated' && p && (p.members.includes(m.id) || p.lead === m.id || (p.access === 'workspace' && m.role !== 'Guest')));
 export const tasksOf = pid => D().tasks.filter(t => t.project === pid && !t.archived);
 export const allTasks = () => D().tasks.filter(t => !t.archived && canSee(proj(t.project)));
 export const isOver = t => t.due && t.status !== 'done' && diffD(parse(t.due), TODAY) < 0;

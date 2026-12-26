@@ -3,10 +3,27 @@
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
 import { PR, PSTAT } from '../core/constants.js';
-import { D, S, allTasks, canSee, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import {
+  D,
+  S,
+  allTasks,
+  assignable,
+  canCreateProject,
+  canEditTask,
+  canSee,
+  editableProjects,
+  may,
+  mem,
+  proj,
+  projectFromKey,
+  save,
+  task,
+  tasksOf,
+  visibleProjects,
+} from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
-import { mutate, toast, undoToast } from '../ui/toast.js';
+import { mutate, refuse, toast, undoToast } from '../ui/toast.js';
 import { retryNow } from '../sync/save.js';
 import { TOO_LONG, flushText, typed } from '../sync/text.js';
 import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
@@ -92,14 +109,16 @@ function without(item, field) {
   delete rest[field];
   return rest;
 }
-/* Changes fields of tasks: [{ id, patch }]. Only what is different is sent.
+/* Changes fields of tasks: [{ id, patch }]. Only what is different is sent, and only what this person may change.
    Answers with a promise of the tasks the server added: the next one of every repeating task that was completed. */
 export function updateTasks(items) {
   const known = new Set(D().tasks.map(t => t.id));
   const changed = items
     .filter(({ id }) => known.has(id))
     .map(({ id, patch }) => ({ id, patch: change(task(id), patch) }))
-    .filter(({ patch }) => Object.keys(patch).length);
+    .filter(({ patch }) => Object.keys(patch).length)
+    .filter(({ id, patch }) => canEditTask(task(id)) && (!patch.project || may(proj(patch.project), 'edit')));
+  if (!changed.length && items.some(({ id }) => known.has(id) && !canEditTask(task(id)))) refuse();
   const moved = changed.filter(({ patch }) => patch.project);
   const updated = changed.map(({ id, patch }) => ({ id, patch: without(patch, 'project') })).filter(({ patch }) => Object.keys(patch).length);
   const { done } = mutate(
@@ -113,7 +132,8 @@ export function updateTasks(items) {
 }
 export async function updateTask(id, patch) {
   if (id === '__form') {
-    Object.assign(S.ui.form, patch);
+    const f = Object.assign(S.ui.form, patch);
+    if (!assignable(proj(f.project)).some(m => m.id === f.assignee)) f.assignee = null;
     return render();
   }
   sayNext(await updateTasks([{ id, patch }]));
@@ -154,12 +174,6 @@ export function loadingBtn(id, ms, fn) {
 }
 export function curProjectId() {
   if (S.ui.route === 'project') return S.ui.params.id;
-  return null;
-}
-export function projectFromKey(key) {
-  if (!key) return null;
-  if (key.startsWith('p:')) return key.slice(2);
-  if (key.startsWith('sv:')) return D().savedViews.find(v => v.id === key.slice(3))?.project;
   return null;
 }
 
@@ -545,15 +559,13 @@ A.editTask = el => {
   S.ui.errors = {};
   openModal({ type: 'task', edit: t.id, was: { ...S.ui.form } });
 };
+const noProject = () => refuse(canCreateProject() ? 'Create a project first' : "You can't add tasks to any project yet.");
 A.newTask = el => {
   const d = el?.dataset || {};
   const wanted = d.project || curProjectId() || projectFromKey(S.ui.composer?.ctx) || (S.ui.drawer && task(S.ui.drawer)?.project);
-  const open = visibleProjects().filter(canSee);
+  const open = editableProjects();
   const pid = (open.find(p => p.id === wanted) || open.find(p => p.status !== 'complete') || open[0])?.id;
-  if (!pid) {
-    toast('Create a project first', { kind: 'info' });
-    return;
-  }
+  if (!pid) return noProject();
   S.ui.form = {
     title: '',
     desc: '',
@@ -687,11 +699,9 @@ A.commitComposer = () => {
     return;
   }
   const f = { title: v, ...c.gb };
-  f.project = f.project || projectFromKey(c.ctx) || curProjectId() || visibleProjects().find(canSee)?.id;
-  if (!f.project) {
-    toast('Create a project first', { kind: 'info' });
-    return;
-  }
+  f.project = f.project || projectFromKey(c.ctx) || curProjectId() || editableProjects()[0]?.id;
+  if (!f.project) return noProject();
+  if (proj(f.project) && !may(proj(f.project), 'edit')) return refuse();
   if (!proj(f.project)) {
     A.cancelComposer();
     toast('That project was deleted or you no longer have access to it.', { kind: 'info' });
@@ -948,7 +958,9 @@ A.selRow = el => {
   render();
 };
 A.selAll = el => {
-  const ids = $$('[data-task-row]', el.closest('.tlist')).map(r => r.dataset.taskRow);
+  const ids = $$('[data-task-row]', el.closest('.tlist'))
+    .map(r => r.dataset.taskRow)
+    .filter(id => canEditTask(task(id)));
   const all = ids.every(i => S.ui.sel.has(i));
   ids.forEach(i => (all ? S.ui.sel.delete(i) : S.ui.sel.add(i)));
   render();
@@ -957,15 +969,20 @@ A.clearSel = () => {
   S.ui.sel.clear();
   render();
 };
+const changeable = () => [...S.ui.sel].filter(id => canEditTask(task(id)));
 A.bulkSet = el => {
   const { f, v } = el.dataset;
-  const ids = [...S.ui.sel];
+  const ids = changeable();
+  const left = S.ui.sel.size - ids.length;
   S.ui.pop = null;
+  if (!ids.length) return refuse();
   updateTasks(ids.map(id => ({ id, patch: { [f]: v || null } })));
-  toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
+  const rest = left && `. You can't change the other ${left > 1 ? left : 'one'}.`;
+  toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}${rest || ''}`);
 };
 A.bulkDelete = () => {
-  const ids = [...S.ui.sel];
+  const ids = changeable();
+  if (!ids.length) return refuse();
   confirmDlg({
     title: `Delete ${ids.length} task${ids.length > 1 ? 's' : ''}?`,
     body: 'The selected tasks and their subtasks will be deleted.',
@@ -1134,9 +1151,10 @@ A.colAdd = el => {
   S.ui.pop = null;
   A.startComposer({ dataset: { ctx: key, group: el.dataset.id, gb: JSON.stringify({ status: el.dataset.id, ...(pid ? { project: pid } : {}) }) } });
 };
+/* The tasks in a column that this person may change. */
 export function colTasks(key, st) {
   const pid = projectFromKey(key);
-  return (pid ? tasksOf(pid) : allTasks()).filter(t => t.status === st);
+  return (pid ? tasksOf(pid) : allTasks()).filter(t => t.status === st && canEditTask(t));
 }
 A.colDoneAll = el => {
   const ts = colTasks(S.ui.pop.key, el.dataset.id);
@@ -1353,10 +1371,14 @@ A.delProject = el => {
       const of = list => list.filter(x => x.project === p.id);
       const not = list => list.filter(x => x.project !== p.id);
       const [tasks, views] = [of(D().tasks), of(D().savedViews)];
+      const inside = new Set(tasks.map(t => t.id));
+      const waiting = not(D().tasks).filter(t => t.deps.some(d => inside.has(d)));
+      const deps = new Map(waiting.map(t => [t.id, t.deps]));
       const data = { id: p.id };
       mutate(
         () => {
           D().tasks = not(D().tasks);
+          for (const id of deps.keys()) task(id).deps = task(id).deps.filter(d => !inside.has(d));
           D().savedViews = not(D().savedViews);
           D().projects = D().projects.filter(x => x.id !== p.id);
           D().projOrder = projOrder.filter(id => id !== p.id);
@@ -1367,6 +1389,7 @@ A.delProject = el => {
         `Deleted ${p.name}`,
         () => {
           D().tasks.push(...tasks);
+          for (const [id, list] of deps) if (task(id)) task(id).deps = list;
           D().savedViews.push(...views);
           D().projects.push(p);
           D().projOrder = projOrder;

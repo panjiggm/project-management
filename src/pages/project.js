@@ -5,8 +5,8 @@ import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { partReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
-import { D, S, canSee, proj, tasksOf } from '../core/store.js';
-import { avStack, empty, pIcon } from '../ui/helpers.js';
+import { D, S, canSee, may, proj, tasksOf } from '../core/store.js';
+import { avStack, empty, pIcon, picker } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { listHtml } from '../components/task-list.js';
 import { page404, stateDenied } from './errors.js';
@@ -35,6 +35,7 @@ export function pageProject() {
   if (!p) return page404();
   if (!canSee(p)) return stateDenied(p);
   const tab = S.ui.params.tab || 'board';
+  const full = may(p, 'full');
   const views = D().savedViews.filter(v => v.project === p.id);
   let body;
   const key = 'p:' + p.id;
@@ -61,7 +62,7 @@ export function pageProject() {
         ${pIcon(p, 'lg', 18)}
         <h1>${esc(p.name)}</h1>
         <button class="ibtn ibtn-sm" data-a="toggleFavProj" data-id="${p.id}" data-tip="${p.fav ? 'Remove from favorites' : 'Add to favorites'}" aria-pressed="${p.fav}" aria-label="Favorite" style="${p.fav ? 'color:var(--amber)' : ''}">${ic('star', 15)}</button>
-        <button class="pillbtn bordered" data-a="pop" data-pop="pstatus" data-id="${p.id}" aria-label="Project status" style="height:24px"><span class="pdot" style="--c:${PSTAT[p.status].c};border-radius:50%;width:7px;height:7px"></span>${PSTAT[p.status].name}${ic('chevron-down', 12)}</button>
+        ${picker(full, { pop: 'pstatus', id: p.id }, `<span class="pdot" style="--c:${PSTAT[p.status].c};border-radius:50%;width:7px;height:7px"></span>${PSTAT[p.status].name}${full ? ic('chevron-down', 12) : ''}`, { cls: 'bordered', style: 'height:24px', label: 'Project status' })}
         <span class="sp"></span>
         <div class="row" style="gap:4px">
           ${
@@ -71,7 +72,7 @@ export function pageProject() {
           <button class="btn btn-secondary btn-sm hide-m" data-a="share" data-id="${p.id}">${ic('share-2', 13)}Share</button>`
               : ''
           }
-          <button class="ibtn ibtn-sm" data-a="editProject" data-id="${p.id}" data-tip="Project settings" aria-label="Project settings">${ic('settings', 15)}</button>
+          ${full ? `<button class="ibtn ibtn-sm" data-a="editProject" data-id="${p.id}" data-tip="Project settings" aria-label="Project settings">${ic('settings', 15)}</button>` : ''}
           <button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="project" data-id="${p.id}" aria-label="More">${ic('ellipsis', 15)}</button>
         </div>
       </div>
@@ -82,8 +83,8 @@ export function pageProject() {
               `<button ${tab === k ? 'aria-current="page"' : ''} class="tab ${tab === k ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${k}">${ic(i, 14)}${n}</button>`,
           )
           .join('')}
-        ${views.map(v => `<button ${tab === 'v:' + v.id ? 'aria-current="page"' : ''} class="tab ${tab === 'v:' + v.id ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="v:${v.id}" data-ctx="savedview" data-vid="${v.id}">${ic('list-filter', 14)}${esc(v.name)}</button>`).join('')}
-        <button class="tab" data-a="saveView" data-id="${p.id}" data-tip="Save current filters as a view" aria-label="Save view">${ic('plus', 14)}</button>
+        ${views.map(v => `<button ${tab === 'v:' + v.id ? 'aria-current="page"' : ''} class="tab ${tab === 'v:' + v.id ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="v:${v.id}" ${may(p, 'edit') ? `data-ctx="savedview" data-vid="${v.id}"` : ''}>${ic('list-filter', 14)}${esc(v.name)}</button>`).join('')}
+        ${may(p, 'edit') ? `<button class="tab" data-a="saveView" data-id="${p.id}" data-tip="Save current filters as a view" aria-label="Save view">${ic('plus', 14)}</button>` : ''}
       </nav>
     </div>
     <div class="pbody${S.ui.fx.tab ? ' fx-tab' : ''}">${body}</div>
@@ -91,13 +92,14 @@ export function pageProject() {
 }
 export function taskViewBody(type, ts, key, p) {
   const v = viewOf(key);
-  const addBtn = `<button class="btn btn-primary btn-sm" data-a="newTask" data-project="${p.id}">${ic('plus', 13)}New task</button>`;
+  const can = may(p, 'edit');
+  const addBtn = can ? `<button class="btn btn-primary btn-sm" data-a="newTask" data-project="${p.id}">${ic('plus', 13)}New task</button>` : '';
   const noTasks = !tasksOf(p.id).length;
   const emptyAll = empty(
     'list-checks',
     'No tasks here',
-    'Add a task to get things moving.',
-    `<button class="btn btn-primary btn-sm" data-a="newTask" data-project="${p.id}">${ic('plus', 14)}Add task</button>`,
+    can ? 'Add a task to get things moving.' : 'Tasks will show up here.',
+    can ? `<button class="btn btn-primary btn-sm" data-a="newTask" data-project="${p.id}">${ic('plus', 14)}Add task</button>` : '',
   );
   const emptyFilter = empty(
     'search-x',

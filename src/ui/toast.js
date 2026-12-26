@@ -26,6 +26,8 @@ export function toast(msg, opt = {}) {
   host.appendChild(el);
   setTimeout(kill, opt.ms || 4200);
 }
+/* Why nothing happened. */
+export const refuse = (why = 'You can view this project, but not change it.') => toast(why, { kind: 'info' });
 /* Changes S.data, shows it at once, and saves it with one or more commands (see src/sync/queue.js).
    "done" resolves with { ok, changes } when the server has answered. */
 export function mutate(fn, commands = []) {

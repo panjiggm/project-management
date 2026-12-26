@@ -3,7 +3,7 @@ import { MOD, clamp, esc } from '../core/utils.js';
 import { LOGO, ic, wsLogo } from '../core/icons.js';
 import { routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
-import { D, S, allTasks, pColor, proj, save, task } from '../core/store.js';
+import { D, S, allTasks, canAddTo, canCreateProject, pColor, proj, save, task } from '../core/store.js';
 import { FT, av, hl, stIcon } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { go, render } from '../shell/render.js';
@@ -14,8 +14,8 @@ import { A } from '../actions/actions.js';
 
 export function commands() {
   return [
-    { id: 'c-task', needs: 'tasks', name: 'Create task', icon: 'plus', kbd: 'N', run: () => A.newTask(document.body) },
-    { id: 'c-proj', needs: 'projects', name: 'Create project', icon: 'folder-plus', kbd: 'P', run: () => A.newProject() },
+    { id: 'c-task', needs: 'tasks', may: canAddTo(), name: 'Create task', icon: 'plus', kbd: 'N', run: () => A.newTask(document.body) },
+    { id: 'c-proj', needs: 'projects', may: canCreateProject(), name: 'Create project', icon: 'folder-plus', kbd: 'P', run: () => A.newProject() },
     {
       id: 'c-search',
       needs: 'search',
@@ -56,7 +56,7 @@ export function commands() {
     { id: 'c-side', name: 'Toggle sidebar', icon: 'panel-left', kbd: '[', run: () => A.toggleSide() },
     { id: 'c-keys', name: 'Keyboard shortcuts', icon: 'keyboard', kbd: '?', run: () => A.shortcuts() },
     { id: 'c-out', name: 'Sign out', icon: 'log-out', run: () => A.signOut() },
-  ].filter(c => !c.needs || routeReady(c.needs));
+  ].filter(c => (!c.needs || routeReady(c.needs)) && c.may !== false);
 }
 export function paletteItems() {
   const pl = S.ui.palette;

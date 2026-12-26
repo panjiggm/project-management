@@ -2,7 +2,7 @@
 import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { LB, PR, PSTAT, ST } from '../core/constants.js';
-import { D, isOnline, mem, pColor } from '../core/store.js';
+import { D, canAddTo, canCreateProject, isOnline, mem, pColor } from '../core/store.js';
 
 export const spokenName = m => m.name + (isOnline(m.id) ? ', online' : '');
 /* With "presence" in cls it shows whether this person is online. src/shell/presence.js keeps that current. */
@@ -49,6 +49,34 @@ export const prPill = p => `${prIcon(p)}<span>${PR[p || 'none'].name}</span>`;
 export const lbl = id => (LB[id] ? `<span class="lbl" style="--c:${LB[id].c}"><i></i>${LB[id].name}</span>` : '');
 export const pIcon = (p, cls = '', s = 15) => `<span class="picon ${cls}" style="--c:${pColor(p)}">${ic(p.icon, s)}</span>`;
 export const pStatus = s => `<span class="pstatus" style="--c:${PSTAT[s].c}"><i></i>${PSTAT[s].name}</span>`;
+/* A value with a menu behind it, or the same without the menu for someone who may only look.
+   data: what the menu needs, such as { pop: 'status', id }. */
+export function picker(can, data, html, { cls = '', style = '', label = '' } = {}) {
+  const css = style && ` style="${style}"`;
+  if (!can) return `<span class="pillbtn ro ${cls}"${css}>${html}</span>`;
+  const attrs = Object.entries(data)
+    .map(([k, v]) => ` data-${k}="${v}"`)
+    .join('');
+  return `<button class="pillbtn ${cls}"${css} data-a="pop"${attrs}${label && ` aria-label="${label}"`}>${html}</button>`;
+}
+/* A box to tick, or one that only shows whether it is done. */
+export const tick = (can, on, act, data, label, cls = '') =>
+  `<input type="checkbox" class="check ${cls}" ${on ? 'checked' : ''} ${
+    can
+      ? `data-a="${act}" ${Object.entries(data)
+          .map(([k, v]) => `data-${k}="${v}"`)
+          .join(' ')}`
+      : 'disabled'
+  } aria-label="${label}">`;
+/* The buttons at the top of a page, for someone who may use them. */
+export const newTaskBtn = (attrs = '') => (canAddTo() ? `<button class="btn btn-primary" data-a="newTask" ${attrs}>${ic('plus', 14)}New task</button>` : '');
+export const newProjectBtn = () => (canCreateProject() ? `<button class="btn btn-primary" data-a="newProject">${ic('plus', 14)}New project</button>` : '');
+export const noProjects = text =>
+  canCreateProject()
+    ? empty('folder-kanban', 'No projects yet', text, `<button class="btn btn-primary btn-sm" data-a="newProject">${ic('plus', 14)}Create project</button>`)
+    : empty('folder-kanban', 'No projects yet', "Projects that you're added to will show up here.");
+/* A blocker in a project that this person can't open: there is nothing more to tell. */
+export const privateTask = () => `<span class="depchip">${ic('lock', 11)}Private task</span>`;
 export function dueHtml(t, withIcon = true) {
   if (!t.due) return '';
   const n = diffD(parse(t.due), TODAY);

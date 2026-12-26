@@ -58,6 +58,7 @@ import './actions/onboarding.js';
 import './actions/teams.js';
 import './actions/subtasks.js';
 import './actions/archive.js';
+import './actions/rights.js';
 import { S, D } from './core/store.js';
 import { A } from './actions/actions.js';
 import { render, go } from './shell/render.js';

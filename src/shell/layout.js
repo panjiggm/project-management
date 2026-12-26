@@ -3,7 +3,7 @@ import { MOD, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { partReady, routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
-import { D, S, allTasks, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, canAddTo, canCreateProject, isAdmin, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
 import { av } from '../ui/helpers.js';
 import { ROUTE_NAMES } from './routes.js';
 import { skeleton } from './skeletons.js';
@@ -130,7 +130,7 @@ export function renderSidebar() {
       ${
         routeReady('projects')
           ? `<div class="sgroup" id="side-projects">
-        <div class="sgroup-h"><span>Projects</span><span class="sp"></span><button class="ibtn ibtn-xs" data-a="newProject" data-tip="New project  P" aria-label="New project">${ic('plus', 14)}</button></div>
+        <div class="sgroup-h"><span>Projects</span><span class="sp"></span>${canCreateProject() ? `<button class="ibtn ibtn-xs" data-a="newProject" data-tip="New project  P" aria-label="New project">${ic('plus', 14)}</button>` : ''}</div>
         ${projs
           .map(p => {
             const open = !!u.expanded[p.id];
@@ -167,7 +167,7 @@ export function renderSidebar() {
       ${
         routeReady('teams')
           ? `<div class="sgroup">
-        <div class="sgroup-h"><span>Teams</span><span class="sp"></span><button class="ibtn ibtn-xs" data-a="newTeam" data-tip="New team" aria-label="New team">${ic('plus', 14)}</button></div>
+        <div class="sgroup-h"><span>Teams</span><span class="sp"></span>${isAdmin() ? `<button class="ibtn ibtn-xs" data-a="newTeam" data-tip="New team" aria-label="New team">${ic('plus', 14)}</button>` : ''}</div>
         ${teamsList()
           .map(t => sItem('team', t.name, t.icon, { id: t.id }))
           .join('')}
@@ -219,7 +219,7 @@ export function renderTopbar() {
     <span class="sp"></span>
     <button class="topsearch" data-a="openPalette" aria-label="${routeReady('search') ? 'Search and commands' : 'Commands'}">${ic('search', 14)}<span class="lbltxt">${routeReady('search') ? 'Search or jump to…' : 'Jump to…'}</span><span class="kbd">${MOD}K</span></button>
     ${routeReady('notifications') ? `<button class="ibtn" data-a="go" data-r="notifications" data-tip="Notifications" aria-label="Notifications">${ic('bell', 16)}${D().notifs.some(n => !n.read) ? '<span style="position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)"></span>' : ''}</button>` : ''}
-    ${routeReady('tasks') ? `<button class="btn btn-secondary btn-sm" data-a="pop" data-pop="create" aria-haspopup="menu" aria-label="Create new">${ic('plus', 14)}<span class="hide-m">New</span>${ic('chevron-down', 12, 'hide-m')}</button>` : ''}
+    ${routeReady('tasks') && (canAddTo() || canCreateProject()) ? `<button class="btn btn-secondary btn-sm" data-a="pop" data-pop="create" aria-haspopup="menu" aria-label="Create new">${ic('plus', 14)}<span class="hide-m">New</span>${ic('chevron-down', 12, 'hide-m')}</button>` : ''}
     <button class="ibtn hide-m" data-a="pop" data-pop="user" aria-label="Account menu" style="width:auto;padding:0 2px">${av(D().me, 'md', false)}</button>
   </header>`;
 }

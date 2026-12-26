@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { partReady } from '../core/features.js';
 import { ST } from '../core/constants.js';
-import { D, mem, proj, task, visibleProjects } from '../core/store.js';
+import { D, canAddTo, canCreateProject, canEditTask, may, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 
 export function ctxMenu(p) {
   const I = (act, icon, label, extra = '', r = '') =>
@@ -11,6 +11,8 @@ export function ctxMenu(p) {
   if (p.ctx === 'task') {
     const t = task(p.id);
     if (!t) return '';
+    const favorite = I('toggleFavTask', 'star', t.fav ? 'Remove from favorites' : 'Add to favorites') + I('copyLink', 'link', 'Copy link');
+    if (!canEditTask(t)) return I('openTask', 'panel-right-open', 'Open') + sep + favorite;
     return (
       I('openTask', 'panel-right-open', 'Open') +
       I('editTask', 'pencil', 'Edit', '', 'E') +
@@ -21,8 +23,7 @@ export function ctxMenu(p) {
       I('ctxPrio', 'signal-high', 'Priority…') +
       I('ctxMove', 'folder-input', 'Move to project…') +
       sep +
-      I('toggleFavTask', 'star', t.fav ? 'Remove from favorites' : 'Add to favorites') +
-      I('copyLink', 'link', 'Copy link') +
+      favorite +
       I('dupTask', 'copy', 'Duplicate') +
       I('archiveTask', 'archive', 'Archive') +
       sep +
@@ -31,29 +32,35 @@ export function ctxMenu(p) {
   }
   if (p.ctx === 'project') {
     const pr = proj(p.id);
-    if (!pr) return '';
+    if (!pr || pr.locked) return '';
+    const full = may(pr, 'full');
     return (
       I('openProject', 'arrow-up-right', 'Open') +
       I('toggleFavProj', 'star', pr.fav ? 'Remove from favorites' : 'Add to favorites') +
-      I('editProject', 'pencil', 'Rename & edit') +
+      (full ? I('editProject', 'pencil', 'Rename & edit') : '') +
       (partReady('share') ? I('share', 'share-2', 'Share') : '') +
       I('copyLink', 'link', 'Copy link') +
-      I('dupProject', 'copy', 'Duplicate') +
+      (canCreateProject() ? I('dupProject', 'copy', 'Duplicate') : '') +
       sep +
       (visibleProjects().indexOf(pr) > 0 ? I('projUp', 'arrow-up', 'Move up in sidebar') : '') +
       (visibleProjects().indexOf(pr) < visibleProjects().length - 1 ? I('projDown', 'arrow-down', 'Move down in sidebar') : '') +
-      sep +
-      I('archiveProject', 'archive', pr.status === 'complete' ? 'Archive' : 'Archive project') +
-      I('delProject', 'trash-2', 'Delete project', 'danger')
+      (full
+        ? sep +
+          I('archiveProject', 'archive', pr.status === 'complete' ? 'Archive' : 'Archive project') +
+          I('delProject', 'trash-2', 'Delete project', 'danger')
+        : '')
     );
   }
   if (p.ctx === 'column') {
+    const can = canAddTo(projectFromKey(p.key));
     return (
       `<div class="mh">${ST[p.id].name}</div>` +
-      I('colAdd', 'plus', 'Add task') +
+      (can ? I('colAdd', 'plus', 'Add task') : '') +
       I('colCollapse', 'fold-horizontal', 'Collapse column') +
-      (p.id !== 'done' ? I('colDoneAll', 'check-check', 'Mark all as done') : I('colArchive', 'archive', 'Archive completed')) +
-      I('colSortPrio', 'arrow-down-wide-narrow', 'Sort by priority')
+      (can
+        ? (p.id !== 'done' ? I('colDoneAll', 'check-check', 'Mark all as done') : I('colArchive', 'archive', 'Archive completed')) +
+          I('colSortPrio', 'arrow-down-wide-narrow', 'Sort by priority')
+        : '')
     );
   }
   if (p.ctx === 'member') {
@@ -83,6 +90,7 @@ export function ctxMenu(p) {
     );
   }
   if (p.ctx === 'savedview') {
+    if (!may(proj(D().savedViews.find(v => v.id === p.vid)?.project), 'edit')) return '';
     return `<button class="mi" data-a="renameView" data-id="${p.vid}">${ic('pencil', 15)}Rename view</button><button class="mi danger" data-a="delView" data-id="${p.vid}">${ic('trash-2', 15)}Delete view</button>`;
   }
   return '';

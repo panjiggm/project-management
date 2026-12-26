@@ -3,8 +3,8 @@ import { TODAY, dayBucket, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { partReady } from '../core/features.js';
 import { STATUSES } from '../core/constants.js';
-import { D, TM, isOver, mem, pColor, progressOf, task, tasksOf } from '../core/store.js';
-import { av, avStack, empty, pStatus, stIcon } from '../ui/helpers.js';
+import { D, TM, isOver, may, mem, pColor, progressOf, task, tasksOf } from '../core/store.js';
+import { av, avStack, empty, pStatus, picker, stIcon } from '../ui/helpers.js';
 import { sortTasks } from '../shell/view-engine.js';
 import { actHtml, miniRow } from '../components/task-list.js';
 
@@ -20,11 +20,13 @@ export function projOverview(p) {
   const acts = D()
     .activity.filter(a => a.project === p.id)
     .slice(0, 6);
+  const full = may(p, 'full');
+  const can = may(p, 'edit');
   const daysLeft = diffD(parse(p.due), TODAY);
   return `<div class="page" style="max-width:1160px;padding-top:22px">
     <div class="grid2">
       <div class="stack">
-        <section class="panel"><div class="panel-h"><h2>About</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="editProject" data-id="${p.id}">${ic('pencil', 13)}Edit</button></div></div><div class="panel-b" style="font-size:14px;line-height:1.6;color:var(--text)">${p.desc ? esc(p.desc) : '<span class="faint">No description yet.</span>'}</div></section>
+        <section class="panel"><div class="panel-h"><h2>About</h2>${full ? `<div class="acts"><button class="btn btn-sm btn-ghost" data-a="editProject" data-id="${p.id}">${ic('pencil', 13)}Edit</button></div>` : ''}</div><div class="panel-b" style="font-size:14px;line-height:1.6;color:var(--text)">${p.desc ? esc(p.desc) : '<span class="faint">No description yet.</span>'}</div></section>
         <section class="panel"><div class="panel-h"><h2>Progress</h2><div class="acts"><span class="faint" style="font-size:12px">${ts.filter(t => t.status === 'done').length} of ${ts.length} tasks done</span></div></div>
           <div class="panel-b">
             <div class="row" style="align-items:baseline;gap:10px;margin-bottom:10px"><span style="font-size:30px;font-weight:600;letter-spacing:-.03em" class="num">${pr}%</span><span class="muted">${daysLeft >= 0 ? `${daysLeft} days until ${fmtDate(p.due)}` : `Ended ${fmtDate(p.due)}`}</span>${over.length ? `<span class="badge red">${ic('clock-alert', 11)}${over.length} overdue</span>` : ''}</div>
@@ -35,19 +37,19 @@ export function projOverview(p) {
       </div>
       <div class="stack">
         <section class="panel"><div class="panel-h"><h2>Details</h2></div><div class="panel-b"><dl class="kv">
-          <dt>${ic('circle-dot', 14)}Status</dt><dd><button class="pillbtn" data-a="pop" data-pop="pstatus" data-id="${p.id}">${pStatus(p.status)}</button></dd>
+          <dt>${ic('circle-dot', 14)}Status</dt><dd>${picker(full, { pop: 'pstatus', id: p.id }, pStatus(p.status))}</dd>
           <dt>${ic('user', 14)}Lead</dt><dd><span class="pillbtn">${av(p.lead, 'sm', false)}${esc(mem(p.lead)?.name)}</span></dd>
           ${partReady('teams') ? `<dt>${ic('users', 14)}Team</dt><dd><button class="pillbtn" data-a="go" data-r="team" data-id="${p.team}">${ic(TM[p.team].icon, 13)}${esc(TM[p.team].name)}</button></dd>` : ''}
           <dt>${ic('calendar', 14)}Start</dt><dd><span class="pillbtn num">${fmtDate(p.start, true)}</span></dd>
           <dt>${ic('flag', 14)}Due</dt><dd><span class="pillbtn num">${fmtDate(p.due, true)}</span></dd>
           ${partReady('members') ? `<dt>${ic('user-plus', 14)}Members</dt><dd><button class="pillbtn" data-a="share" data-id="${p.id}">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>` : ''}
         </dl></div></section>
-        <section class="panel"><div class="panel-h"><h2>Milestones</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="milestone" data-project="${p.id}">${ic('plus', 13)}Add</button></div></div><div class="panel-b">${
+        <section class="panel"><div class="panel-h"><h2>Milestones</h2>${can ? `<div class="acts"><button class="btn btn-sm btn-ghost" data-a="milestone" data-project="${p.id}">${ic('plus', 13)}Add</button></div>` : ''}</div><div class="panel-b">${
           p.milestones
             .toSorted((a, b) => (a.date === b.date ? a.name.localeCompare(b.name) : a.date > b.date ? 1 : -1))
             .map(m => {
               const n = diffD(parse(m.date), TODAY);
-              return `<button class="row" data-a="milestone" data-project="${p.id}" data-id="${m.id}" style="width:100%;text-align:left;height:32px;font-size:13px"><span style="width:9px;height:9px;transform:rotate(45deg);border-radius:2px;flex-shrink:0;margin:0 3px;background:${n < 0 ? 'var(--green)' : pColor(p)}"></span><span class="grow trunc ${n < 0 ? 'faint' : ''}">${esc(m.name)}</span><span class="num muted">${fmtDate(m.date)}</span></button>`;
+              return `<${can ? `button data-a="milestone" data-project="${p.id}" data-id="${m.id}"` : 'div'} class="row" style="width:100%;text-align:left;height:32px;font-size:13px"><span style="width:9px;height:9px;transform:rotate(45deg);border-radius:2px;flex-shrink:0;margin:0 3px;background:${n < 0 ? 'var(--green)' : pColor(p)}"></span><span class="grow trunc ${n < 0 ? 'faint' : ''}">${esc(m.name)}</span><span class="num muted">${fmtDate(m.date)}</span></${can ? 'button' : 'div'}>`;
             })
             .join('') || '<span class="faint">No milestones yet</span>'
         }</div></section>

@@ -4,7 +4,7 @@ import { ic } from '../core/icons.js';
 import { partReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
 import { S, TM, canSee, lastActive, mem, progressOf, tasksOf, visibleProjects } from '../core/store.js';
-import { av, avStack, empty, pIcon, pStatus, progBar } from '../ui/helpers.js';
+import { av, avStack, empty, newProjectBtn, noProjects, pIcon, pStatus, progBar } from '../ui/helpers.js';
 
 export function projectCard(p) {
   const ts = tasksOf(p.id);
@@ -29,8 +29,7 @@ export function pageProjects() {
   ps.sort((a, b) => (sorter(a) > sorter(b) ? 1 : -1));
   const view = u.projView;
   let body;
-  if (!visibleProjects().length)
-    body = `<div class="panel">${empty('folder-kanban', 'No projects yet', 'Create your first project to start organizing your work.', `<button class="btn btn-primary btn-sm" data-a="newProject">${ic('plus', 14)}Create project</button>`)}</div>`;
+  if (!visibleProjects().length) body = `<div class="panel">${noProjects('Create your first project to start organizing your work.')}</div>`;
   else if (!ps.length)
     body = `<div class="panel">${empty('search-x', 'No results found', 'No projects match your search or filters. Try a different term.', `<button class="btn btn-secondary btn-sm" data-a="clearProjFilters">Clear filters</button>`)}</div>`;
   else if (view === 'grid') body = `<div class="pgrid">${ps.map(projectCard).join('')}</div>`;
@@ -52,7 +51,7 @@ export function pageProjects() {
       .join('')}
     </tbody></table></div>`;
   return `<div class="page wide">
-    <div class="ph"><div><h1>Projects</h1><p>${visibleProjects().filter(p => p.status !== 'complete').length} active · ${visibleProjects().filter(p => p.status === 'complete').length} completed</p></div><div class="acts"><button class="btn btn-primary" data-a="newProject">${ic('plus', 14)}New project</button></div></div>
+    <div class="ph"><div><h1>Projects</h1><p>${visibleProjects().filter(p => p.status !== 'complete').length} active · ${visibleProjects().filter(p => p.status === 'complete').length} completed</p></div><div class="acts">${newProjectBtn()}</div></div>
     <div class="row" style="margin-bottom:16px;flex-wrap:wrap;gap:8px">
       <div class="inwrap">${ic('search', 13)}<input class="input search-sm" id="proj-q" data-in="projQ" placeholder="Search projects" value="${esc(u.projQ || '')}" aria-label="Search projects"></div>
       <select class="select" style="height:26px;width:auto;font-size:12px" data-in="projStatus" aria-label="Filter by status"><option value="all">All statuses</option>${Object.entries(

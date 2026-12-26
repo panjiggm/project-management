@@ -600,6 +600,10 @@
 .pillbtn:hover {
   background: var(--surface-2);
 }
+.pillbtn.ro {
+  cursor: default;
+  background: none;
+}
 .pillbtn.empty {
   color: var(--text-3);
 }

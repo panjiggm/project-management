@@ -150,6 +150,15 @@ it('moves a new task out of a project that became private', () => {
   expect(said()).toBe('You no longer have access to that project. Your new task goes to “Project MA” now.');
 });
 
+it('moves a new task out of a project that they may only view now', () => {
+  Object.assign(S.ui, { modals: [{ type: 'task' }], form: { title: 'Half written', project: 'p1', assignee: 'm2' } });
+  Object.assign(proj('p2'), { access: 'private', members: ['m1'] });
+  proj('p1').perm = 'view';
+  onElsewhere([], before());
+  expect(S.ui.form).toMatchObject({ project: 'p2', assignee: null });
+  expect(said()).toBe('You can no longer add tasks to that project. Your new task goes to “Project MA” now.');
+});
+
 it('closes the dialog of a new task when no project is left', () => {
   Object.assign(S.ui, { modals: [{ type: 'task' }], form: { title: '', project: 'p1' } });
   S.data.projects = S.data.projects.filter(p => p.id === 'p1');
