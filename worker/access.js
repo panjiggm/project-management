@@ -1,5 +1,6 @@
-import { eq } from 'drizzle-orm';
-import { workspace } from './db/schema.js';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { inList } from './db/index.js';
+import { member, project, projectMember, task, workspace } from './db/schema.js';
 import { ApiError } from './http.js';
 import { membershipsOf } from './memberships.js';
 
@@ -24,3 +25,57 @@ export async function requireMembership(c, next) {
   c.set('membership', found);
   await next();
 }
+
+/* ---------- looking things up for a command ----------
+   Something that doesn't exist, was deleted, or belongs to another workspace gives the same answer. */
+const missing = what => new ApiError(404, 'NOT_FOUND', `That ${what} was deleted or you no longer have access to it.`);
+const forbidden = () => new ApiError(403, 'FORBIDDEN', "You don't have permission to do that.");
+
+export function requireCanCreate({ membership: { role }, permCreate }) {
+  if (role === 'guest' || (role === 'member' && !permCreate)) throw forbidden();
+}
+
+export async function findMember({ db, membership }, id) {
+  const [found] = await db
+    .select()
+    .from(member)
+    .where(and(eq(member.workspaceId, membership.id), eq(member.id, id), eq(member.status, 'active')));
+  if (!found) throw missing('person');
+  return found;
+}
+
+const withPerm = (membership, rows) => rows.map(row => ({ ...row, may: effectivePerm(membership, row.project, row.perm) })).filter(row => row.may);
+
+/* deleted: true finds only deleted projects, to bring them back. */
+export async function findProject({ db, membership }, id, needed, { deleted = false } = {}) {
+  const rows = await db
+    .select({ project, perm: projectMember.perm })
+    .from(project)
+    .leftJoin(projectMember, and(eq(projectMember.projectId, project.id), eq(projectMember.memberId, membership.memberId)))
+    .where(and(eq(project.workspaceId, membership.id), eq(project.id, id), deleted ? isNotNull(project.deletedAt) : isNull(project.deletedAt)));
+  const [found] = withPerm(membership, rows);
+  if (!found) throw missing('project');
+  if (!atLeast(found.may, needed)) throw forbidden();
+  return found.project;
+}
+
+/* The tasks in the order of "ids". One that can't be found stops the whole command. */
+export async function findTasks({ db, membership }, ids, needed, { deleted = false } = {}) {
+  if (!ids.length) return [];
+  const rows = await db
+    .select({ task, project, perm: projectMember.perm })
+    .from(task)
+    .innerJoin(project, eq(project.id, task.projectId))
+    .leftJoin(projectMember, and(eq(projectMember.projectId, project.id), eq(projectMember.memberId, membership.memberId)))
+    .where(
+      and(eq(task.workspaceId, membership.id), inList(task.id, ids), isNull(project.deletedAt), deleted ? isNotNull(task.deletedAt) : isNull(task.deletedAt)),
+    );
+  const found = new Map(withPerm(membership, rows).map(row => [row.task.id, row]));
+  return ids.map(id => {
+    const row = found.get(id);
+    if (!row) throw missing('task');
+    if (!atLeast(row.may, needed)) throw forbidden();
+    return row.task;
+  });
+}
+export const findTask = async (ctx, id, needed, opt) => (await findTasks(ctx, [id], needed, opt))[0];

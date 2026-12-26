@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { effectivePerm } from '../access.js';
-import { getDb } from '../db/index.js';
+import { getDb, inList } from '../db/index.js';
 import {
   activity,
   favorite,
@@ -17,8 +17,6 @@ import {
   taskLabel,
 } from '../db/schema.js';
 
-/* D1 allows 100 values per query, so a list of ids travels as one JSON value. */
-export const inList = (column, list) => sql`${column} in (select value from json_each(${JSON.stringify(list)}))`;
 export const ACTIVITY_LIMIT = 200;
 const asInserted = asc(sql`rowid`);
 

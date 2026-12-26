@@ -39,3 +39,29 @@ export async function insertTask(ws, projectId, values = {}) {
     .values({ id, workspaceId: ws.id, projectId, key: `T-${++n}`, title: 'A task', position: n, createdBy: ws.memberId, ...values });
   return id;
 }
+
+/* Sends a command the way the browser does. Also returns the payload, so a test can send the same one again. */
+export async function cmd(ws, type, payload, id = crypto.randomUUID()) {
+  const { status, json } = await api(`/api/w/${ws.slug}/commands`, { method: 'POST', cookie: ws.cookie, body: { id, type, payload } });
+  return { status, json, payload };
+}
+export const aProject = (ws, values = {}) => ({
+  id: crypto.randomUUID(),
+  name: 'Website Redesign',
+  desc: '',
+  icon: 'globe',
+  color: 'blue',
+  lead: ws.memberId,
+  start: '2026-12-26',
+  due: '2027-01-25',
+  template: 'blank',
+  ...values,
+});
+/* Every row of every app table, to prove that nothing changed. */
+export async function everything() {
+  const { results } = await env.DB.prepare(
+    "select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '_cf_%' and name not in ('d1_migrations', 'session', 'rate_limit', 'verification')",
+  ).all();
+  const rows = await env.DB.batch(results.map(t => env.DB.prepare(`select * from "${t.name}"`)));
+  return Object.fromEntries(results.map((t, i) => [t.name, rows[i].results]));
+}
