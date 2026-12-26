@@ -159,6 +159,7 @@ export function reset(S) {
     composer: null,
     editCell: null,
     sel: new Set(),
+    asked: new Set(),
     errors: {},
     subOpen: null,
   });

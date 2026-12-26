@@ -61,6 +61,7 @@ import './actions/teams.js';
 import './actions/subtasks.js';
 import './actions/archive.js';
 import './actions/people.js';
+import './actions/sharing.js';
 import './actions/rights.js';
 import { S, D } from './core/store.js';
 import { A } from './actions/actions.js';

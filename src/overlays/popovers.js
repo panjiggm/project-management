@@ -3,7 +3,23 @@ import { PROTOTYPE, partReady, routeReady, settingReady } from '../core/features
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { LABELS, PRIOS, PSTAT, STATUSES, REACTIONS } from '../core/constants.js';
-import { D, S, allTasks, assignable, canAddTo, canCreateProject, canEditTask, editableProjects, isAdmin, me, mem, pColor, proj, task } from '../core/store.js';
+import {
+  D,
+  S,
+  allTasks,
+  assignable,
+  canAddTo,
+  canCreateProject,
+  canEditTask,
+  editableProjects,
+  isAdmin,
+  me,
+  mem,
+  offered,
+  pColor,
+  proj,
+  task,
+} from '../core/store.js';
 import { av, avStack, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { FIELDS, viewOf } from '../shell/view-engine.js';
@@ -219,7 +235,7 @@ export function popHtml(p) {
         )
         .join(
           '',
-        )}<div class="msep"></div><button class="mi" data-a="newWorkspace">${ic('plus', 15)}Create workspace</button>${settingReady('workspace') ? `<button class="mi" data-a="go" data-r="settings" data-sec="workspace">${ic('settings', 15)}Workspace settings</button>` : ''}${routeReady('members') && isAdmin() ? `<button class="mi" data-a="invite">${ic('user-plus', 15)}Invite members</button>` : ''}<div class="msep"></div><button class="mi" data-a="signOut">${ic('log-out', 15)}Sign out</button>`;
+        )}<div class="msep"></div><button class="mi" data-a="newWorkspace">${ic('plus', 15)}Create workspace</button>${settingReady('workspace') && offered('workspace') ? `<button class="mi" data-a="go" data-r="settings" data-sec="workspace">${ic('settings', 15)}Workspace settings</button>` : ''}${routeReady('members') && isAdmin() ? `<button class="mi" data-a="invite">${ic('user-plus', 15)}Invite members</button>` : ''}<div class="msep"></div><button class="mi" data-a="signOut">${ic('log-out', 15)}Sign out</button>`;
       style = 'width:260px';
       break;
     case 'user':

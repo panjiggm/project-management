@@ -1,5 +1,5 @@
 /* ---------- the browser's address and history ---------- */
-import { D, S, proj } from '../core/store.js';
+import { D, S, lockedProjects, proj } from '../core/store.js';
 import { parsePath, pathFor, safeNext } from './routes.js';
 
 /* Links name a project by its key. The app itself uses its id. */
@@ -11,7 +11,10 @@ const taskAt = key => D().tasks.find(t => same(t.key, key)) ?? D().tasks.find(t 
 export function pageAt({ route, params }) {
   if (route === 'task') {
     const t = taskAt(params.key);
-    return t ? { route: 'project', params: { id: t.project, tab: S.prefs.defaultTab || 'board' }, drawer: t.id } : { route: 'notfound', params: {} };
+    if (t) return { route: 'project', params: { id: t.project, tab: S.prefs.defaultTab || 'board' }, drawer: t.id };
+    // The server doesn't tell whether there is such a task in a closed project, but they can ask to be let in.
+    const closed = lockedProjects().find(p => same(p.key, params.key.replace(/-\d+$/, '')));
+    return closed ? { route: 'project', params: { id: closed.id, tab: 'board' } } : { route: 'notfound', params: {} };
   }
   if (route !== 'project') return { route, params };
   const { key, tab = 'board' } = params;

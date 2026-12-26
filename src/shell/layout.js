@@ -3,7 +3,22 @@ import { MOD, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { partReady, routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
-import { D, S, allTasks, canAddTo, canCreateProject, isAdmin, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
+import {
+  D,
+  S,
+  allTasks,
+  canAddTo,
+  canCreateProject,
+  isAdmin,
+  lockedProjects,
+  mem,
+  offered,
+  pColor,
+  proj,
+  team,
+  teamsList,
+  visibleProjects,
+} from '../core/store.js';
 import { av } from '../ui/helpers.js';
 import { ROUTE_NAMES } from './routes.js';
 import { skeleton } from './skeletons.js';
@@ -82,7 +97,7 @@ export function renderPage() {
 }
 
 export function sItem(route, label, icon, opt = {}) {
-  if (!routeReady(route)) return '';
+  if (!routeReady(route) || !offered(route)) return '';
   const on = S.ui.route === route && (!opt.id || S.ui.params.id === opt.id);
   return `<button class="sitem ${on ? 'on' : ''}" data-a="${opt.act || 'go'}" data-r="${route}" ${opt.id ? `data-id="${opt.id}"` : ''} ${S.ui.collapsed ? `data-tip="${esc(label)}" data-tip-pos="right"` : ''} ${on ? 'aria-current="page"' : ''}>${ic(icon, 16)}<span class="trunc">${esc(label)}</span>${opt.ct ? `<span class="ct ${opt.dot ? 'dotc' : ''}">${opt.ct}</span>` : ''}${opt.kbd ? `<span class="ct hide-m"><kbd>${opt.kbd}</kbd></span>` : ''}</button>`;
 }
@@ -160,12 +175,18 @@ export function renderSidebar() {
           </div>`;
           })
           .join('')}
+        ${lockedProjects()
+          .map(
+            p =>
+              `<button class="sitem ${inProj === p.id ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" ${u.collapsed ? `data-tip="${esc(p.name)}" data-tip-pos="right"` : ''}>${ic('lock', 14)}<span class="trunc faint">${esc(p.name)}</span></button>`,
+          )
+          .join('')}
         ${sItem('archive', 'Archive', 'archive', { ct: D().tasks.filter(t => t.archived).length + D().projects.filter(p => p.archived).length || '' })}
       </div>`
           : ''
       }
       ${
-        routeReady('teams')
+        routeReady('teams') && offered('teams')
           ? `<div class="sgroup">
         <div class="sgroup-h"><span>Teams</span><span class="sp"></span>${isAdmin() ? `<button class="ibtn ibtn-xs" data-a="newTeam" data-tip="New team" aria-label="New team">${ic('plus', 14)}</button>` : ''}</div>
         ${teamsList()

@@ -103,7 +103,7 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
       routes.filter(r => HIDDEN.includes(r)),
       path,
     ).toEqual([]);
-    await expect(page.locator('[data-a=share],[data-a=newTeam],[data-tab=files],[data-k=drawerTab],[data-in=uploadFiles]'), path).toHaveCount(0);
+    await expect(page.locator('[data-a=newTeam],[data-tab=files],[data-k=drawerTab],[data-in=uploadFiles]'), path).toHaveCount(0);
   }
 });
 

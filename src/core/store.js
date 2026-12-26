@@ -2,6 +2,7 @@
 import { TODAY, diffD, iso, parse } from './utils.js';
 import { PCOLORS } from './constants.js';
 import { atLeast } from '../../shared/perms.js';
+import { notForGuests } from './features.js';
 import { syncPrefs } from '../sync/prefs.js';
 
 export const DEFAULT_PREFS = {
@@ -50,6 +51,7 @@ export const S = {
     loading: false,
     saving: 'ok', // or 'offline' or 'server', while changes can't be saved
     sel: new Set(),
+    asked: new Set(), // closed projects this person asked to be let into
     online: new Set(), // members with this workspace open; empty while we aren't connected ourselves
     composer: null,
     editCell: null,
@@ -133,6 +135,8 @@ export const editableProjects = () => visibleProjects().filter(p => may(p, 'edit
 /* Without a project: whether there is any that they can add a task to. */
 export const canAddTo = id => (id ? may(proj(id), 'edit') : editableProjects().length > 0);
 export const isAdmin = () => ['Owner', 'Admin'].includes(me()?.role);
+/* Whether to show the way to a page or a settings section. */
+export const offered = name => !(me()?.role === 'Guest' && notForGuests.includes(name));
 export const canCreateProject = () => isAdmin() || (me()?.role === 'Member' && D().ws.permCreate);
 export const canInviteTo = p => may(p, 'full') && (isAdmin() || (me()?.role === 'Member' && D().ws.permGuests));
 /* The project that a list of tasks is about: 'p:<project>', 'sv:<saved view>', or a page with tasks of every project. */

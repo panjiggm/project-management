@@ -78,7 +78,7 @@ beforeEach(() => {
   S.views = {};
   S.recent = [EVIL];
   Object.assign(S.ui, structuredClone(calm), {
-    ...{ boot: 'ready', searchQ: EVIL, projQ: '', drafts: { t4: EVIL }, openTasks: { t1: true, t3: true }, expanded: { p1: true }, shareQ: '', openGroups: {} },
+    ...{ boot: 'ready', searchQ: EVIL, projQ: '', drafts: { t4: EVIL }, openTasks: { t1: true, t3: true }, expanded: { p1: true }, openGroups: {} },
     ...{ devices: [{ id: EVIL, userAgent: EVIL, ip: EVIL, signedInAt: Date.now(), current: false }], inboxSel: 'n1' },
   });
 });
@@ -167,7 +167,8 @@ describe('on top of a page', () => {
 
   const file = () => D().files[0];
   it.each([
-    ['share', () => ({ id: 'p1' })],
+    ['share', () => ({ id: 'p1', q: EVIL, err: EVIL, level: 'edit' })],
+    ['share', () => ((D().projects[0].perm = 'view'), { id: 'p1', q: '', level: 'edit' })],
     ['invite', () => ((S.ui.errors = { invite: EVIL }), (S.ui.inviteDraft = EVIL), {})],
     ['confirm', () => ({ title: EVIL, body: '', ok: EVIL, needs: EVIL })],
     ['prompt', () => ({ title: EVIL, label: EVIL, value: EVIL })],

@@ -38,7 +38,7 @@ export function ctxMenu(p) {
       I('openProject', 'arrow-up-right', 'Open') +
       I('toggleFavProj', 'star', pr.fav ? 'Remove from favorites' : 'Add to favorites') +
       (full ? I('editProject', 'pencil', 'Rename & edit') : '') +
-      (partReady('share') ? I('share', 'share-2', 'Share') : '') +
+      (partReady('share') ? I('share', full ? 'share-2' : 'users', full ? 'Share' : 'People in the project') : '') +
       I('copyLink', 'link', 'Copy link') +
       (canCreateProject() ? I('dupProject', 'copy', 'Duplicate') : '') +
       sep +

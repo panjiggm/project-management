@@ -5,7 +5,7 @@ import { LIMITS } from '../../shared/limits.js';
 import { ago, dOff, esc, fmtDate } from '../core/utils.js';
 import { deviceName } from '../core/device.js';
 import { ic, wsLogo } from '../core/icons.js';
-import { D, S, isAdmin, may, me } from '../core/store.js';
+import { D, S, isAdmin, may, me, offered } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
 import { inviteBtn, permsTable, roleHtml, statusHtml, teamsGrid } from './members.js';
 import { ferr, formError, icls } from './auth.js';
@@ -86,7 +86,7 @@ export function pageSettings() {
   const sec = S.ui.params.sec || S.ui.settings || 'appearance';
   const title = SET_NAV.flatMap(g => g[1]).find(x => x[0] === sec) || ['appearance', 'Appearance'];
   return `<div class="set">
-    <nav class="set-nav" aria-label="Settings">${SET_NAV.map(([g, items]) => [g, items.filter(([k]) => settingReady(k))])
+    <nav class="set-nav" aria-label="Settings">${SET_NAV.map(([g, items]) => [g, items.filter(([k]) => settingReady(k) && offered(k))])
       .filter(([, items]) => items.length)
       .map(
         ([g, items]) =>

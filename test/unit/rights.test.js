@@ -10,7 +10,7 @@ vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api
 vi.stubGlobal('window', globalThis);
 const { D, S, canEditTask, proj, task } = await import('../../src/core/store.js');
 const { A, BLUR, DBL, KEY, updateTasks } = await import('../../src/actions/actions.js');
-for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'drag-drop', 'rights']) await import(`../../src/actions/${name}.js`);
+for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'sharing', 'drag-drop', 'rights']) await import(`../../src/actions/${name}.js`);
 const { commands } = await import('../../src/overlays/palette.js');
 const { renderShell } = await import('../../src/shell/layout.js');
 const { drawerHtml } = await import('../../src/overlays/drawer.js');
@@ -87,7 +87,20 @@ const EDIT = [
 const FULL = ['pop:pstatus', 'editProject', 'archiveProject', 'delProject', 'restoreProject'];
 const CREATE = ['newProject', 'dupProject'];
 const READ = [
-  ...['openTask', 'openSub', 'closeSub', 'subNav', 'expandRow', 'closeDrawer', 'toggleDrawerFull', 'toggleFavTask', 'toggleFavProj', 'copyLink', 'ctxBtn'],
+  ...[
+    'openTask',
+    'openSub',
+    'closeSub',
+    'subNav',
+    'expandRow',
+    'share',
+    'closeDrawer',
+    'toggleDrawerFull',
+    'toggleFavTask',
+    'toggleFavProj',
+    'copyLink',
+    'ctxBtn',
+  ],
   ...['go', 'goTasks', 'goFilteredList', 'openProject', 'projUp', 'projDown', 'set', 'setViewMode', 'sortBy', 'toggleGroup', 'toggleCol', 'colCollapse'],
   ...['clearFilters', 'clearSel', 'calNav', 'tlToday', 'toggleSide', 'openMnav', 'toggleExpand', 'openPalette', 'skipToContent', 'closeMnav', 'back'],
   ...['ws', 'help', 'user', 'filter', 'sort', 'group', 'cols', 'daylist', 'create'].map(p => `pop:${p}`),

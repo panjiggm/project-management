@@ -52,6 +52,9 @@ guard(
   () => canCreateProject() || (me().role === 'Guest' ? "Guests can't create projects." : 'Only admins can create projects here.'),
 );
 
+guard(A, ['shareAdd', 'shareInvite'], () => onProject(S.ui.modals.at(-1).id, 'full'));
+guard(IN, ['sharePerm', 'shareAccess'], el => onProject(el.dataset.id, 'full') || (render(), false));
+
 const ADMINS = 'Only admins can do that.';
 guard(A, ['invite', 'submitInvite', 'resendInvite', 'copyInviteLink', 'setRole', 'removeMember', 'wsColor', 'saveWorkspace'], () => isAdmin() || ADMINS);
 // The switch has already moved, so it has to be drawn again.

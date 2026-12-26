@@ -37,4 +37,4 @@ it.each([
 ])('the settings section %s is ready', s => expect(settingReady(s)).toBe(true));
 it.each(['plan', 'payment', 'invoices', '2fa', 'teams', 'nope'])('the settings section %s is not ready', s => expect(settingReady(s)).toBe(false));
 it.each(['invite', 'members'])('%s are ready', p => expect(partReady(p)).toBe(true));
-it.each(['comments', 'files', 'share', 'teams'])('%s are not ready', p => expect(partReady(p)).toBe(false));
+it.each(['comments', 'files', 'teams'])('%s are not ready', p => expect(partReady(p)).toBe(false));

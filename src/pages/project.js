@@ -67,9 +67,13 @@ export function pageProject() {
         <div class="row" style="gap:4px">
           ${
             partReady('share')
-              ? `<button class="row" data-a="share" data-id="${p.id}" aria-label="Members" style="gap:0">${avStack(p.members, 5, 'md')}</button>
+              ? `<button class="row" data-a="share" data-id="${p.id}" aria-label="People in the project" style="gap:0">${avStack(p.members, 5, 'md')}</button>${
+                  full
+                    ? `
           <button class="ibtn ibtn-sm" data-a="share" data-id="${p.id}" data-tip="Add member" aria-label="Add member">${ic('user-plus', 15)}</button>
           <button class="btn btn-secondary btn-sm hide-m" data-a="share" data-id="${p.id}">${ic('share-2', 13)}Share</button>`
+                    : ''
+                }`
               : ''
           }
           ${full ? `<button class="ibtn ibtn-sm" data-a="editProject" data-id="${p.id}" data-tip="Project settings" aria-label="Project settings">${ic('settings', 15)}</button>` : ''}

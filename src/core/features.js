@@ -25,7 +25,10 @@ const SETTINGS = new Set([
   'permissions',
 ]);
 /* Parts of pages that are ready themselves: comments, files, share, invite, teams, members. */
-const PARTS = new Set(['invite', 'members']);
+const PARTS = new Set(['invite', 'members', 'share']);
+
+/* Pages about people. A guest only knows the people in their own projects. */
+export const notForGuests = ['members', 'teams', 'team', 'permissions', 'workspace'];
 
 export const routeReady = route => ROUTES.has(route);
 export const settingReady = sec => SETTINGS.has(sec);

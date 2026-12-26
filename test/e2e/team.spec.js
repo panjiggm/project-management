@@ -152,3 +152,85 @@ test('explains an old invitation', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Go to Home' }).click();
   await expect(page).toHaveURL('/basi');
 });
+
+const share = page => page.locator('.modal', { hasText: 'Share “' });
+
+test('opens a private project for someone', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'rahasia', { projects: [{ name: 'Payroll' }], tasks: [{ title: 'Count beans' }] });
+  await owner.command('project.setAccess', { id: owner.projects[0], access: 'private' });
+  const sari = await joined(browser, request, owner, { email: 'sari-rahasia@e2e.test' });
+  await sari.page.goto('/rahasia/projects');
+  await sari.page.locator('.content').getByText('Payroll').click();
+  await sari.page.getByRole('button', { name: 'Request access' }).click();
+  await expect(sari.page.getByRole('button', { name: 'Requested' })).toBeDisabled();
+
+  await page.goto('/rahasia/project/PAY/board');
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await share(page).getByLabel('Add people').pressSequentially('sari');
+  await share(page)
+    .getByRole('button', { name: /Sari Dewi/ })
+    .click();
+  await expect(toast(page, 'Sari Dewi can now edit Payroll')).toBeVisible();
+  await expect(sari.page.locator('.kcard')).toContainText('Count beans');
+  sari.check();
+});
+
+test('a shared link to a private project asks for access', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'tautan', { projects: [{ name: 'Payroll' }], tasks: [{ title: 'Count beans' }] });
+  await owner.command('project.setAccess', { id: owner.projects[0], access: 'private' });
+  const sari = await joined(browser, request, owner, { email: 'sari-tautan@e2e.test' });
+  for (const path of ['project/PAY/list', 'task/PAY-1']) {
+    await sari.page.goto('/tautan/' + path);
+    await expect(sari.page.getByRole('heading', { name: "You don't have access" })).toBeVisible();
+    await expect(sari.page.getByRole('button', { name: 'Request access' })).toBeVisible();
+    await expect(sari.page.getByText('Count beans')).toHaveCount(0);
+  }
+  sari.check();
+});
+
+test('closes a project that is no longer shared', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'dicabut', { projects: [{ name: 'Payroll' }], tasks: [{ title: 'Count beans' }] });
+  const [id] = owner.projects;
+  await owner.command('project.setAccess', { id, access: 'private' });
+  const sari = await joined(browser, request, owner, { email: 'sari-dicabut@e2e.test' });
+  await owner.command('project.addMember', { id, member: sari.me, perm: 'edit' });
+  await sari.page.goto('/dicabut/task/PAY-1');
+  await expect(sari.page.locator('.drawer')).toContainText('Count beans');
+
+  await page.goto('/dicabut/project/PAY/board');
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await share(page).getByRole('button', { name: 'Permission for Sari Dewi' }).click();
+  await page.getByRole('option', { name: 'Remove from project' }).click();
+  await expect(toast(page, 'Removed Sari Dewi')).toBeVisible();
+  await expect(sari.page.locator('.drawer')).toHaveCount(0);
+  await expect(sari.page.getByRole('heading', { name: "You don't have access" })).toBeVisible();
+  sari.check();
+});
+
+test('a guest sees only their project', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'tamu', {
+    projects: [{ name: 'Website' }, { name: 'Payroll' }],
+    tasks: [{ title: 'Paint beans' }, { title: 'Count beans', project: 1 }],
+  });
+  await page.goto('/tamu/project/WEB/board');
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await share(page).getByLabel('Add people').fill('tamu-1@e2e.test');
+  await share(page).getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(toast(page, 'Invitation sent to tamu-1@e2e.test')).toBeVisible();
+
+  const guest = await joined(browser, request, owner, { email: 'tamu-2@e2e.test', role: 'guest', project: owner.projects[0], perm: 'comment' });
+  await guest.page.goto('/tamu');
+  const side = guest.page.getByRole('navigation', { name: 'Main' });
+  await expect(side).toContainText('Website');
+  await expect(side).not.toContainText('Payroll');
+  await expect(side.getByRole('button', { name: /Members|Teams/ })).toHaveCount(0);
+  await guest.page.keyboard.press('ControlOrMeta+k');
+  await guest.page.getByRole('combobox').fill('beans');
+  await expect(guest.page.getByRole('option', { name: /Paint beans/ })).toBeVisible();
+  await expect(guest.page.getByRole('option', { name: /Count beans/ })).toHaveCount(0);
+  await guest.page.goto('/tamu/search?q=beans');
+  await expect(guest.page.locator('.content')).not.toContainText('Count beans');
+  await guest.page.goto('/tamu/project/PAY/board');
+  await expect(guest.page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  guest.check();
+});

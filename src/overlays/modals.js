@@ -3,10 +3,11 @@ import { partReady, routeReady } from '../core/features.js';
 import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PICONS } from '../core/constants.js';
-import { D, S, mem, pColor, proj, task, teamsList } from '../core/store.js';
+import { D, S, canSee, may, mem, pColor, proj, task, teamsList } from '../core/store.js';
 import { FT, av, filePrev, lbl, prPill, stPill } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { LIMITS } from '../../shared/limits.js';
+import { LEVELS } from '../../shared/perms.js';
 import { TEMPLATES } from '../../shared/templates.js';
 import { teamModal } from '../features/teams.js';
 
@@ -148,45 +149,59 @@ export function projectModal(m, H) {
   </form>
   <div class="modal-f"><span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="submitProject">${m.edit ? 'Save changes' : 'Create project'}</button></div>`;
 }
-export const PERMS = ['Can view', 'Can comment', 'Can edit', 'Full access'];
+const LEVEL_NAMES = { view: 'Can view', comment: 'Can comment', edit: 'Can edit', full: 'Full access' };
+/* A guest can comment at most. */
+const levelsFor = role => (role === 'Guest' ? LEVELS.slice(0, 2) : LEVELS);
+export const levelFor = (role, wanted) => (levelsFor(role).includes(wanted) ? wanted : 'comment');
+const levelOptions = (levels, now) => levels.map(l => `<option value="${l}" ${l === now ? 'selected' : ''}>${LEVEL_NAMES[l]}</option>`).join('');
+
+/* Someone who can't manage the project sees who is in it, and no more. */
 export function shareModal(m, H) {
   const p = proj(m.id);
-  p.perms = p.perms || {};
-  p.access = p.access || 'workspace';
-  return `${H(`Share “${esc(p.name)}”`)}
-  <div class="modal-b">
-    <form class="row" style="gap:6px" data-submit="shareInvite"><div class="grow"><label class="sr" for="share-in">Invite by email</label><input class="input" id="share-in" placeholder="Add people by name or email" value="${esc(S.ui.shareQ || '')}" data-in="shareQ" autofocus></div>
-      <select class="select" id="share-perm" style="width:132px" aria-label="Permission">${PERMS.map(x => `<option ${x === 'Can edit' ? 'selected' : ''}>${x}</option>`).join('')}</select>
+  if (!canSee(p)) return H('Share');
+  const can = may(p, 'full');
+  const q = m.q.trim().toLowerCase();
+  const found = q ? D().members.filter(x => !p.members.includes(x.id) && (x.name.toLowerCase().includes(q) || x.email.toLowerCase().includes(q))) : [];
+  const guestLevel = LEVEL_NAMES[levelFor('Guest', m.level)].toLowerCase();
+  const people = [...p.members].sort((a, b) => (b === p.lead) - (a === p.lead));
+  const add = `<form class="row" style="gap:6px;align-items:flex-start" data-submit="shareInvite"><div class="grow"><label class="sr" for="share-in">Add people</label><input class="input ${m.err ? 'is-error' : ''}" id="share-in" placeholder="Add people by name or email" value="${esc(m.q)}" data-in="shareQ" autocomplete="off" aria-describedby="share-err" autofocus>${m.err ? `<span class="err" id="share-err" role="alert">${ic('circle-alert', 12)}${esc(m.err)}</span>` : ''}</div>
+      <select class="select" id="share-perm" style="width:132px" data-in="shareLevel" aria-label="Permission">${levelOptions(LEVELS, m.level)}</select>
       <button class="btn btn-primary" data-a="shareInvite" type="button">Invite</button></form>
     ${
-      S.ui.shareQ
+      q && !m.err
         ? `<div class="panel" style="padding:4px">${
-            D()
-              .members.filter(
-                x => !p.members.includes(x.id) && (x.name.toLowerCase().includes(S.ui.shareQ.toLowerCase()) || x.email.includes(S.ui.shareQ.toLowerCase())),
-              )
+            found
               .map(
                 x =>
-                  `<button class="mi" data-a="shareAdd" data-id="${p.id}" data-mid="${x.id}">${av(x.id, 'sm', false)}${esc(x.name)}<span class="r">${esc(x.email)}</span></button>`,
+                  `<button class="mi" data-a="shareAdd" data-mid="${x.id}">${av(x.id, 'sm', false)}${esc(x.name)}<span class="r">${x.role === 'Guest' ? `Guest · ${guestLevel}` : esc(x.email)}</span></button>`,
               )
               .join('') ||
-            `<div class="mi faint" style="cursor:default">${S.ui.shareQ.includes('@') ? `Press Invite to send an invitation to ${esc(S.ui.shareQ)}` : 'No matching members — enter an email to invite someone new'}</div>`
+            `<div class="mi faint" style="cursor:default;height:auto;white-space:normal">${q.includes('@') ? `Invite ${esc(q)} as a guest who ${guestLevel}. They only see this project.` : 'No one else here has that name. Enter an email address to invite someone new.'}</div>`
           }</div>`
         : ''
-    }
-    <div><div class="eyebrow" style="margin-bottom:4px">People with access</div>
-      ${p.members
-        .map(id => {
-          const x = mem(id);
-          if (!x) return '';
-          const perm = id === p.lead ? 'Full access' : p.perms[id] || (x.role === 'Guest' ? 'Can comment' : 'Can edit');
-          return `<div class="row" style="height:44px">${av(id, 'md', false)}<div class="grow"><div style="font-weight:500;font-size:13px">${esc(x.name)}${id === D().me ? ' <span class="faint" style="font-weight:400">(you)</span>' : ''}</div><div class="faint" style="font-size:11.5px">${esc(x.email)}${id === p.lead ? ' · Project lead' : ''}</div></div>
-          ${id === p.lead ? `<span class="muted" style="font-size:12.5px;padding-right:8px">Full access</span>` : `<select class="select" style="width:auto;height:26px;font-size:12px;border-color:transparent;background-color:transparent" data-in="sharePerm" data-id="${p.id}" data-mid="${id}" aria-label="Permission for ${esc(x.name)}">${PERMS.map(q => `<option ${q === perm ? 'selected' : ''}>${q}</option>`).join('')}<option value="__remove">Remove access</option></select>`}</div>`;
-        })
-        .join('')}
-    </div>
+    }`;
+  const personRow = id => {
+    const x = mem(id);
+    if (!x) return '';
+    const perm = id === p.lead ? 'full' : p.perms?.[id];
+    const about = [x.email, id === p.lead && 'Project lead', x.role === 'Guest' && 'Guest', x.status === 'invited' && 'Invited'].filter(Boolean).join(' · ');
+    const level =
+      can && id !== p.lead && id !== D().me
+        ? `<select class="select" style="width:auto;height:26px;font-size:12px;border-color:transparent;background-color:transparent" data-in="sharePerm" data-id="${p.id}" data-mid="${id}" aria-label="Permission for ${esc(x.name)}">${levelOptions(levelsFor(x.role), perm)}<option value="remove">Remove from project</option></select>`
+        : `<span class="muted" style="font-size:12.5px;padding-right:8px">${LEVEL_NAMES[perm] ?? ''}</span>`;
+    return `<div class="row" style="min-height:44px">${av(id, 'md', false)}<div class="grow" style="min-width:0"><div class="trunc" style="font-weight:500;font-size:13px">${esc(x.name)}${id === D().me ? ' <span class="faint" style="font-weight:400">(you)</span>' : ''}</div><div class="faint trunc" style="font-size:11.5px">${esc(about)}</div></div>${level}</div>`;
+  };
+  const open = p.access !== 'private';
+  const everyone = `Everyone in ${esc(D().ws.name)}`;
+  const access = can
+    ? `<select class="select" style="height:28px;width:auto;border-color:transparent;padding-left:4px;font-weight:500" data-in="shareAccess" data-id="${p.id}" aria-label="General access"><option value="private" ${open ? '' : 'selected'}>Only people in the project</option><option value="workspace" ${open ? 'selected' : ''}>${everyone}</option></select>`
+    : `<div style="font-weight:500;padding-left:4px">${open ? everyone : 'Only people in the project'}</div>`;
+  return `${H(`${can ? 'Share' : 'People in'} “${esc(p.name)}”`)}
+  <div class="modal-b">
+    ${can ? add : ''}
+    <div><div class="eyebrow" style="margin-bottom:4px">People in the project</div>${people.map(personRow).join('')}</div>
     <div style="border-top:1px solid var(--divider);padding-top:12px"><div class="eyebrow" style="margin-bottom:8px">General access</div>
-      <div class="row" style="gap:10px"><span class="ftype" style="--c:var(--text-2)">${ic(p.access === 'private' ? 'lock' : 'building-2', 14)}</span><div class="grow"><select class="select" style="height:28px;width:auto;border-color:transparent;padding-left:4px;font-weight:500" data-in="shareAccess" data-id="${p.id}" aria-label="General access"><option value="private" ${p.access === 'private' ? 'selected' : ''}>Only people invited</option><option value="workspace" ${p.access === 'workspace' ? 'selected' : ''}>Everyone at ${esc(D().ws.name)}</option></select><div class="faint" style="font-size:11.5px;padding-left:4px">${p.access === 'private' ? 'Only people listed above can open this project.' : 'Anyone in the workspace can view and comment.'}</div></div></div></div>
+      <div class="row" style="gap:10px"><span class="ftype" style="--c:var(--text-2)">${ic(open ? 'building-2' : 'lock', 14)}</span><div class="grow">${access}<div class="faint" style="font-size:11.5px;padding-left:4px">${open ? 'Members can view and comment. Admins can manage the project. Guests have to be added.' : 'Only the people listed above can open this project.'}</div></div></div></div>
   </div>
   <div class="modal-f"><button class="btn btn-secondary" data-a="copyLink" data-pid="${p.id}">${ic('link', 14)}Copy link</button><span class="sp"></span><button class="btn btn-primary" data-a="closeModal">Done</button></div>`;
 }

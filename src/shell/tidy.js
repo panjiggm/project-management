@@ -80,7 +80,11 @@ const LOST = {
 
 /* changes: what is new in S.data. before: the descriptions of tasks and projects from before it, by id. */
 export function onElsewhere(changes, before) {
-  for (const c of changes) if (c.op === 'delete') removed.add(c.id);
+  for (const c of changes) {
+    if (c.op === 'delete') removed.add(c.id);
+    // Let in, so they may ask again if it ever closes.
+    if (c.entity === 'project' && !c.data?.locked) S.ui.asked.delete(c.id);
+  }
   for (const id of before.keys()) if (!exists(id)) removed.add(id);
   for (const id of S.ui.sel) if (!task(id)) S.ui.sel.delete(id);
 
