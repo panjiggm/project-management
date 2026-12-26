@@ -63,7 +63,7 @@ export const sharingCommands = {
       if (!row) throw missing('person');
       ctx.write(ctx.db.delete(projectMember).where(where));
       setProject(ctx, projectId, {});
-      await releaseTasks(ctx, { projectId, memberIds: [member] }, then => ({ ...then, perm: null }));
+      ctx.reply({ released: await releaseTasks(ctx, { projectId, memberIds: [member] }, then => ({ ...then, perm: null })) });
       reload(ctx, projectId, member);
     },
   },
@@ -77,11 +77,12 @@ export const sharingCommands = {
       if (access === 'private') {
         // An owner or admin who isn't in the project would lock themself out.
         addToProject(ctx, projectId, memberId, 'full');
-        await releaseTasks(ctx, { projectId }, then => ({
+        const released = await releaseTasks(ctx, { projectId }, then => ({
           ...then,
           project: { ...then.project, access },
           perm: then.memberId === memberId ? 'full' : then.perm,
         }));
+        ctx.reply({ released });
       }
       reload(ctx, projectId);
     },

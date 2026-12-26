@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { atLeast } from '../shared/perms.js';
 import { inList } from './db/index.js';
 import { member, project, projectMember, task, team, workspace } from './db/schema.js';
@@ -15,6 +15,10 @@ export function effectivePerm({ role, memberId }, project, perm) {
   if (perm) return role === 'guest' && atLeast(perm, 'comment') ? 'comment' : perm;
   return project.access === 'workspace' && role === 'member' ? 'comment' : null;
 }
+
+/* The same question in a query that also joins their row in project_member: may they open this project at all? */
+export const mayOpen = ({ role, memberId }) =>
+  or(eq(project.leadId, memberId), isNotNull(projectMember.perm), role === 'guest' ? undefined : eq(project.access, 'workspace'));
 
 /* Puts the person's place in the workspace of this address in c.get('membership'). Needs requireUser first. */
 export async function requireMembership(c, next) {

@@ -1,7 +1,7 @@
 /* =====================================================================
    ACTIONS: who may open a project, and asking to be let in
    ===================================================================== */
-import { D, S, canInviteTo, mem, proj, tasksOf } from '../core/store.js';
+import { D, S, canInviteTo, mem, proj } from '../core/store.js';
 import { render } from '../shell/render.js';
 import { ask, catchUp } from '../sync/save.js';
 import { mutate, toast, undoToast } from '../ui/toast.js';
@@ -59,9 +59,12 @@ A.shareInvite = async () => {
   const p = proj(m.id);
   const wanted = m.q.trim().toLowerCase();
   if (!wanted) return fail(m, 'Enter a name or an email address');
-  const known = D().members.filter(x => [x.name.toLowerCase(), x.email.toLowerCase()].includes(wanted));
-  const outside = known.find(x => !p.members.includes(x.id));
-  if (outside) return add(m, outside);
+  const byEmail = D().members.filter(x => x.email.toLowerCase() === wanted);
+  const known = byEmail.length ? byEmail : D().members.filter(x => x.name.toLowerCase() === wanted);
+  const outside = known.filter(x => !p.members.includes(x.id));
+  // Also when the other one is in the project already, because that may be who they mean.
+  if (outside.length && known.length > 1) return fail(m, 'More than one person has that name. Pick one from the list.');
+  if (outside.length) return add(m, outside[0]);
   if (known.length) return fail(m, `${known[0].name} is already in this project.`);
   if (!EMAIL_RE.test(wanted)) return fail(m, 'No one here has that name. Enter an email address to invite someone new.');
   if (!canInviteTo(p)) return fail(m, 'Only admins can invite new people here.');
@@ -85,14 +88,9 @@ A.shareInvite = async () => {
 };
 
 /* Sends a change after which some people can't open the project any more. Answers how many tasks lost their assignee, or null when it failed. */
-async function release(p, change, command) {
-  const had = new Set(
-    tasksOf(p.id)
-      .filter(t => t.assignee)
-      .map(t => t.id),
-  );
-  const { ok, changes = [] } = await mutate(change, command).done;
-  return ok ? changes.filter(c => c.entity === 'task' && had.has(c.id) && c.data && !c.data.assignee).length : null;
+async function release(change, command) {
+  const { ok, reply } = await mutate(change, command).done;
+  return ok ? (reply.released ?? 0) : null;
 }
 const lost = n => (n ? ` ${n} ${n === 1 ? 'task has' : 'tasks have'} no assignee now, and Undo won't change that.` : '');
 
@@ -108,7 +106,6 @@ IN.sharePerm = async el => {
   }
   const perm = p.perms[member];
   const n = await release(
-    p,
     () => {
       p.members = p.members.filter(x => x !== member);
       delete p.perms[member];
@@ -123,7 +120,7 @@ IN.shareAccess = async el => {
   const { id, access: before } = p;
   const access = el.value;
   const set = to => () => proj(id) && (proj(id).access = to);
-  const n = await release(p, set(access), { type: 'project.setAccess', payload: { id, access } });
+  const n = await release(set(access), { type: 'project.setAccess', payload: { id, access } });
   if (n === null) return;
   const text = access === 'private' ? `Only people in the project can open ${p.name} now.` : `Everyone in ${D().ws.name} can open ${p.name} now.`;
   undoToast(text + lost(n), set(before), { type: 'project.setAccess', payload: { id, access: before } });

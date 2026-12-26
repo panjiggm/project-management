@@ -26,6 +26,14 @@ export function toast(msg, opt = {}) {
   host.appendChild(el);
   setTimeout(kill, opt.ms || 4200);
 }
+export async function copy(text, msg = 'Link copied') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(msg);
+  } catch {
+    toast("Copy isn't available here — " + text, { kind: 'info', ms: 6000 });
+  }
+}
 /* Why nothing happened. */
 export const refuse = (why = 'You can view this project, but not change it.') => toast(why, { kind: 'info' });
 /* Changes S.data, shows it at once, and saves it with one or more commands (see src/sync/queue.js).

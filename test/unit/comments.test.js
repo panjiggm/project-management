@@ -20,6 +20,7 @@ vi.mock('../../src/shell/render.js', () => ({
 vi.mock('../../src/shell/boot.js', () => ({ start: vi.fn(async () => 'ready') }));
 const { ApiFailure, api } = await import('../../src/sync/api.js');
 const { D, S, proj } = await import('../../src/core/store.js');
+const { rescueDrafts } = await import('../../src/ui/drafts.js');
 const { opened, takeOver } = await import('../../src/sync/save.js');
 const { A, IN } = await import('../../src/actions/actions.js');
 for (const name of ['account', 'archive', 'milestones', 'subtasks', 'people', 'comments', 'rights']) await import(`../../src/actions/${name}.js`);
@@ -128,7 +129,7 @@ describe('writing a comment', () => {
     type('@sa');
     pick('m2');
     await post();
-    expect(S.ui.drafts.t1).toEqual({ text: '@Sari Dewi ', people: [{ id: 'm2', name: 'Sari Dewi' }] });
+    expect(S.ui.drafts.t1).toMatchObject({ text: '@Sari Dewi ', people: [{ id: 'm2', name: 'Sari Dewi' }] });
     expect(said()).toBe("Your comment wasn't posted.");
   });
   it('keeps a newer draft', async () => {
@@ -139,6 +140,50 @@ describe('writing a comment', () => {
     await settle();
     expect(S.ui.drafts.t1.text).toBe('Second');
     expect(toasts.at(-1).innerHTML).toContain('Copy text');
+  });
+  const COPY = "Your comment wasn't posted, because its task is gone or no longer open to you.";
+  const lose = id => {
+    D().tasks = D().tasks.filter(t => t.id !== id);
+    onElsewhere([{ entity: 'task', id, op: 'delete' }], new Map());
+  };
+  it('offers the text of a comment whose task is gone, once', () => {
+    S.email = 'budi@mail.com';
+    type('Half a comment');
+    lose('t2');
+    expect(toasts).toHaveLength(0);
+    lose('t1');
+    expect(said()).toBe(COPY);
+    expect(toasts.at(-1).innerHTML).toContain('Copy text');
+    expect(S.ui.drafts).toEqual({});
+    const n = toasts.length;
+    onElsewhere([], new Map());
+    expect(toasts).toHaveLength(n);
+  });
+  it('does not offer the text of a refused comment twice', async () => {
+    answers.push(new ApiFailure(404, 'NOT_FOUND', 'Gone.'));
+    type('Refused');
+    await post();
+    const n = toasts.length;
+    lose('t1');
+    expect(toasts).toHaveLength(n);
+    expect(S.ui.drafts).toEqual({});
+  });
+  it('leaves drafts of another workspace alone, and offers them when that one closes', () => {
+    type('Over there');
+    rescueDrafts('teh');
+    expect(S.ui.drafts.t1.text).toBe('Over there');
+    const slug = D().ws.url;
+    S.data = null;
+    rescueDrafts(slug);
+    expect(said()).toBe(COPY);
+  });
+  it('offers nobody the draft of someone else', () => {
+    type('Secret');
+    const slug = D().ws.url;
+    S.data = null;
+    S.email = 'other@mail.com';
+    rescueDrafts(slug);
+    expect([toasts.length, S.ui.drafts]).toEqual([0, {}]);
   });
   it('gives nobody the draft of the person before them', () => {
     type('Secret');

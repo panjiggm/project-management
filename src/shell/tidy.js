@@ -2,6 +2,7 @@
    Another tab, device or person can delete what is open, selected or about to be clicked. */
 import { D, S, assignable, canSee, editableProjects, may, mem, proj, task, team } from '../core/store.js';
 import { editedElsewhere, forgetText } from '../sync/text.js';
+import { rescueDrafts } from '../ui/drafts.js';
 import { mutate, toast } from '../ui/toast.js';
 import { keepFields } from './idle.js';
 import { render } from './render.js';
@@ -102,6 +103,7 @@ export function onElsewhere(changes, before) {
 
   const kinds = close();
   moveForm();
+  if (rescueDrafts()) kinds.push('comment');
   if (!kinds.length) return;
   const message = LOST[kinds.find(kind => LOST[kind])];
   if (message) toast(message, { kind: 'info' });

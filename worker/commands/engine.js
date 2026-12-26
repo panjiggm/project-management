@@ -57,6 +57,7 @@ const membershipOf = (space, person) => ({
   slug: space.slug,
   color: space.color,
   memberId: person.id,
+  userId: person.userId,
   role: person.role,
 });
 

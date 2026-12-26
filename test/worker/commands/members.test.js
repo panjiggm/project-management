@@ -154,8 +154,37 @@ it('stops after 50 invitations in a day, also when they are cancelled', async ()
   for (const payload of [first, many(20), many(10)]) expect((await cmd(ws, 'member.invite', payload)).status).toBe(200);
   await cmd(ws, 'member.remove', { id: first.people[0].id });
   expect(await refused(ws, 'member.invite', many(1))).toEqual([400, "That's a lot of invitations. Try again tomorrow."]);
-  await run('update member set invite_expires_at = invite_expires_at - ?', DAY + MINUTE);
+  await run('update invite_email set created_at = created_at - ?', DAY + MINUTE);
   expect((await cmd(ws, 'member.invite', many(1))).status).toBe(200);
+});
+
+const TOO_MANY = [400, "That's a lot of invitations. Try again tomorrow."];
+const twenty = () => ({ people: Array.from({ length: 20 }, () => ({ id: uuid(), email: `p${uuid()}@mail.com` })), role: 'member' });
+it('counts an invitation that is sent again', async () => {
+  const ws = await workspaceFor('budi@mail.com');
+  const payload = twenty();
+  await cmd(ws, 'member.invite', payload);
+  const { id } = payload.people[0];
+  const again = async () => {
+    await run('update member set invite_expires_at = invite_expires_at - ? where id = ?', 2 * MINUTE, id);
+    return cmd(ws, 'member.resendInvite', { id });
+  };
+  for (let i = 0; i < 30; i++) expect((await again()).status).toBe(200);
+  const r = await again();
+  expect([r.status, r.json.error.message]).toEqual(TOO_MANY);
+  expect(outbox.filter(m => m.text.includes('/invite/'))).toHaveLength(50);
+});
+
+it('counts what someone sends from all their workspaces, also at the same moment', async () => {
+  const first = await workspaceFor('budi@mail.com');
+  const all = [first];
+  for (const slug of ['kedua', 'ketiga', 'keempat']) {
+    await api('/api/workspaces', { method: 'POST', cookie: first.cookie, body: { name: slug, slug, color: '#5A67D8' } });
+    all.push({ ...first, slug });
+  }
+  await Promise.all(all.map(ws => cmd(ws, 'member.invite', twenty())));
+  expect(outbox.filter(m => m.text.includes('/invite/')).length).toBeLessThanOrEqual(50);
+  expect(await refused(all[3], 'member.invite', twenty())).toEqual(TOO_MANY);
 });
 
 it('sends an invitation again after a minute, with a new link', async () => {

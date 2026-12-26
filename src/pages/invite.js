@@ -14,7 +14,7 @@ export function renderInvite() {
   const { failed, workspace: w, email } = S.ui.invite;
   if (failed)
     return card(`<div style="display:flex;justify-content:center"><span class="ftype" style="--c:var(--amber);width:44px;height:44px;border-radius:11px">${ic('unlink', 20)}</span></div>
-    <h1>This invitation doesn't work</h1><p class="sub">This invitation has expired or was already used. Ask for a new one.</p>${S.email ? leave('primary') : signIn('primary')}`);
+    <h1>This invitation doesn't work</h1><p class="sub">This invitation has expired or was already used. Ask for a new one.${S.email ? '' : ' Already joined? Sign in to open the workspace.'}</p>${S.email ? leave('primary') : signIn('primary')}`);
 
   const top = `<div style="display:flex;justify-content:center"><span class="ws-logo" style="background:${esc(w.color)};width:44px;height:44px;border-radius:11px;font-size:19px">${esc(w.name.trim()[0]?.toUpperCase() ?? '')}</span></div><h1>Join ${esc(w.name)}</h1>`;
   if (!S.email)

@@ -103,7 +103,7 @@ comment. They get no email addresses, teams or other people. `worker/access.js` 
 only hides what would be refused (`src/actions/rights.js`).
 
 An invitation is a link in an email that works for 7 days, only for that address, and lets that address sign up.
-A workspace can send 50 a day, 20 at a time, and one per minute to the same person.
+A workspace can send 50 a day, and so can a person in all their workspaces together, 20 at a time and one per minute to the same person.
 
 Someone who is mentioned, gets a task, or has a task that was commented on or moved gets a notification in the app.
 Settings → Notifications turns each kind off. There are no emails about these.

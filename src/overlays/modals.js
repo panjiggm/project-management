@@ -168,12 +168,12 @@ export function shareModal(m, H) {
       <select class="select" id="share-perm" style="width:132px" data-in="shareLevel" aria-label="Permission">${levelOptions(LEVELS, m.level)}</select>
       <button class="btn btn-primary" data-a="shareInvite" type="button">Invite</button></form>
     ${
-      q && !m.err
+      q && (!m.err || found.length)
         ? `<div class="panel" style="padding:4px">${
             found
               .map(
                 x =>
-                  `<button class="mi" data-a="shareAdd" data-mid="${x.id}">${av(x.id, 'sm', false)}${esc(x.name)}<span class="r">${x.role === 'Guest' ? `Guest · ${guestLevel}` : esc(x.email)}</span></button>`,
+                  `<button class="mi" data-a="shareAdd" data-mid="${x.id}">${av(x.id, 'sm', false)}${esc(x.name)}<span class="r">${x.role === 'Guest' ? `Guest · ${guestLevel} · ${esc(x.email)}` : esc(x.email)}</span></button>`,
               )
               .join('') ||
             `<div class="mi faint" style="cursor:default;height:auto;white-space:normal">${q.includes('@') ? `Invite ${esc(q)} as a guest who ${guestLevel}. They only see this project.` : 'No one else here has that name. Enter an email address to invite someone new.'}</div>`

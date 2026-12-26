@@ -8,6 +8,8 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/api.js', async load => ({ ...(await load()), api }));
 const watch = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/live.js', () => ({ live: { watch } }));
+const rescueDrafts = vi.hoisted(() => vi.fn());
+vi.mock('../../src/ui/drafts.js', () => ({ rescueDrafts }));
 vi.mock('../../src/shell/skeletons.js', () => ({ skeleton: () => '' }));
 vi.mock('../../src/pages/errors.js', () => ({ stateFailed: () => '', page404: () => '' }));
 const { ApiFailure } = await import('../../src/sync/api.js');
@@ -61,6 +63,19 @@ it('opens Home when the address names no page and the preferred one is not ready
   await start();
   expect(S.ui.route).toBe('home');
   expect(pages).toEqual(['/kopi']);
+});
+
+it.each([
+  ['missing', [['teh']]],
+  ['ready', [['teh']]],
+  ['guest', []],
+  ['error', []],
+])('offers unsent comments again when the workspace turns out to be "%s"', async (result, calls) => {
+  visit('/teh/tasks');
+  rescueDrafts.mockClear();
+  loadSession.mockImplementation(async slug => (result === 'ready' ? signedIn(slug) : result));
+  await start();
+  expect(rescueDrafts.mock.calls).toEqual(calls);
 });
 
 it('finds a project by its key', async () => {
@@ -274,6 +289,11 @@ it('remembers the invitation on the screens that follow', () => {
   expect(address()).toBe('/signup?next=%2Finvite%2Ftok');
   setAuth('verify');
   expect(address()).toBe('/verify?next=%2Finvite%2Ftok');
+});
+it('remembers an invitation that seems used, because signing in may show that it is theirs', async () => {
+  await arrive('/invite/tok', 'guest', null, new ApiFailure(404, 'INVITE_INVALID', 'Too old'));
+  setAuth('login');
+  expect(address()).toBe('/login?next=%2Finvite%2Ftok');
 });
 it('loads an invitation again when someone goes back to it', () => {
   visit('/invite/tok');

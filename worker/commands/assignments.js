@@ -72,7 +72,8 @@ export async function keepAssignees(ctx, to, memberIds, members) {
 }
 
 /* Takes tasks away from people who can't open their project once this change is saved, also archived and deleted tasks.
-   after({ memberId, role, project, perm }): the same as it will be then, or null for someone who can't open anything. */
+   after({ memberId, role, project, perm }): the same as it will be then, or null for someone who can't open anything.
+   Answers how many tasks lost their assignee. */
 export async function releaseTasks(ctx, { projectId, memberIds }, after) {
   const columns = { projectId: task.projectId, memberId: member.id, role: member.role, project, perm: projectMember.perm };
   const permRow = and(eq(projectMember.projectId, project.id), eq(projectMember.memberId, member.id));
@@ -116,4 +117,5 @@ export async function releaseTasks(ctx, { projectId, memberIds }, after) {
         .where(inList(subtask.id, ids(freeSubtasks, 'id'))),
     );
   for (const row of [...freeTasks, ...freeSubtasks]) ctx.changed('task', row.taskId, { projectId: row.projectId });
+  return freeTasks.length;
 }

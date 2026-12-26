@@ -16,4 +16,5 @@ async function prune(env, table, before) {
 /* Forgets which things changed more than a week ago, never the things themselves. A browser that was away longer
    loads everything again. */
 export const pruneChanges = (env, now = Date.now()) => prune(env, 'change_log', now - 7 * DAY);
+export const pruneInviteEmails = (env, now = Date.now()) => prune(env, 'invite_email', now - 2 * DAY);
 export const pruneNotifications = (env, now = Date.now()) => prune(env, 'notification', now - 90 * DAY);

@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, getTableColumns, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
-import { effectivePerm } from '../access.js';
+import { effectivePerm, mayOpen } from '../access.js';
 import { getDb, inList } from '../db/index.js';
 import {
   activity,
@@ -91,12 +91,20 @@ export const viewQuery = (db, { id: ws }, list) =>
     .where(scope(savedView, savedView.id, ws, list))
     .orderBy(asc(savedView.createdAt), asInserted);
 
-export const activityQuery = (db, { id: ws }, list) =>
+/* Only what this person may see, so that others can't fill the list with things that are left out later. */
+export const activityQuery = (db, membership, list) =>
   db
     .select(getTableColumns(activity))
     .from(activity)
     .leftJoin(project, eq(project.id, activity.projectId))
-    .where(and(scope(activity, activity.id, ws, list), isNull(project.deletedAt)))
+    .leftJoin(projectMember, and(eq(projectMember.projectId, project.id), eq(projectMember.memberId, membership.memberId)))
+    .where(
+      and(
+        scope(activity, activity.id, membership.id, list),
+        isNull(project.deletedAt),
+        or(membership.role === 'guest' ? undefined : isNull(activity.projectId), mayOpen(membership)),
+      ),
+    )
     .orderBy(desc(activity.createdAt), desc(sql`${activity}.rowid`))
     .limit(list ? -1 : ACTIVITY_LIMIT);
 

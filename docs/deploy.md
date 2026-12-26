@@ -41,7 +41,7 @@ Setiap hari pukul 02.17 WIB, Worker menghapus baris `change_log` yang lebih tua 
 
 ## Email undangan
 
-Email undangan dikirim lewat pengaturan yang sama dengan email verifikasi. Batasnya 50 undangan per workspace per hari, 20 alamat sekali kirim, dan satu email per menit ke orang yang sama. Batas ini ada di `worker/commands/members.js` dan `shared/limits.js`.
+Email undangan dikirim lewat pengaturan yang sama dengan email verifikasi. Batasnya 50 email undangan sehari untuk tiap workspace dan untuk tiap pengirim, termasuk kirim ulang, 20 alamat sekali kirim, dan satu email per menit ke orang yang sama. Batas ini ada di `worker/invites.js`, `worker/commands/members.js` dan `shared/limits.js`.
 
 Jika email gagal terkirim, undangannya tetap tersimpan dan bisa dikirim ulang dari halaman Members.
 

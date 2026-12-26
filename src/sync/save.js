@@ -124,7 +124,7 @@ export function takeOver(userId) {
   if (userId) queue.resume();
 }
 
-/* Puts a change in the queue, or a list of them. Resolves with { ok, changes } once the server has answered.
+/* Puts a change in the queue, or a list of them. Resolves with { ok, changes, reply } once the server has answered.
    What was typed before goes first, because this change may use it. */
 export function sendQuietly(commands) {
   flushText();
@@ -133,7 +133,7 @@ export function sendQuietly(commands) {
 export async function sendTo(slug, commands) {
   const results = await Promise.all([commands].flat().map(command => queue.push(slug, command)));
   for (const { reply } of results) if (reply?.replaced && isOpen(slug)) page.replaced(reply.replaced);
-  return { ok: results.every(r => r.ok), changes: results.flatMap(r => r.changes) };
+  return { ok: results.every(r => r.ok), changes: results.flatMap(r => r.changes), reply: Object.assign({}, ...results.map(r => r.reply)) };
 }
 
 /* Sends one command now, for a dialog that shows what went wrong. Resolves with the answer, or rejects with an ApiFailure.

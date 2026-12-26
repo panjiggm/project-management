@@ -69,6 +69,21 @@ it('making a project private keeps the one who did it inside', async () => {
   expect((await heard(sari, r.json.seq - 1)).changes).toEqual(RESYNC);
 });
 
+it('tells how many tasks lost their assignee', async () => {
+  const { ws, sari, project: id, task } = await threePeople();
+  await cmd(ws, 'member.setRole', { id: sari.memberId, role: 'admin' });
+  await cmd(ws, 'task.update', { id: task, patch: { assignee: sari.memberId } });
+  const r = await cmd(ws, 'project.setAccess', { id, access: 'private' });
+  expect(r.json.reply).toEqual({ released: 1 });
+  expect((await readTask(ws, task)).assignee).toBe(null);
+  expect((await cmd(ws, 'project.setAccess', { id, access: 'workspace' })).json.reply).toBeUndefined();
+  await cmd(ws, 'task.update', { id: task, patch: { assignee: sari.memberId } });
+  await cmd(ws, 'project.setAccess', { id, access: 'private' });
+  await cmd(ws, 'project.addMember', { id, member: sari.memberId, perm: 'edit' });
+  await cmd(ws, 'task.update', { id: task, patch: { assignee: sari.memberId } });
+  expect((await cmd(ws, 'project.removeMember', { id, member: sari.memberId })).json.reply).toEqual({ released: 1 });
+});
+
 it('locks a private project for others, and opens it again', async () => {
   const { ws, sari, ani, project: id } = await threePeople();
   await cmd(ws, 'project.setAccess', { id, access: 'private' });

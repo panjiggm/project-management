@@ -59,6 +59,20 @@ export const member = sqliteTable(
   t => [uniqueIndex('member_workspace_email').on(t.workspaceId, t.email), index('member_user').on(t.userId), index('member_email').on(t.email)],
 );
 
+/* Every invitation email that was sent, to keep one person or workspace from sending too many. Only the last days are kept. */
+export const inviteEmail = sqliteTable(
+  'invite_email',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(), // who sent it
+    createdAt: integer('created_at').notNull(),
+  },
+  t => [index('invite_email_workspace').on(t.workspaceId, t.createdAt), index('invite_email_user').on(t.userId, t.createdAt)],
+);
+
 export const project = sqliteTable(
   'project',
   {

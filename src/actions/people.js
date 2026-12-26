@@ -8,9 +8,9 @@ import { start } from '../shell/boot.js';
 import { go, render } from '../shell/render.js';
 import { api } from '../sync/api.js';
 import { ask, catchUp } from '../sync/save.js';
-import { mutate, toast } from '../ui/toast.js';
+import { copy, mutate, toast } from '../ui/toast.js';
 import { openModal } from '../overlays/modals.js';
-import { A, EMAIL_RE, IN, confirmDlg, copy, newId } from './actions.js';
+import { A, EMAIL_RE, IN, confirmDlg, newId } from './actions.js';
 import { send, showErrors } from './auth.js';
 
 const oops = err => toast(err.message, { kind: 'err' });

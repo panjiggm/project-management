@@ -41,6 +41,19 @@ it('forgets notifications after ninety days, every day', async () => {
   expect(results.map(r => r.id)).toEqual(ids.slice(2));
 });
 
+it('forgets sent invitations once they no longer count', async () => {
+  const { ws } = await withTask();
+  const add = (id, age) =>
+    env.DB.prepare("insert into invite_email (id, workspace_id, user_id, created_at) values (?, ?, 'u', ?)")
+      .bind(id, ws.id, Date.now() - age)
+      .run();
+  await add('old', 2 * DAY + MINUTE);
+  await add('new', DAY);
+  await worker.scheduled({}, env);
+  const { results } = await env.DB.prepare('select id from invite_email').all();
+  expect(results).toEqual([{ id: 'new' }]);
+});
+
 it('runs every day, and a browser that was away too long loads everything again', async () => {
   const { ws } = await withTask();
   await env.DB.prepare('update change_log set created_at = 0').run();

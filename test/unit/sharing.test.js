@@ -100,6 +100,21 @@ describe('adding someone', () => {
     expect(said()).toBe('Dedi can now manage Project WR');
     expect(S.ui.modals[0].q).toBe('');
   });
+  it('asks which one when two people have that name', async () => {
+    add('m5', 'Dedi', { email: 'dedi@lain.com' });
+    open();
+    type('Dedi');
+    await A.shareInvite();
+    expect(S.ui.modals[0].err).toBe('More than one person has that name. Pick one from the list.');
+    expect(dialog()).toContain('dedi@lain.com');
+    proj('p1').members.push('m3'); // the other one may be the one they mean
+    await A.shareInvite();
+    expect(sent).toEqual([]);
+    type('dedi@lain.com');
+    A.shareInvite();
+    await settle();
+    expect(sent[0].payload.member).toBe('m5');
+  });
   it('gives a guest no more than comments', async () => {
     open();
     type('tam', 'full');
@@ -157,7 +172,7 @@ describe('changing who can open it', () => {
   });
   it('takes someone out, says what Undo does not bring back, and undoes the rest', async () => {
     D().tasks = [aTask('t1', { assignee: 'm2' }), aTask('t2', { assignee: 'm2' }), aTask('t3')];
-    answers.push([1, 2].map(n => ({ entity: 'task', id: `t${n}`, op: 'put', data: aTask(`t${n}`) })));
+    answers.push({ changes: [1, 2].map(n => ({ entity: 'task', id: `t${n}`, op: 'put', data: aTask(`t${n}`) })), reply: { released: 2 } });
     IN.sharePerm({ ...el({ id: 'p1', mid: 'm2' }), value: 'remove' });
     await settle();
     expect(sent).toEqual([{ type: 'project.removeMember', payload: { id: 'p1', member: 'm2' } }]);
@@ -167,6 +182,12 @@ describe('changing who can open it', () => {
     await settle();
     expect(sent[1]).toEqual({ type: 'project.addMember', payload: { id: 'p1', member: 'm2', perm: 'edit' } });
     expect(proj('p1')).toMatchObject({ members: ['m1', 'm2'], perms: { m2: 'edit' } });
+  });
+  it('says which tasks lost their assignee when it becomes private', async () => {
+    answers.push({ changes: [{ op: 'resync' }], reply: { released: 1 } });
+    IN.shareAccess({ ...el({ id: 'p1' }), value: 'private' });
+    await settle();
+    expect(toasts[0].innerHTML).toContain('Only people in the project can open Project WR now. 1 task has no assignee now, and Undo won&#39;t change that.');
   });
   it('makes it private', async () => {
     open();
@@ -194,7 +215,7 @@ describe('a project that is closed for someone', () => {
   beforeEach(() => D().projects.push(lockedProject(LOCKED)));
   it('is listed, with a way to ask for access', async () => {
     expect(page('projects')).toMatch(/Secret.*data-a="requestAccess" data-id="p9"/s);
-    expect(page('home').split('id="side-projects"')[1]).toContain('Secret');
+    expect(page('home').split('id="side-projects"')[1]).not.toContain('Secret');
     S.ui.projQ = 'nothing';
     expect(page('projects')).not.toContain('requestAccess');
   });

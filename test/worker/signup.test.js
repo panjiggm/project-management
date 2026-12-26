@@ -35,6 +35,12 @@ it('refuses an expired invitation', async () => {
   expect(await isSignupAllowed(env, 'tamu@mail.com')).toBe(false);
 });
 
+it('refuses an invitation to a deleted workspace', async () => {
+  await addInvite('tamu@mail.com', { expiresAt: soon() });
+  await getDb(env).update(workspace).set({ deletedAt: 1 });
+  expect(await isSignupAllowed(env, 'tamu@mail.com')).toBe(false);
+});
+
 it('refuses a withdrawn invitation', async () => {
   await addInvite('tamu@mail.com', { expiresAt: soon(), status: 'removed' });
   expect(await isSignupAllowed(env, 'tamu@mail.com')).toBe(false);

@@ -5,17 +5,17 @@ import { $ } from '../core/utils.js';
 import { mentionedIn } from '../core/mentions.js';
 import { D, S, inbox, mem, task } from '../core/store.js';
 import { api } from '../sync/api.js';
-import { mutate, toast, undoToast } from '../ui/toast.js';
+import { copy, mutate, toast, undoToast } from '../ui/toast.js';
 import { autosize, go, render } from '../shell/render.js';
-import { A, IN, KEY, copy, newId } from './actions.js';
+import { A, IN, KEY, newId } from './actions.js';
 
 const commentOf = el => D().comments.find(c => c.id === el.dataset.id);
 
 /* ---------- writing ----------
-   What someone is writing about a task: S.ui.drafts[task] = { text, people: [{ id, name }] }, where people are the ones
-   picked from the menu. The menu is open while S.ui.mention = { tid, q, field, end }: what was typed after the @,
+   What someone is writing about a task: S.ui.drafts[task] = { text, people: [{ id, name }], ws, by }, where people are the ones
+   picked from the menu, in which workspace, and who is writing. The menu is open while S.ui.mention = { tid, q, field, end }: what was typed after the @,
    in which box, and where that ends. */
-const draftOf = id => S.ui.drafts[id] ?? { text: '', people: [] };
+const draftOf = id => S.ui.drafts[id] ?? { text: '', people: [], ws: D().ws.url, by: S.email };
 /* Shows a draft that was changed by a button, with the cursor there. */
 function showDraft(field, at) {
   render();
@@ -36,21 +36,23 @@ IN.draft = el => {
 A.pickMention = el => {
   const { id, member } = el.dataset;
   const { q, field, end } = S.ui.mention;
-  const { text, people } = draftOf(id);
+  const draft = draftOf(id);
+  const { text, people } = draft;
   const { name } = mem(member);
   const before = `${text.slice(0, end - q.length)}${name}`;
   const after = text.slice(end);
   const space = after.startsWith(' ') ? '' : ' ';
-  S.ui.drafts[id] = { text: before + space + after, people: [...people.filter(p => p.id !== member), { id: member, name }] };
+  S.ui.drafts[id] = { ...draft, text: before + space + after, people: [...people.filter(p => p.id !== member), { id: member, name }] };
   S.ui.mention = null;
   showDraft(field, before.length + 1);
 };
 A.insertAt = el => {
   const { id, field } = el.dataset;
-  const { text, people } = draftOf(id);
+  const draft = draftOf(id);
+  const { text } = draft;
   const at = $('#' + field)?.selectionStart ?? text.length;
   const before = text.slice(0, at) + (/\S$/.test(text.slice(0, at)) ? ' @' : '@');
-  S.ui.drafts[id] = { text: before + text.slice(at), people };
+  S.ui.drafts[id] = { ...draft, text: before + text.slice(at) };
   S.ui.mention = { tid: id, q: '', field, end: before.length };
   showDraft(field, before.length);
 };
@@ -78,7 +80,7 @@ A.postComment = el => {
   done.then(({ ok }) => {
     // Someone else may have signed in here in the meantime.
     if (ok || S.data?.me !== me) return;
-    if (!draftOf(id).text.trim()) S.ui.drafts[id] = draft;
+    if (!draftOf(id).text.trim()) S.ui.drafts[id] = { ...draft, told: draft.text };
     render();
     toast("Your comment wasn't posted.", { kind: 'info', ms: 15_000, action: 'Copy text', onAction: () => copy(text, 'Copied to clipboard') });
   });

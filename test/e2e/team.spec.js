@@ -125,6 +125,13 @@ test('someone with an account joins', async ({ page, request, browser }) => {
   await theirs.goto('/lama');
   await theirs.goto(link);
   await expect(theirs).toHaveURL('/punya');
+  // The same email opened on their phone, where they aren't signed in.
+  const phone = await (await browser.newContext()).newPage();
+  await phone.goto(link);
+  await expect(phone.getByText('Already joined? Sign in to open the workspace.')).toBeVisible();
+  await phone.getByRole('button', { name: 'Sign in' }).click();
+  await signInThere(phone, 'lama@e2e.test');
+  await expect(phone).toHaveURL('/punya');
 });
 
 test('explains which account to use', async ({ page, request, browser }) => {
@@ -146,7 +153,7 @@ test('explains an old invitation', async ({ page, request }) => {
   await page.goto('/invite/tidak-ada');
   await expect(page.getByText('This invitation has expired or was already used. Ask for a new one.')).toBeVisible();
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL('/login');
+  await expect(page).toHaveURL('/login?next=%2Finvite%2Ftidak-ada');
   await workspaceWith(page, request, 'basi');
   await page.goto('/invite/tidak-ada');
   await page.getByRole('button', { name: 'Go to Home' }).click();
@@ -196,6 +203,7 @@ test('closes a project that is no longer shared', async ({ page, request, browse
   await owner.command('project.addMember', { id, member: sari.me, perm: 'edit' });
   await sari.page.goto('/dicabut/task/PAY-1');
   await expect(sari.page.locator('.drawer')).toContainText('Count beans');
+  await sari.page.locator('#d-cmt').fill('Half a comment');
 
   await page.goto('/dicabut/project/PAY/board');
   await page.getByRole('button', { name: 'Share', exact: true }).click();
@@ -204,6 +212,7 @@ test('closes a project that is no longer shared', async ({ page, request, browse
   await expect(toast(page, 'Removed Sari Dewi')).toBeVisible();
   await expect(sari.page.locator('.drawer')).toHaveCount(0);
   await expect(sari.page.getByRole('heading', { name: "You don't have access" })).toBeVisible();
+  await expect(toast(sari.page, "Your comment wasn't posted").getByRole('button', { name: 'Copy text' })).toBeVisible();
   sari.check();
 });
 

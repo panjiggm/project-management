@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { LIMITS } from '../../shared/limits.js';
 import { LEVELS } from '../../shared/perms.js';
@@ -6,7 +6,7 @@ import { effectivePerm, findMembers, findProject, findTeam, forbidden, isAdmin, 
 import { inList } from '../db/index.js';
 import { favorite, member, notification, project, projectMember, projectOrder } from '../db/schema.js';
 import { ApiError } from '../http.js';
-import { INVITE_LASTS, mailInvite, newInvite, renewInvite, sentAt } from '../invites.js';
+import { mailInvite, mayEmail, newInvite, renewInvite, sentAt } from '../invites.js';
 import { disconnectMember } from '../live.js';
 import { normalizeEmail } from '../signup.js';
 import { releaseTasks } from './assignments.js';
@@ -15,9 +15,10 @@ import { reload, setProject } from './projects.js';
 import { addToProject, requireRoom } from './sharing.js';
 
 const MINUTE = 60 * 1000;
-const DAY = 24 * 60 * MINUTE;
-const PER_DAY = 50;
 const invalid = message => new ApiError(400, 'INVALID', message);
+const requireRoomFor = async (ctx, emails) => {
+  if (!(await mayEmail(ctx, emails))) throw invalid("That's a lot of invitations. Try again tomorrow.");
+};
 const once = list => new Set(list).size === list.length;
 
 const email = z.string('Enter a valid email address').transform(normalizeEmail).pipe(z.email('Enter a valid email address').max(254));
@@ -108,11 +109,7 @@ export const memberCommands = {
       const here = known.find(m => m.status !== 'removed');
       if (here) throw invalid(here.status === 'active' ? `${here.email} is already in this workspace.` : `${here.email} was already invited.`);
       if (known.some(m => sentAt(m) > ctx.now - MINUTE)) throw invalid('You just sent this one. Wait a minute and try again.');
-      const [{ sent }] = await ctx.db
-        .select({ sent: sql`count(*)` })
-        .from(member)
-        .where(and(inWorkspace, gt(member.inviteExpiresAt, ctx.now + INVITE_LASTS - DAY)));
-      if (sent + people.length > PER_DAY) throw invalid("That's a lot of invitations. Try again tomorrow.");
+      await requireRoomFor(ctx, people.length);
 
       const inviter = await nameOf(ctx);
       // A millisecond apart, so that the list keeps the order they were typed in.
@@ -144,6 +141,7 @@ export const memberCommands = {
     async run(ctx, { id: memberId }) {
       const m = await findInvite(ctx, memberId);
       if (sentAt(m) > ctx.now - MINUTE) throw invalid('You just sent this one. Wait a minute and try again.');
+      await requireRoomFor(ctx, 1);
       mailInvite(ctx, { ...m, inviter: await nameOf(ctx), token: await renewInvite(ctx, memberId) });
     },
   },

@@ -24,7 +24,7 @@ import {
 } from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
-import { mutate, refuse, toast, undoToast } from '../ui/toast.js';
+import { copy, mutate, refuse, toast, undoToast } from '../ui/toast.js';
 import { retryNow } from '../sync/save.js';
 import { TOO_LONG, flushText, typed } from '../sync/text.js';
 import { focusKey, fxSet, go, render } from '../shell/render.js';
@@ -156,14 +156,6 @@ function undoStatus(msg, before, added) {
 export function confirmDlg(o) {
   S.ui.confirmText = '';
   openModal({ type: 'confirm', ...o });
-}
-export async function copy(text, msg = 'Link copied') {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast(msg);
-  } catch {
-    toast("Copy isn't available here — " + text, { kind: 'info', ms: 6000 });
-  }
 }
 export function curProjectId() {
   if (S.ui.route === 'project') return S.ui.params.id;

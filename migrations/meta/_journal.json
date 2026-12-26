@@ -43,6 +43,13 @@
       "when": 1798257980842,
       "tag": "0005_teams_and_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798262613703,
+      "tag": "0006_invite_emails",
+      "breakpoints": true
     }
   ]
 }

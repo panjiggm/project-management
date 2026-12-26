@@ -19,7 +19,7 @@ import {
   team,
 } from '../../worker/db/schema.js';
 import { api } from './helpers.js';
-import { bootstrap, insertComment, insertNotification, insertProject, insertTask, letIn, memberOf, workspaceFor } from './data-helpers.js';
+import { bootstrap, insertComment, insertNotification, insertProject, insertTask, letIn, memberOf, threePeople, workspaceFor } from './data-helpers.js';
 
 const BUDI = 'budi@mail.com';
 const db = () => getDb(env);
@@ -191,6 +191,18 @@ it('sends the 200 newest activities, newest first', async () => {
   expect(json.activity).toHaveLength(200);
   expect(json.activity[0]).toEqual({ id: expect.any(String), by: ws.memberId, verb: 'created', task: null, project: p, at: 204, extra: '204' });
   expect(json.activity.at(-1).at).toBe(5);
+});
+
+it('does not let a busy private project push out the activity someone may see', async () => {
+  const { ws, sari, ani, project: open } = await threePeople();
+  await letIn(ani, open, 'view');
+  const hidden = await insertProject(ws, { key: 'HID', access: 'private' });
+  const row = (projectId, createdAt) =>
+    db().insert(activity).values({ id: uuid(), workspaceId: ws.id, actorId: ws.memberId, verb: 'created', projectId, createdAt });
+  const later = Date.now() + 1000;
+  await db().batch([row(open, later), ...Array.from({ length: 205 }, (_, i) => row(hidden, later + 1 + i))]);
+  for (const who of [sari, ani]) expect((await bootstrap(who)).json.activity[0]).toMatchObject({ project: open, at: later });
+  expect((await bootstrap(ws)).json.activity[0].project).toBe(hidden);
 });
 
 it('puts projects without a place first, newest first, and then the ones someone sorted', async () => {

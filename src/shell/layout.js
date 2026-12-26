@@ -3,23 +3,7 @@ import { MOD, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { partReady, routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
-import {
-  D,
-  S,
-  allTasks,
-  canAddTo,
-  canCreateProject,
-  isAdmin,
-  lockedProjects,
-  mem,
-  offered,
-  pColor,
-  proj,
-  team,
-  teamsList,
-  visibleProjects,
-  inbox,
-} from '../core/store.js';
+import { D, S, allTasks, canAddTo, canCreateProject, isAdmin, mem, offered, pColor, proj, team, teamsList, visibleProjects, inbox } from '../core/store.js';
 import { av } from '../ui/helpers.js';
 import { ROUTE_NAMES } from './routes.js';
 import { skeleton } from './skeletons.js';
@@ -173,12 +157,6 @@ export function renderSidebar() {
             </div>
           </div>`;
           })
-          .join('')}
-        ${lockedProjects()
-          .map(
-            p =>
-              `<button class="sitem ${inProj === p.id ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" ${u.collapsed ? `data-tip="${esc(p.name)}" data-tip-pos="right"` : ''}>${ic('lock', 14)}<span class="trunc faint">${esc(p.name)}</span></button>`,
-          )
           .join('')}
         ${sItem('archive', 'Archive', 'archive', { ct: D().tasks.filter(t => t.archived).length + D().projects.filter(p => p.archived).length || '' })}
       </div>

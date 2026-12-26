@@ -3,6 +3,7 @@ import { routeReady } from '../core/features.js';
 import { D, S } from '../core/store.js';
 import { page404, stateFailed } from '../pages/errors.js';
 import { acceptInvite, googleProblem, previewInvite } from '../sync/account.js';
+import { rescueDrafts } from '../ui/drafts.js';
 import { live } from '../sync/live.js';
 import { loadSession } from '../sync/session.js';
 import { loginPath, linkTo, nextPath, pageAt, replaceAddress } from './address.js';
@@ -35,6 +36,8 @@ export async function start() {
   const result = await loadSession(target.slug);
   if (result === 'stale') return result;
   live.watch(D()?.ws.url ?? null);
+  // Someone who was removed ends up here.
+  if (target.slug && ['ready', 'missing'].includes(result)) rescueDrafts(target.slug);
 
   const invited = target.auth === 'invite' && result !== 'error';
   const invite = invited ? await loadInvite(target.params.token) : null;
