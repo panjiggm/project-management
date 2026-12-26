@@ -3,15 +3,16 @@
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
 import { PR, PSTAT, RECUR_DAYS, ST } from '../core/constants.js';
-import { D, S, allTasks, canSee, commentsOf, logAct, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, canSee, commentsOf, logAct, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
-import { mutate, toast } from '../ui/toast.js';
+import { mutate, toast, undoToast } from '../ui/toast.js';
 import { retryNow } from '../sync/save.js';
 import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
-import { linkTo, pushAddress } from '../shell/address.js';
+import { linkTo, pushAddress, replaceAddress } from '../shell/address.js';
 import { start } from '../shell/boot.js';
 import { viewOf } from '../shell/view-engine.js';
+import { LIMITS, withSuffix } from '../../shared/limits.js';
 import { makeKey } from '../../shared/project-key.js';
 import { TEMPLATES } from '../../shared/templates.js';
 import { closeModal, openModal } from '../overlays/modals.js';
@@ -23,6 +24,8 @@ export const A = {},
   KEY = {},
   DBL = {},
   BLUR = {};
+
+export const newId = () => crypto.randomUUID();
 
 /* ---------- task mutations ---------- */
 export function nextKey(p) {
@@ -298,22 +301,9 @@ A.popPick = el => {
     return;
   }
   if (p.type === 'pstatus') {
-    const pr = proj(p.id);
-    mutate(() => {
-      pr.status = v;
-      D().activity.unshift({
-        id: uid('a'),
-        by: D().me,
-        verb: 'changed status of project',
-        task: null,
-        project: pr.id,
-        at: Date.now(),
-        extra: 'to ' + PSTAT[v].name,
-      });
-    });
     S.ui.pop = null;
-    render();
-    toast(`${pr.name} marked ${PSTAT[v].name}`);
+    updateProject(p.id, { status: v });
+    toast(`${proj(p.id).name} marked ${PSTAT[v].name}`);
     return;
   }
   if (p.type === 'role') {
@@ -415,15 +405,16 @@ A._projMove = (el, d) => {
   const i = vis.indexOf(el.dataset.id);
   const j = i + d;
   if (j < 0 || j >= vis.length) return;
-  const o = D().projOrder;
+  const o = [...D().projOrder];
   const a = o.indexOf(vis[i]),
     b = o.indexOf(vis[j]);
   [o[a], o[b]] = [o[b], o[a]];
   S.ui.pop = null;
-  save();
-  render();
+  orderProjects(o);
   toast(`Moved ${proj(el.dataset.id).name} ${d < 0 ? 'up' : 'down'}`, { ms: 1600 });
 };
+/* Puts the projects in the sidebar in this order. */
+export const orderProjects = order => mutate(() => (D().projOrder = order), { type: 'project.reorder', payload: { order } });
 A.toggleDrawerFull = () => {
   S.ui.drawerFull = !S.ui.drawerFull;
   render();
@@ -436,23 +427,16 @@ A.toggleDone = el => {
   updateTask(t.id, { status: wasDone ? (t.prevStatus && t.prevStatus !== 'done' ? t.prevStatus : 'todo') : 'done' });
   if (!wasDone) toast(`Completed “${t.title}”`, { action: 'Undo', onAction: () => updateTask(t.id, { status: t.prevStatus || 'todo' }) });
 };
-A.toggleFavTask = el => {
-  const t = task(el.dataset.id);
-  mutate(() => {
-    t.fav = !t.fav;
-  });
+const setFavorite = (kind, item) => {
+  const on = !item.fav;
   S.ui.pop = null;
-  toast(t.fav ? 'Added to favorites' : 'Removed from favorites', { ms: 1800 });
-  render();
+  mutate(() => (item.fav = on), { type: 'favorite.set', payload: { kind, id: item.id, on } });
+  return on;
 };
+A.toggleFavTask = el => toast(setFavorite('task', task(el.dataset.id)) ? 'Added to favorites' : 'Removed from favorites', { ms: 1800 });
 A.toggleFavProj = el => {
   const p = proj(el.dataset.id);
-  mutate(() => {
-    p.fav = !p.fav;
-  });
-  S.ui.pop = null;
-  render();
-  toast(p.fav ? `Added ${p.name} to favorites` : 'Removed from favorites', { ms: 1800 });
+  toast(setFavorite('project', p) ? `Added ${p.name} to favorites` : 'Removed from favorites', { ms: 1800 });
 };
 A.copyLink = el => {
   S.ui.pop = null;
@@ -1095,38 +1079,34 @@ A.saveViewSubmit = () => {
   const m = S.ui.modals[S.ui.modals.length - 1];
   const name = $('#sv-name').value.trim() || 'Untitled view';
   const type = $('#sv-type').value;
-  const sv = { id: uid('v'), project: m.pid, name, type, filters: JSON.parse(JSON.stringify(viewOf('p:' + m.pid).filters)) };
-  D().savedViews.push(sv);
-  save();
+  const sv = { id: newId(), project: m.pid, name, type, filters: structuredClone(viewOf('p:' + m.pid).filters) };
   S.ui.modals.pop();
+  mutate(() => D().savedViews.push(sv), { type: 'view.create', payload: structuredClone(sv) });
   go('project', { id: m.pid, tab: 'v:' + sv.id }, { tab: true });
   toast(`Saved view “${name}”`);
 };
 A.renameView = el => {
-  const v = D().savedViews.find(x => x.id === el.dataset.id);
+  const { id, name } = savedView(el.dataset.id);
   S.ui.pop = null;
   openModal({
     type: 'prompt',
     title: 'Rename view',
     label: 'View name',
-    value: v.name,
-    run: val => {
-      if (val) {
-        v.name = val;
-        save();
-      }
+    value: name,
+    max: LIMITS.name,
+    run: name => {
+      if (name && savedView(id)) mutate(() => (savedView(id).name = name), { type: 'view.rename', payload: { id, name } });
     },
   });
 };
 A.delView = el => {
-  const v = D().savedViews.find(x => x.id === el.dataset.id);
+  const v = savedView(el.dataset.id);
   S.ui.pop = null;
-  D().savedViews = D().savedViews.filter(x => x !== v);
-  save();
+  mutate(() => (D().savedViews = D().savedViews.filter(x => x !== v)), { type: 'view.delete', payload: { id: v.id } });
   if (S.ui.params.tab === 'v:' + v.id) go('project', { id: v.project, tab: 'list' }, { tab: true });
-  else render();
   toast(`Deleted view “${v.name}”`);
 };
+const savedView = id => D().savedViews.find(v => v.id === id);
 
 /* board column menu */
 A.toggleCol = el => {
@@ -1215,7 +1195,7 @@ A.clearProjFilters = () => {
   render();
 };
 A.newProject = () => {
-  S.ui.pform = { name: '', desc: '', icon: 'folder', color: 'indigo', team: me().team, lead: D().me, due: dOff(30), tmpl: 'blank' };
+  S.ui.pform = { name: '', desc: '', icon: 'folder', color: 'indigo', lead: D().me, due: dOff(30), tmpl: 'blank' };
   S.ui.errors = {};
   S.ui.pop = null;
   openModal({ type: 'project' });
@@ -1223,7 +1203,7 @@ A.newProject = () => {
 A.editProject = el => {
   const p = proj(el.dataset.id);
   S.ui.pop = null;
-  S.ui.pform = { name: p.name, desc: p.desc, icon: p.icon, color: p.color, team: p.team, lead: p.lead, due: p.due, tmpl: 'blank' };
+  S.ui.pform = { name: p.name, desc: p.desc, icon: p.icon, color: p.color, lead: p.lead, due: p.due, tmpl: 'blank' };
   S.ui.errors = {};
   openModal({ type: 'project', edit: p.id });
 };
@@ -1242,43 +1222,58 @@ A.pformSet = el => {
   }
   render();
 };
-export function createProject(f, tmplId) {
+/* Shows a new project with a key that is probably right. The server's answer brings the final one, and the starter tasks. */
+function addProject(values, command) {
   const p = {
-    id: uid('p'),
+    id: newId(),
     key: makeKey(
-      f.name,
+      values.name,
       D().projects.map(x => x.key),
     ),
-    name: f.name,
-    icon: f.icon,
-    color: f.color,
     status: 'planning',
-    team: f.team,
-    lead: f.lead,
-    due: f.due || dOff(30),
+    team: '',
     start: dOff(0),
     fav: false,
-    members: [...new Set([D().me, f.lead])],
-    desc: f.desc || 'No description yet.',
+    members: [...new Set([D().me, values.lead])],
     milestones: [],
-    last: 0,
+    archived: false,
+    archivedAt: null,
+    access: 'workspace',
+    perm: 'full',
+    updatedAt: Date.now(),
+    ...values,
   };
-  D().projects.push(p);
-  D().projOrder.unshift(p.id);
-  D().activity.unshift({ id: uid('a'), by: D().me, verb: 'created project', task: null, project: p.id, at: Date.now(), extra: '' });
-  const tm = TEMPLATES.find(t => t.id === tmplId);
-  (tm?.tasks || []).forEach((title, i) =>
-    createTask({
-      project: p.id,
-      title,
-      status: i === 0 ? 'todo' : 'backlog',
-      assignee: i === 0 ? D().me : null,
-      priority: i === 0 ? 'high' : 'medium',
-      due: dOff(5 + i * 5),
-      start: dOff(i * 5),
-    }),
+  const { done } = mutate(() => {
+    D().projects.push(p);
+    D().projOrder = [p.id, ...D().projOrder];
+  }, command(p));
+  done.then(({ changes }) => {
+    const saved = changes.find(c => c.id === p.id)?.data;
+    const shown = D() && proj(p.id);
+    if (!saved || !shown) return;
+    shown.key = saved.key;
+    if (S.ui.route === 'project' && S.ui.params.id === p.id) replaceAddress(linkTo('project', S.ui.params));
+  });
+  return { project: p, done };
+}
+export function createProject({ name, desc, icon, color, lead, due, tmpl }) {
+  return addProject({ name, desc, icon, color, lead, due: due || dOff(30) }, ({ id, start, due }) => ({
+    type: 'project.create',
+    payload: { id, name, desc, icon, color, lead, start, due, template: tmpl },
+  }));
+}
+const change = (project, patch) => Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== project[k]));
+export function updateProject(id, values) {
+  const p = proj(id);
+  const patch = change(p, values);
+  if (!Object.keys(patch).length) return render();
+  mutate(
+    () => {
+      Object.assign(p, patch, { updatedAt: Date.now() });
+      if (!p.members.includes(p.lead)) p.members.push(p.lead);
+    },
+    { type: 'project.update', payload: { id, patch } },
   );
-  return p;
 }
 A.submitProject = () => {
   const m = S.ui.modals[S.ui.modals.length - 1];
@@ -1291,49 +1286,32 @@ A.submitProject = () => {
     $('#p-name')?.focus();
     return;
   }
+  S.ui.modals.pop();
   if (m.edit) {
-    const p = proj(m.edit);
-    if (
-      mutate(() =>
-        Object.assign(p, {
-          name: f.name,
-          desc: f.desc,
-          icon: f.icon,
-          color: f.color,
-          team: f.team,
-          lead: f.lead,
-          due: f.due,
-          members: [...new Set([...p.members, f.lead])],
-        }),
-      )
-    ) {
-      S.ui.modals.pop();
-      render();
-      toast('Project updated');
-    }
+    const { name, desc, icon, color, lead, due } = f;
+    updateProject(m.edit, { name, desc, icon, color, lead, ...(due && { due }) });
+    toast('Project updated');
     return;
   }
-  let p;
-  if (
-    !mutate(() => {
-      p = createProject(f, f.tmpl);
-    })
-  )
-    return;
-  S.ui.modals.pop();
+  const { project: p } = createProject(f);
+  const starters = TEMPLATES.find(t => t.id === f.tmpl).tasks.length;
   go('project', { id: p.id, tab: f.tmpl === 'blank' ? 'overview' : S.prefs.defaultTab || 'board' });
-  toast(`Created ${p.name}${tasksOf(p.id).length ? ` with ${tasksOf(p.id).length} starter tasks` : ''}`);
+  toast(`Created ${p.name}${starters ? ` with ${starters} starter tasks` : ''}`);
 };
 A.dupProject = el => {
-  const p = proj(el.dataset.id);
+  const { id, name, desc, icon, color, lead, due } = proj(el.dataset.id);
   S.ui.pop = null;
-  let n;
-  mutate(() => {
-    n = createProject({ ...p, name: p.name + ' copy' }, 'blank');
-    tasksOf(p.id).forEach(t => createTask({ ...JSON.parse(JSON.stringify(t)), id: uid('t'), key: undefined, project: n.id, status: 'todo' }));
-  });
-  toast(`Duplicated ${p.name}`, { action: 'Open', onAction: () => go('project', { id: n.id }) });
+  const { project: copy } = addProject({ name: withSuffix(name, ' copy', LIMITS.name), desc, icon, color, lead, due }, p => ({
+    type: 'project.duplicate',
+    payload: { id, newId: p.id, start: p.start },
+  }));
+  toast(`Duplicated ${name}`, { action: 'Open', onAction: () => proj(copy.id) && go('project', { id: copy.id }) });
 };
+const archive = (id, on) => [
+  () => Object.assign(proj(id) ?? {}, { archived: on, archivedAt: on ? Date.now() : null }),
+  { type: on ? 'project.archive' : 'project.unarchive', payload: { id } },
+];
+const leaveProject = id => S.ui.route === 'project' && S.ui.params.id === id && go('projects');
 A.archiveProject = el => {
   const p = proj(el.dataset.id);
   S.ui.pop = null;
@@ -1343,26 +1321,15 @@ A.archiveProject = el => {
     ok: 'Archive project',
     icon: 'archive',
     run: () => {
-      const snap = snapshot();
-      if (
-        mutate(() => {
-          p.archived = true;
-          p.archivedAt = Date.now();
-        })
-      ) {
-        if (S.ui.route === 'project' && S.ui.params.id === p.id) go('projects');
-        toast(`Archived ${p.name}`, { action: 'Undo', onAction: () => restore(snap) });
-      }
+      leaveProject(p.id);
+      mutate(...archive(p.id, true));
+      undoToast(`Archived ${p.name}`, ...archive(p.id, false));
     },
   });
 };
 A.restoreProject = el => {
-  const p = proj(el.dataset.id);
-  mutate(() => {
-    p.archived = false;
-    p.archivedAt = null;
-  });
-  toast(`Restored ${p.name}`);
+  mutate(...archive(el.dataset.id, false));
+  toast(`Restored ${proj(el.dataset.id).name}`);
 };
 A.delProject = el => {
   const p = proj(el.dataset.id);
@@ -1375,22 +1342,31 @@ A.delProject = el => {
     danger: true,
     typeName: p.name,
     run: () => {
-      const snap = snapshot();
-      if (
-        mutate(() => {
-          const ids = tasksOf(p.id).map(t => t.id);
-          D()
-            .tasks.filter(t => t.project === p.id)
-            .forEach(t => ids.push(t.id));
-          deleteTasks(ids);
-          D().projects = D().projects.filter(x => x !== p);
-          D().projOrder = D().projOrder.filter(x => x !== p.id);
-          D().files = D().files.filter(f => f.project !== p.id);
-        })
-      ) {
-        if (S.ui.route === 'project' && S.ui.params.id === p.id) go('projects');
-        toast(`Deleted ${p.name}`, { action: 'Undo', onAction: () => restore(snap) });
-      }
+      leaveProject(p.id);
+      const { projOrder } = D();
+      const of = list => list.filter(x => x.project === p.id);
+      const not = list => list.filter(x => x.project !== p.id);
+      const [tasks, views] = [of(D().tasks), of(D().savedViews)];
+      const data = { id: p.id };
+      mutate(
+        () => {
+          D().tasks = not(D().tasks);
+          D().savedViews = not(D().savedViews);
+          D().projects = D().projects.filter(x => x.id !== p.id);
+          D().projOrder = projOrder.filter(id => id !== p.id);
+        },
+        { type: 'project.delete', payload: data },
+      );
+      undoToast(
+        `Deleted ${p.name}`,
+        () => {
+          D().tasks.push(...tasks);
+          D().savedViews.push(...views);
+          D().projects.push(p);
+          D().projOrder = projOrder;
+        },
+        { type: 'project.restore', payload: data },
+      );
     },
   });
 };

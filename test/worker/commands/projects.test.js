@@ -108,6 +108,17 @@ it.each([[{ due: '2026-02-30' }], [{ color: 'red' }], [{ icon: '<b>' }], [{ stat
   expect((await cmd(ws, 'project.update', { id: p.id, patch })).status).toBe(400);
 });
 
+it('notes a new status in the activity, and nothing when it stays the same', async () => {
+  const { ws, p } = await withProject();
+  const status = value => cmd(ws, 'project.update', { id: p.id, patch: { status: value } });
+  await status('active');
+  await status('active');
+  const { activity } = (await bootstrap(ws)).json;
+  expect(activity.filter(a => a.verb === 'changed status of project')).toEqual([
+    expect.objectContaining({ project: p.id, task: null, extra: expect.stringMatching(/^to /) }),
+  ]);
+});
+
 it('lets only people with full access change a project', async () => {
   const { ws, p } = await withProject();
   await run("update member set role = 'member'");

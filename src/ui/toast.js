@@ -1,7 +1,7 @@
 /* ---------- toasts ---------- */
 import { $, esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { save } from '../core/store.js';
+import { S, save } from '../core/store.js';
 import { render } from '../shell/render.js';
 import { sendQuietly } from '../sync/save.js';
 
@@ -35,5 +35,8 @@ export function mutate(fn, commands = []) {
   render();
   return { done };
 }
-/* A message with an Undo button, which is a change of its own. */
-export const undoToast = (msg, fn, commands) => toast(msg, { action: 'Undo', onAction: () => mutate(fn, commands) });
+/* A message with an Undo button, which is a change of its own. It only works in the workspace where it appeared. */
+export function undoToast(msg, fn, commands) {
+  const ws = S.data.ws.id;
+  toast(msg, { action: 'Undo', onAction: () => S.data?.ws.id === ws && mutate(fn, commands) });
+}

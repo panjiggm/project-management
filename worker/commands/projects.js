@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, min } from 'drizzle-orm';
 import { z } from 'zod';
 import { addDays } from '../../shared/dates.js';
-import { LIMITS } from '../../shared/limits.js';
+import { LIMITS, withSuffix } from '../../shared/limits.js';
 import { makeKey } from '../../shared/project-key.js';
 import { TEMPLATES } from '../../shared/templates.js';
 import { PCOLORS, PICONS, PSTAT } from '../../shared/vocab.js';
@@ -128,8 +128,9 @@ export const projectCommands = {
   'project.update': {
     payload: z.strictObject({ id, patch: patchOf({ ...fields, status: oneOf(keysOf(PSTAT), 'Choose a status') }) }),
     async run(ctx, { id, patch: { desc, lead, ...rest } }) {
-      await findProject(ctx, id, 'full');
+      const { status } = await findProject(ctx, id, 'full');
       const values = { ...rest };
+      if (rest.status && rest.status !== status) ctx.log('changed status of project', { projectId: id, extra: `to ${PSTAT[rest.status].name}` });
       if (desc !== undefined) values.description = desc;
       if (lead !== undefined) {
         values.leadId = (await findLead(ctx, lead)).id;
@@ -151,8 +152,7 @@ export const projectCommands = {
     async run(ctx, { id, newId, start }) {
       const from = await findProject(ctx, id, 'view');
       requireCanCreate(ctx);
-      const suffix = ' copy';
-      const copyName = from.name.slice(0, LIMITS.name - suffix.length) + suffix;
+      const copyName = withSuffix(from.name, ' copy', LIMITS.name);
       const key = await freeKey(ctx, copyName);
       const open = and(eq(task.projectId, id), isNull(task.deletedAt), isNull(task.archivedAt));
       const [tasks, labels, deps, subtasks] = await ctx.db.batch([

@@ -1,6 +1,6 @@
 import { and, eq, isNull, max, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { LIMITS } from '../../shared/limits.js';
+import { LIMITS, withSuffix } from '../../shared/limits.js';
 import { ESTIMATES, LABELS, PRIOS, RECUR_DAYS, STATUSES } from '../../shared/vocab.js';
 import { findMembers, findProject, findTask, findTasks } from '../access.js';
 import { inList, insertMany } from '../db/index.js';
@@ -338,10 +338,9 @@ export const taskCommands = {
       const t = await findTask(ctx, taskId, 'edit');
       const { labels, deps, subtasks } = (await partsOf(ctx, [taskId]))(taskId);
       if (subtasks.length !== subtaskIds.length) throw new ApiError(400, 'INVALID', 'This task has changed. Reload the page and try again.');
-      const suffix = ' (copy)';
       await addTasks(ctx, [
         {
-          row: { ...t, id: newId, title: t.title.slice(0, LIMITS.title - suffix.length) + suffix, position: null, archivedAt: null },
+          row: { ...t, id: newId, title: withSuffix(t.title, ' (copy)', LIMITS.title), position: null, archivedAt: null },
           labels,
           deps,
           subtasks: subtasks.map((s, i) => copySubtask(s, subtaskIds[i])),

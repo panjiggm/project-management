@@ -5,7 +5,7 @@ import { D, S, proj, save, task } from '../core/store.js';
 import { mutate, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
-import { applyPatch, handleFiles, updateTask } from './actions.js';
+import { applyPatch, handleFiles, orderProjects, updateTask } from './actions.js';
 
 export let DRAG = null;
 export function clearDropMarks() {
@@ -191,9 +191,7 @@ document.addEventListener('drop', e => {
   } else if (d.type === 'proj' && d.before && d.before !== d.id) {
     const o = D().projOrder.filter(x => x !== d.id);
     o.splice(o.indexOf(d.before), 0, d.id);
-    D().projOrder = o;
-    save();
-    render();
+    orderProjects(o);
   }
 });
 
