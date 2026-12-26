@@ -3,7 +3,7 @@
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
 import { PR, PSTAT } from '../core/constants.js';
-import { D, S, allTasks, canSee, commentsOf, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, canSee, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast, undoToast } from '../ui/toast.js';
@@ -512,7 +512,7 @@ A.delTask = el => {
   if (S.prefs.confirmDel === false && !el.dataset.demo) return run();
   confirmDlg({
     title: 'Delete task?',
-    body: `<b>${esc(t.title)}</b>${t.subtasks.length ? `, its ${t.subtasks.length} subtasks,` : ''} and ${commentsOf(t.id).length} comment${commentsOf(t.id).length === 1 ? '' : 's'} will be permanently deleted.`,
+    body: `<b>${esc(t.title)}</b>${t.subtasks.length ? ` and its ${t.subtasks.length} subtask${t.subtasks.length === 1 ? '' : 's'}` : ''} will be deleted.`,
     ok: 'Delete task',
     danger: true,
     run,
@@ -959,7 +959,7 @@ A.bulkDelete = () => {
   const ids = [...S.ui.sel];
   confirmDlg({
     title: `Delete ${ids.length} task${ids.length > 1 ? 's' : ''}?`,
-    body: 'The selected tasks, their subtasks, and comments will be permanently deleted.',
+    body: 'The selected tasks and their subtasks will be deleted.',
     ok: `Delete ${ids.length} task${ids.length > 1 ? 's' : ''}`,
     danger: true,
     run: () => undoToast(`Deleted ${ids.length} task${ids.length > 1 ? 's' : ''}`, ...deleteTasks(ids)),
@@ -1314,7 +1314,7 @@ A.archiveProject = el => {
   S.ui.pop = null;
   confirmDlg({
     title: `Archive ${p.name}?`,
-    body: 'The project will be hidden from the sidebar and project lists. Tasks, files, and comments are kept, and you can restore it from Settings → Projects.',
+    body: 'The project will be hidden from the sidebar and project lists. Its tasks are kept, and you can restore it from Archive.',
     ok: 'Archive project',
     icon: 'archive',
     run: () => {
@@ -1334,7 +1334,7 @@ A.delProject = el => {
   const n = tasksOf(p.id).length;
   confirmDlg({
     title: `Delete ${p.name}?`,
-    body: `This permanently deletes the project and its <b>${n} task${n === 1 ? '' : 's'}</b>, files, and comments for everyone. This can't be undone.`,
+    body: `This deletes the project and its <b>${n} task${n === 1 ? '' : 's'}</b> for everyone.`,
     ok: 'Delete project',
     danger: true,
     typeName: p.name,

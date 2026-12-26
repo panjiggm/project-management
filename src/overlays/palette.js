@@ -8,7 +8,7 @@ import { FT, av, hl, stIcon } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { go, render } from '../shell/render.js';
 import { sortTasks } from '../shell/view-engine.js';
-import { searchAll } from '../pages/search.js';
+import { searchAll, searchCats } from '../pages/search.js';
 import { openModal } from './modals.js';
 import { A } from '../actions/actions.js';
 
@@ -191,7 +191,7 @@ export function paletteHtml() {
   let idx = 0;
   const ph =
     pl.mode === 'search'
-      ? 'Search tasks, projects, people, files, comments…'
+      ? 'Search tasks and projects'
       : pl.mode === 'ws'
         ? 'Find a workspace…'
         : routeReady('search')
@@ -201,14 +201,7 @@ export function paletteHtml() {
     <div class="pal-in">${ic(pl.mode === 'search' ? 'search' : 'command', 17)}${pl.mode !== 'cmd' ? `<span class="badge" style="flex-shrink:0">${pl.mode === 'search' ? 'Search' : 'Workspace'}</span>` : ''}<input id="pal-in" data-in="palQ" value="${esc(pl.q)}" placeholder="${ph}" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pi-${pl.hl}"><kbd>Esc</kbd></div>
     ${
       pl.mode === 'search'
-        ? `<div class="pal-scope" role="tablist">${[
-            ['all', 'All', 'layers'],
-            ['tasks', 'Tasks', 'circle-check'],
-            ['projects', 'Projects', 'folder'],
-            ['people', 'People', 'users'],
-            ['files', 'Files', 'paperclip'],
-            ['comments', 'Comments', 'message-square'],
-          ]
+        ? `<div class="pal-scope" role="tablist">${searchCats()
             .map(([k, n, i]) => `<button role="tab" class="${pl.scope === k ? 'on' : ''}" data-a="palScope" data-v="${k}">${ic(i, 12)}${n}</button>`)
             .join('')}</div>`
         : ''

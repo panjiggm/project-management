@@ -469,6 +469,9 @@
 .pop.enter {
   animation: popIn 0.16s var(--ease) both;
 }
+.cal-day:hover {
+  background: var(--surface-2);
+}
 .pop .pin {
   padding: 4px 4px 6px;
   border-bottom: 1px solid var(--divider);

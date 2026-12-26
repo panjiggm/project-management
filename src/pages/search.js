@@ -1,46 +1,55 @@
 /* ---------- SEARCH RESULTS ---------- */
 import { ago, esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
+import { partReady } from '../core/features.js';
 import { D, S, allTasks, canSee, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
 import { FT, av, empty, hl, pIcon, pStatus, stIcon } from '../ui/helpers.js';
 
 export function searchAll(q) {
   q = (q || '').trim().toLowerCase();
   if (!q) return { tasks: [], projects: [], people: [], files: [], comments: [] };
+  const only = (part, list) => (partReady(part) ? list() : []);
   const has = s => (s || '').toLowerCase().includes(q);
   return {
     tasks: allTasks()
       .filter(t => has(t.title) || has(t.key) || has(t.desc.replace(/<[^>]+>/g, '')))
       .slice(0, 30),
     projects: visibleProjects().filter(p => has(p.name) || has(p.desc)),
-    people: D().members.filter(m => has(m.name) || has(m.email) || has(m.title)),
-    files: D().files.filter(f => has(f.name) && canSee(proj(f.project))),
-    comments: D().comments.filter(c => has(c.text) && task(c.task) && canSee(proj(task(c.task).project))),
+    people: only('members', () => D().members.filter(m => has(m.name) || has(m.email) || has(m.title))),
+    files: only('files', () => D().files.filter(f => has(f.name) && canSee(proj(f.project)))),
+    comments: only('comments', () => D().comments.filter(c => has(c.text) && task(c.task) && canSee(proj(task(c.task).project)))),
   };
 }
+/* The categories to search in: name, label, icon. */
+export const searchCats = () =>
+  [
+    ['all', 'All', 'layers'],
+    ['tasks', 'Tasks', 'circle-check'],
+    ['projects', 'Projects', 'folder'],
+    ['people', 'People', 'users', 'members'],
+    ['files', 'Files', 'paperclip', 'files'],
+    ['comments', 'Comments', 'message-square', 'comments'],
+  ].filter(([, , , part]) => !part || partReady(part));
 export function pageSearch() {
   const q = S.ui.searchQ;
   const r = searchAll(q);
   const cat = S.ui.searchCat;
-  const cats = [
-    ['all', 'All'],
-    ['tasks', 'Tasks'],
-    ['projects', 'Projects'],
-    ['people', 'People'],
-    ['files', 'Files'],
-    ['comments', 'Comments'],
-  ];
   const total = Object.values(r).reduce((a, b) => a + b.length, 0);
   const sec = (k, title, html) =>
     (cat === 'all' || cat === k) && r[k].length
       ? `<section style="margin-bottom:22px"><div class="eyebrow" style="margin-bottom:6px">${title} · ${r[k].length}</div><div class="panel" style="overflow:hidden">${html}</div></section>`
       : '';
   return `<div class="page" style="max-width:860px">
-    <div class="inwrap" style="margin-bottom:14px">${ic('search', 16)}<input class="input input-lg" id="search-page-q" data-in="searchQ" placeholder="Search tasks, projects, people, files, and comments" value="${esc(q)}" style="padding-left:34px;font-size:15px" aria-label="Search"></div>
-    <div class="tabs" style="margin-bottom:18px">${cats.map(([k, n]) => `<button class="tab ${cat === k ? 'on' : ''}" data-a="set" data-k="searchCat" data-v="${k}">${n}<span class="cnt">${k === 'all' ? total : r[k].length}</span></button>`).join('')}</div>
+    <div class="inwrap" style="margin-bottom:14px">${ic('search', 16)}<input class="input input-lg" id="search-page-q" data-in="searchQ" placeholder="Search tasks and projects" value="${esc(q)}" style="padding-left:34px;font-size:15px" aria-label="Search"></div>
+    <div class="tabs" style="margin-bottom:18px">${searchCats()
+      .map(
+        ([k, n]) =>
+          `<button class="tab ${cat === k ? 'on' : ''}" data-a="set" data-k="searchCat" data-v="${k}">${n}<span class="cnt">${k === 'all' ? total : r[k].length}</span></button>`,
+      )
+      .join('')}</div>
     ${
       !q
-        ? `<div class="row" style="gap:6px;flex-wrap:wrap"><span class="faint" style="font-size:12.5px">Recent:</span>${S.recent
+        ? `<div class="row" style="gap:6px;flex-wrap:wrap">${S.recent.length ? '<span class="faint" style="font-size:12.5px">Recent:</span>' : ''}${S.recent
             .map(s => `<button class="badge" data-a="setSearch" data-q="${esc(s)}">${ic('history', 11)}${esc(s)}</button>`)
             .join('')}</div>`
         : total
@@ -60,7 +69,7 @@ export function pageSearch() {
               r.projects
                 .map(
                   p =>
-                    `<div class="mini" data-a="go" data-r="project" data-id="${p.id}">${pIcon(p, '', 13)}<span class="tt">${hl(p.name, q)} <span class="faint" style="font-size:12px">— ${esc(p.desc.slice(0, 70))}…</span></span>${pStatus(p.status)}</div>`,
+                    `<div class="mini" data-a="go" data-r="project" data-id="${p.id}">${pIcon(p, '', 13)}<span class="tt">${hl(p.name, q)} <span class="faint" style="font-size:12px">${p.desc ? '— ' + esc(p.desc.slice(0, 70)) + (p.desc.length > 70 ? '…' : '') : ''}</span></span>${pStatus(p.status)}</div>`,
                 )
                 .join(''),
             ) +

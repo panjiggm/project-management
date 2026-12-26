@@ -12,7 +12,7 @@ import { tlAfter } from '../views/timeline.js';
 import { renderLayer } from '../overlays/drawer.js';
 import { placePop } from '../overlays/popovers.js';
 import { renderAuth } from '../pages/auth.js';
-import { linkTo, pushAddress } from './address.js';
+import { leaveTaskAddress, linkTo, pushAddress } from './address.js';
 import { loadDevices } from '../sync/devices.js';
 import { renderBoot } from './boot.js';
 import { ROUTE_NAMES } from './routes.js';
@@ -121,6 +121,7 @@ export function render() {
   }
   // Without a workspace there is nothing to show but onboarding.
   if (!S.data && !S.ui.auth) S.ui.auth = 'onboarding';
+  if (S.data && !S.ui.auth) leaveTaskAddress();
   const prevOv = render._ov || {};
   const ov = { pop: !!S.ui.pop, modals: S.ui.modals.length, drawer: S.ui.drawer, pal: !!S.ui.palette, sub: !!S.ui.subOpen };
   // Entrances animate only on the render where the surface first appears.

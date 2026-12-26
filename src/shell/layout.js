@@ -1,7 +1,7 @@
 /* ---------- shell ---------- */
 import { MOD, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
-import { routeReady } from '../core/features.js';
+import { partReady, routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, allTasks, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
 import { av } from '../ui/helpers.js';
@@ -149,7 +149,7 @@ export function renderSidebar() {
                 ['board', 'Board', 'square-kanban'],
                 ['list', 'List', 'list'],
                 ['timeline', 'Timeline', 'chart-gantt'],
-                ['files', 'Files', 'paperclip'],
+                ...(partReady('files') ? [['files', 'Files', 'paperclip']] : []),
               ]
                 .map(
                   ([tab, n, i]) =>

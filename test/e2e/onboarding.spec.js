@@ -97,22 +97,32 @@ test('hides the pages that are not ready', async ({ page, request }) => {
   await page.goto('/sepi');
   const side = page.getByRole('navigation', { name: 'Main' });
   await expect(side.getByRole('button', { name: 'Home' })).toBeVisible();
-  await expect(side.getByRole('button')).toHaveText([/Sepi/, '', 'Home', 'Help & resources', 'Settings', /Budi Santoso/]);
-  await expect(page.locator('.content').getByRole('button')).toHaveCount(0);
+  await expect(side.getByRole('button')).toHaveText([
+    ...[/Sepi/, '', 'Home', 'My Tasks', 'Favorites', 'Overview', 'Projects', 'Tasks', 'Calendar', 'Timeline', 'Activity'],
+    ...['', 'Archive', 'Help & resources', 'Settings', /Budi Santoso/],
+  ]);
+  await expect(page.locator('.content').getByRole('button')).toHaveText(['Create project']);
 
-  await page.keyboard.press('g');
-  await page.keyboard.press('p');
-  await page.keyboard.press('n');
-  await page.keyboard.press('/');
+  for (const key of ['i', 'n', 'm']) {
+    await page.keyboard.press('g');
+    await page.keyboard.press(key);
+  }
   await expect(page).toHaveURL('/sepi');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
   await page.keyboard.press('ControlOrMeta+k');
   await page.getByRole('combobox').fill('go to');
-  await expect(page.getByRole('option')).toHaveText([/^Go to Home/]);
+  await expect(page.getByRole('option')).toHaveText([
+    /^Go to Home/,
+    /^Go to My Tasks/,
+    /^Go to Projects/,
+    /^Go to Calendar/,
+    /^Go to Timeline/,
+    /^View all results/,
+  ]);
   await page.keyboard.press('Escape');
 
-  for (const path of ['/sepi/projects', '/sepi/settings/plan', '/sepi/members']) {
+  for (const path of ['/sepi/inbox', '/sepi/settings/plan', '/sepi/members', '/sepi/teams']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   }
@@ -121,6 +131,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
     'Appearance',
     'Language',
     'Date & time',
+    'Projects',
     'Profile',
     'Preferences',
     'Keyboard shortcuts',

@@ -4,10 +4,18 @@ import { parsePath, pathFor, safeNext } from './routes.js';
 
 /* Links name a project by its key. The app itself uses its id. */
 const forLink = (route, { id, key, ...rest }) => (route === 'project' ? { key: proj(id)?.key ?? key, ...rest } : { id, key, ...rest });
+const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+/* A task keeps answering to the keys it had in other projects, unless another task has that key now. */
+const taskAt = key => D().tasks.find(t => same(t.key, key)) ?? D().tasks.find(t => t.oldKeys?.some(k => same(k, key)));
+/* What to show at an address. A task opens on top of its project. */
 export function pageAt({ route, params }) {
+  if (route === 'task') {
+    const t = taskAt(params.key);
+    return t ? { route: 'project', params: { id: t.project, tab: S.prefs.defaultTab || 'board' }, drawer: t.id } : { route: 'notfound', params: {} };
+  }
   if (route !== 'project') return { route, params };
   const { key, tab = 'board' } = params;
-  const p = D().projects.find(x => x.key.toLowerCase() === key.toLowerCase());
+  const p = D().projects.find(x => same(x.key, key));
   return { route, params: p ? { id: p.id, tab } : { key, tab } };
 }
 export const linkTo = (route, params = {}) => pathFor(D().ws.url, route, forLink(route, params));
@@ -30,6 +38,12 @@ export const replaceAddress = path => {
 export const pushAddress = path => {
   if (path !== location.pathname + location.search) history.pushState({ n: (history.state?.n ?? 0) + 1 }, '', path);
 };
+
+/* The address of a task lasts as long as the task is open. After that it becomes the address of the page behind it. */
+export function leaveTaskAddress() {
+  const { route, params } = parsePath(location.pathname);
+  if (route === 'task' && S.ui.route === 'project' && taskAt(params.key)?.id !== S.ui.drawer) replaceAddress(linkTo('project', S.ui.params));
+}
 
 /* Two screens have no address of their own, because they only make sense right after another one. */
 const SCREEN_AT = { 'forgot-sent': 'forgot', 'reset-done': 'login' };

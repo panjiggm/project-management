@@ -39,8 +39,8 @@ export async function start() {
     S.ui.auth = 'onboarding';
     replaceAddress('/onboarding');
   } else if (result === 'ready') {
-    const { route, params } = pageAt(target.slug ? target : { route: routeReady(S.prefs.home) ? S.prefs.home : 'home', params: {} });
-    Object.assign(S.ui, { route, params });
+    const { route, params, drawer = null } = pageAt(target.slug ? target : { route: routeReady(S.prefs.home) ? S.prefs.home : 'home', params: {} });
+    Object.assign(S.ui, { route, params, drawer, drawerFull: !!drawer && S.prefs.openTasks === 'full' });
     replaceAddress(target.slug ? path : linkTo(route, params));
   } else if (result === 'guest') {
     let screen = here.auth && here.auth !== 'onboarding' ? here.auth : 'login';
@@ -62,8 +62,9 @@ export function openAddress() {
   const ready = S.ui.boot === 'ready';
   if (ready && S.data && here.slug === D().ws.url) {
     Object.assign(S.ui, { auth: null, palette: null, modals: [], drawer: null });
-    const { route, params } = pageAt(here);
-    showPage(route, params);
+    const { route, params, drawer = null } = pageAt(here);
+    Object.assign(S.ui, { drawer, drawerFull: !!drawer && S.prefs.openTasks === 'full' });
+    showPage(route, params, { keepDrawer: true });
   } else if (ready && here.auth && (!S.data || here.auth === 'onboarding')) {
     Object.assign(S.ui, { auth: here.auth, ...noMessages() });
     if (here.auth === 'reset') S.ui.linkFailed = !new URLSearchParams(location.search).get('token');

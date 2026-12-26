@@ -1,5 +1,5 @@
 /* ---------------- MODALS ---------------- */
-import { routeReady } from '../core/features.js';
+import { partReady, routeReady } from '../core/features.js';
 import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PICONS } from '../core/constants.js';
@@ -86,9 +86,13 @@ export function taskModal(m, H) {
     <div class="field"><span class="label">Subtasks</span>
       ${f.subtasks.map((s, i) => `<div class="subt" style="padding:0 4px">${ic('circle', 13)}<span class="s">${esc(s.title)}</span><button type="button" class="ibtn ibtn-xs x" style="opacity:1" data-a="formRmSub" data-i="${i}" aria-label="Remove">${ic('x', 12)}</button></div>`).join('')}
       <div class="inwrap">${ic('plus', 14)}<input class="input" id="f-sub" maxlength="${LIMITS.title}" data-key-enter="formAddSub" placeholder="Add a subtask and press Enter"></div></div>
-    <div class="field"><span class="label">Attachments</span>
+    ${
+      partReady('files')
+        ? `<div class="field"><span class="label">Attachments</span>
       ${f.files.length ? `<div class="col" style="gap:4px">${f.files.map((x, i) => `<div class="upl" style="padding:6px 10px"><span class="ftype" style="--c:${FT[x.type].c};width:22px;height:22px">${ic(FT[x.type].i, 12)}</span><span class="grow trunc">${esc(x.name)}</span><span class="faint" style="font-size:11.5px">${x.size}</span><button type="button" class="ibtn ibtn-xs" data-a="formRmFile" data-i="${i}" aria-label="Remove">${ic('x', 12)}</button></div>`).join('')}</div>` : ''}
-      <label class="dropzone" style="padding:10px">${ic('paperclip', 14)}<span>Attach files</span><input type="file" multiple hidden data-in="formFiles"></label></div>
+      <label class="dropzone" style="padding:10px">${ic('paperclip', 14)}<span>Attach files</span><input type="file" multiple hidden data-in="formFiles"></label></div>`
+        : ''
+    }
   </form>
   <div class="modal-f">${m.edit ? '' : `<label class="row" style="gap:8px;font-size:12.5px;color:var(--text-2);cursor:pointer"><input type="checkbox" class="toggle" id="f-more" data-in="formMore" ${f.more ? 'checked' : ''}>Create more</label>`}<span class="sp"></span>
     <span class="faint hide-m" style="font-size:11.5px"><kbd>${MOD}</kbd> <kbd>↵</kbd></span>
@@ -97,7 +101,7 @@ export function taskModal(m, H) {
 export function projectModal(m, H) {
   const f = S.ui.pform;
   const err = S.ui.errors.pname;
-  return `${H(m.edit ? 'Project settings' : 'New project', m.edit ? '' : 'Projects hold tasks, files, and conversations for one body of work.')}
+  return `${H(m.edit ? 'Project settings' : 'New project', m.edit ? '' : 'Projects hold the tasks for one body of work.')}
   <form class="modal-b" data-submit="submitProject">
     <div class="row" style="gap:10px;align-items:flex-start">
       <button type="button" class="picon lg" style="--c:${PCOLORS[f.color]};cursor:default;flex-shrink:0;margin-top:22px" aria-hidden="true" tabindex="-1">${ic(f.icon, 18)}</button>
@@ -198,7 +202,7 @@ export function confirmModal(m) {
   </div>
   <div class="modal-f"><span class="sp"></span><button class="btn btn-secondary" data-a="closeModal" ${needs ? '' : 'autofocus'}>Cancel</button><button class="btn ${m.danger ? 'btn-danger' : 'btn-primary'}" data-a="confirmOk" ${ok ? '' : 'disabled'}>${esc(m.ok)}</button></div>`;
 }
-/* The third value is the page a shortcut needs. */
+/* The third value is the page, or the part of a page, that a shortcut needs. */
 const SHORTCUTS = [
   [
     'General',
@@ -217,7 +221,7 @@ const SHORTCUTS = [
       ['New task', ['N'], 'tasks'],
       ['New project', ['P'], 'projects'],
       ['Submit form', [MOD, '↵'], 'tasks'],
-      ['Send comment', [MOD, '↵'], 'tasks'],
+      ['Send comment', [MOD, '↵'], 'comments'],
     ],
   ],
   [
@@ -241,7 +245,7 @@ const SHORTCUTS = [
   ],
 ];
 export const readyShortcuts = () =>
-  SHORTCUTS.map(([group, list]) => [group, list.filter(([, , needs]) => !needs || routeReady(needs))]).filter(([, list]) => list.length);
+  SHORTCUTS.map(([group, list]) => [group, list.filter(([, , needs]) => !needs || routeReady(needs) || partReady(needs))]).filter(([, list]) => list.length);
 export function shortcutsModal(H) {
   return `${H('Keyboard shortcuts')}<div class="modal-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px">${readyShortcuts()
     .map(

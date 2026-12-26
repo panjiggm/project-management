@@ -5,8 +5,14 @@
 /* Tools for trying out the interface. No menu or address opens them in a deployed copy. */
 export const PROTOTYPE = import.meta.env.DEV;
 
-const ROUTES = new Set(['home', 'settings', ...(PROTOTYPE ? ['system', 'states'] : [])]);
-const SETTINGS = new Set(['profile', 'appearance', 'language', 'datetime', 'preferences', 'shortcuts', 'password', 'sessions']);
+const ROUTES = new Set([
+  ...['home', 'mytasks', 'favorites', 'search', 'overview', 'projects', 'project', 'task', 'tasks', 'calendar', 'timeline', 'activity', 'archive'],
+  ...['settings', ...(PROTOTYPE ? ['system', 'states'] : [])],
+]);
+const SETTINGS = new Set(['profile', 'appearance', 'language', 'datetime', 'preferences', 'shortcuts', 'password', 'sessions', 'projects']);
+/* Parts of pages that are ready themselves: comments, files, share, invite, teams, members. */
+const PARTS = new Set([]);
 
 export const routeReady = route => ROUTES.has(route);
 export const settingReady = sec => SETTINGS.has(sec);
+export const partReady = part => PARTS.has(part);

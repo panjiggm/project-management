@@ -46,3 +46,38 @@ export async function signInThere(page, email, password = PASSWORD) {
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
+
+/* Someone who is signed in to a workspace of their own, filled through the API.
+   projects: [{ name, … }], tasks: [{ title, project: which one, … }]. Answers with { slug, me, projects: ids, tasks: ids, command }. */
+export async function workspaceWith(page, request, slug, { projects = [{ name: 'Web Redesign' }], tasks = [] } = {}) {
+  const email = `${slug}@e2e.test`;
+  await verifiedAccount(request, email);
+  expect((await post(page.request, '/api/auth/sign-in/email', { email, password: PASSWORD })).status()).toBe(200);
+  await createWorkspace(page, 'Studio', slug);
+  const me = (await (await page.request.get('/api/me')).json()).workspaces[0].memberId;
+  const command = async (type, payload) => {
+    const r = await post(page.request, `/api/w/${slug}/commands`, { id: crypto.randomUUID(), type, payload });
+    expect(r.status(), await r.text()).toBe(200);
+  };
+  const ids = { projects: [], tasks: [] };
+  for (const p of projects) {
+    const id = crypto.randomUUID();
+    await command('project.create', { id, desc: '', icon: 'globe', color: 'blue', lead: me, start: '2026-12-01', due: '2027-12-31', template: 'blank', ...p });
+    ids.projects.push(id);
+  }
+  for (const { project = 0, ...t } of tasks) {
+    const id = crypto.randomUUID();
+    await command('task.create', { id, project: ids.projects[project], ...t });
+    ids.tasks.push(id);
+  }
+  return { slug, me, ...ids, command };
+}
+/* Opens a page again, once everything on it has been saved. */
+export async function saved(page) {
+  await expect.poll(() => page.evaluate(() => dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+}
+export async function reload(page) {
+  await saved(page);
+  await page.reload();
+}
+export const toast = (page, text) => page.locator('.toast', { hasText: text });

@@ -20,7 +20,7 @@ const address = () => location.pathname + location.search;
 const go = path => Object.assign(location, { pathname: path.split('?')[0], search: path.includes('?') ? path.slice(path.indexOf('?')) : '' });
 /* What loading a workspace leaves behind. */
 const signedIn = slug => {
-  S.data = { ws: { url: slug ?? 'kopi' }, projects: [{ id: 'p9', key: 'WEB' }] };
+  S.data = { ws: { url: slug ?? 'kopi' }, projects: [{ id: 'p9', key: 'WEB' }], tasks: [{ id: 't1', key: 'WEB-3', oldKeys: ['APP-7'], project: 'p9' }] };
   return 'ready';
 };
 
@@ -48,7 +48,7 @@ it('opens the page in the address', async () => {
 
 it('opens Home when the address names no page and the preferred one is not ready', async () => {
   visit('/');
-  S.prefs.home = 'mytasks';
+  S.prefs.home = 'inbox';
   loadSession.mockImplementation(async slug => signedIn(slug));
   await start();
   expect(S.ui.route).toBe('home');
@@ -60,6 +60,21 @@ it('finds a project by its key', async () => {
   loadSession.mockImplementation(async slug => signedIn(slug));
   await start();
   expect(S.ui.params).toEqual({ id: 'p9', tab: 'list' });
+});
+
+it.each(['WEB-3', 'web-3', 'APP-7', 'app-7'])('opens the task %s in its project, at the same address', async key => {
+  visit(`/kopi/task/${key}`);
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui).toMatchObject({ route: 'project', params: { id: 'p9', tab: 'board' }, drawer: 't1' });
+  expect(pages).toEqual([`/kopi/task/${key}`]);
+});
+
+it('says that a task does not exist', async () => {
+  visit('/kopi/task/WEB-99');
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui).toMatchObject({ route: 'notfound', drawer: null });
 });
 
 it('keeps an address without a page, so it can be corrected', async () => {

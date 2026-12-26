@@ -2,14 +2,15 @@
 import { LIMITS } from '../../shared/limits.js';
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
+import { partReady } from '../core/features.js';
 import { PR, STATUSES } from '../core/constants.js';
 import { S, commentsOf, pColor, proj } from '../core/store.js';
 import { av, dueHtml, lbl, prIcon, progBar, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 
 export function kcard(t, opt = {}) {
-  const cc = commentsOf(t.id).length;
-  const ac = t.attachments.length;
+  const cc = partReady('comments') ? commentsOf(t.id).length : 0;
+  const ac = partReady('files') ? t.attachments.length : 0;
   const sd = t.subtasks.filter(s => s.done).length;
   const p = proj(t.project);
   return `<div class="kcard ${t.status === 'done' ? 'done' : ''}${fxc('done', t.id)}${fxc('added', t.id)}${fxc('moved', t.id)}" draggable="true" data-drag-card="${t.id}" data-a="openTask" data-id="${t.id}" data-ctx="task" role="button" tabindex="0" aria-label="${esc(t.title)}">
@@ -40,7 +41,7 @@ export function boardHtml(ts, key, opt = {}) {
       <div class="bcol-h">${stIcon(s.id)}<span>${s.name}</span><span class="cnt">${col.length}</span>
         <span class="acts"><button class="ibtn ibtn-xs" data-a="startComposer" data-ctx="${key}" data-group="${s.id}" data-gb='${JSON.stringify({ status: s.id, ...(opt.project ? { project: opt.project } : {}) })}' data-tip="Add task" aria-label="Add task to ${s.name}">${ic('plus', 14)}</button><button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="column" data-id="${s.id}" data-key="${key}" aria-label="Column options">${ic('ellipsis', 14)}</button></span></div>
       <div class="bcol-b" data-col-body="${s.id}">
-        ${col.map(t => kcard(t, { showProj: !opt.project })).join('')}
+        ${(s.id === 'done' && S.prefs.showDoneBoard === false ? [] : col).map(t => kcard(t, { showProj: !opt.project })).join('')}
         ${
           comp
             ? `<div class="composer"><textarea id="composer-in" maxlength="${LIMITS.title}" data-key-enter="commitComposer" placeholder="Task name" rows="2" aria-label="New task name"></textarea><div class="row"><span class="faint" style="font-size:11px">Enter to add · Esc to cancel</span><span class="sp"></span><button class="btn btn-sm btn-ghost" data-a="cancelComposer">Cancel</button><button class="btn btn-sm btn-primary" data-a="commitComposer">Add</button></div></div>`

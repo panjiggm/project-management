@@ -1,5 +1,6 @@
 /* ---------- ACTIVITY ---------- */
 import { dayBucket, esc } from '../core/utils.js';
+import { partReady } from '../core/features.js';
 import { D, S, canSee, proj } from '../core/store.js';
 import { empty } from '../ui/helpers.js';
 import { actHtml } from '../components/task-list.js';
@@ -26,7 +27,7 @@ export function pageActivity() {
     <div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:wrap"><div class="seg">${[
       ['all', 'All'],
       ['status', 'Status changes'],
-      ['comments', 'Comments'],
+      ...(partReady('comments') ? [['comments', 'Comments']] : []),
       ['projects', 'Projects'],
     ]
       .map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-a="set" data-k="actFilter" data-v="${k}">${n}</button>`)
