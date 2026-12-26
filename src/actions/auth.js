@@ -10,6 +10,7 @@ import { render } from '../shell/render.js';
 import { explain, loadProviders, requestReset, resetPassword, sendVerification, signIn, signOut, signUp, socialUrl } from '../sync/account.js';
 import { flushPrefs } from '../sync/prefs.js';
 import { flushAll, unsaved } from '../sync/save.js';
+import { live } from '../sync/live.js';
 import { clearSession } from '../sync/session.js';
 import { toast } from '../ui/toast.js';
 import { A, EMAIL_RE, confirmDlg } from './actions.js';
@@ -161,6 +162,7 @@ A.doReset = async () => {
   if (!ok || S.ui.linkFailed) return;
   // The server ended every session, including the one in this browser.
   clearSession();
+  live.watch(null);
   S.ui.providers ??= await loadProviders();
   openScreen('reset-done');
 };
@@ -188,6 +190,7 @@ async function leave() {
     return;
   }
   clearSession();
+  live.watch(null);
   setAuth('login');
   await start();
 }

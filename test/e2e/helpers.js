@@ -72,6 +72,14 @@ export async function workspaceWith(page, request, slug, { projects = [{ name: '
   }
   return { slug, me, ...ids, command };
 }
+/* The same person in a second browser. Its errors fail the test too, when check() is called at the end. */
+export async function secondBrowser(browser, page) {
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  const other = await context.newPage();
+  const errors = [];
+  other.on('pageerror', e => errors.push(e.message));
+  return { other, context, check: () => expect(errors).toEqual([]) };
+}
 /* Opens a page again, once everything on it has been saved. */
 export async function saved(page) {
   await expect.poll(() => page.evaluate(() => dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);

@@ -4,6 +4,8 @@ import { S } from '../../src/core/store.js';
 const loadSession = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/session.js', () => ({ loadSession }));
 vi.mock('../../src/shell/render.js', () => ({ render: () => {}, showPage: (route, params) => Object.assign(S.ui, { route, params }) }));
+const watch = vi.hoisted(() => vi.fn());
+vi.mock('../../src/sync/live.js', () => ({ live: { watch } }));
 vi.mock('../../src/shell/skeletons.js', () => ({ skeleton: () => '' }));
 vi.mock('../../src/pages/errors.js', () => ({ stateFailed: () => '', page404: () => '' }));
 const { returnTo } = await import('../../src/shell/address.js');
@@ -202,4 +204,14 @@ it('writes an address to return to that the login server accepts', () => {
   const path = returnTo('verify', { done: 1 });
   expect(path).toMatch(PLAIN);
   expect(new URL(path, 'https://app.test').searchParams.get('next')).toBe('/teh/search?q=a%20b*(c)%27!~#x');
+});
+
+it('listens for changes in the open workspace, and in none without one', async () => {
+  visit('/kopi');
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(watch).toHaveBeenLastCalledWith('kopi');
+  loadSession.mockImplementation(async () => ((S.data = null), 'guest'));
+  await start();
+  expect(watch).toHaveBeenLastCalledWith(null);
 });

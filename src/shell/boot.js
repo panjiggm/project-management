@@ -3,6 +3,7 @@ import { routeReady } from '../core/features.js';
 import { D, S } from '../core/store.js';
 import { page404, stateFailed } from '../pages/errors.js';
 import { googleProblem } from '../sync/account.js';
+import { live } from '../sync/live.js';
 import { loadSession } from '../sync/session.js';
 import { loginPath, linkTo, nextPath, pageAt, replaceAddress } from './address.js';
 import { render, showPage } from './render.js';
@@ -22,6 +23,7 @@ export async function start() {
   const target = next ? parsePath(path) : here;
   const result = await loadSession(target.slug);
   if (result === 'stale') return result;
+  live.watch(D()?.ws.url ?? null);
 
   S.ui.boot = result === 'error' || result === 'missing' ? result : 'ready';
   Object.assign(S.ui, { auth: null, ...noMessages() });

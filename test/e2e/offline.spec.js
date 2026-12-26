@@ -48,6 +48,7 @@ test('makes one task when the answer got lost', async ({ page, request }) => {
 
 test('explains a refused change and shows what the server has', async ({ page, request }) => {
   const { command, tasks } = await workspaceWith(page, request, 'ditolak', { tasks: TASKS });
+  await page.routeWebSocket('**/live', () => {}); // or the row would be gone before anyone could click it
   await page.goto('/ditolak/project/WR/list');
   await expect(page.locator('.trow')).toHaveCount(3);
   await command('task.delete', { ids: [tasks[1]] });
