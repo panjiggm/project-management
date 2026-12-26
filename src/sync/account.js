@@ -6,6 +6,10 @@ import { ApiFailure, api } from './api.js';
 const post = (path, body = {}) => api(`/api/auth/${path}`, { method: 'POST', body });
 export const signUp = ({ name, email, password, back }) => post('sign-up/email', { name, email, password, callbackURL: back });
 export const signIn = ({ email, password, rememberMe, back }) => post('sign-in/email', { email, password, rememberMe, callbackURL: back });
+/* The invitation of a link: which workspace, for whom, and whether this person already accepted it. */
+export const previewInvite = token => api('/api/invites/preview', { method: 'POST', body: { token } });
+export const acceptInvite = token => api('/api/invites/accept', { method: 'POST', body: { token } });
+
 export const signOut = () => post('sign-out');
 export const sendVerification = ({ email, back }) => post('send-verification-email', { email, callbackURL: back });
 export const requestReset = ({ email, back }) => post('request-password-reset', { email, redirectTo: back });

@@ -223,9 +223,19 @@ it.each(['login', 'signup', 'forgot', 'forgot-sent', 'reset', 'reset-done', 'ver
   Object.assign(S.ui, { auth, af: { email: EVIL, name: EVIL }, errors: { form: EVIL, email: EVIL, name: EVIL } });
   safe(renderAuth());
 });
-it.each([0, 1, 2, 3, 4])('step %d of setting up', onb => {
-  const onbData = { use: 'product', team: 'kanban', ws: EVIL, url: EVIL, project: EVIL, tmpl: 'blank' };
-  Object.assign(S.ui, { auth: 'onboarding', onb, onbData, errors: { form: EVIL, ws: EVIL, url: EVIL, project: EVIL } });
+it.each([
+  ['someone signed out', null, {}],
+  ['the right person', EVIL, {}],
+  ['someone else', 'budi@mail.com', {}],
+  ['someone too late', null, { failed: true }],
+])('an invitation for %s', (_, email, more) => {
+  S.email = email;
+  Object.assign(S.ui, { auth: 'invite', errors: { form: EVIL }, invite: { workspace: { name: EVIL, color: '#5A67D8' }, email: EVIL, token: 'x', ...more } });
+  safe(renderAuth());
+});
+it.each([0, 1, 2, 3, 4, 5])('step %d of setting up', onb => {
+  const onbData = { use: 'product', team: 'kanban', ws: EVIL, url: EVIL, project: EVIL, tmpl: 'blank', emails: EVIL };
+  Object.assign(S.ui, { auth: 'onboarding', onb, onbData, errors: { form: EVIL, ws: EVIL, url: EVIL, project: EVIL, invite: EVIL } });
   safe(renderAuth());
 });
 it('initials', () => {

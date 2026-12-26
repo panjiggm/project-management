@@ -26,11 +26,13 @@ const AUTH = ['login', 'signup', 'forgot', 'reset', 'verify', 'onboarding'];
 const PARTS = { settings: ['sec'], project: ['key', 'tab'], task: ['key'], member: ['id'], team: ['id'] };
 const NEEDS_ONE = ['project', 'task', 'member', 'team'];
 
-/* /<slug>/<page>/<parts>, or /<auth screen>. An address in a workspace that names no page has the route "notfound". */
+/* /<slug>/<page>/<parts>, or /<auth screen>, or /invite/<token>. An address in a workspace that names no page has the route "notfound". */
 export function parsePath(pathname) {
-  const [slug, route = 'home', ...rest] = pathname.split('/').filter(Boolean);
+  const segments = pathname.split('/').filter(Boolean);
+  const [slug, route = 'home', ...rest] = segments;
   if (!slug) return { params: {} };
-  if (AUTH.includes(slug) && pathname.split('/').filter(Boolean).length === 1) return { auth: slug, params: {} };
+  if (AUTH.includes(slug) && segments.length === 1) return { auth: slug, params: {} };
+  if (slug === 'invite' && segments.length === 2) return { auth: 'invite', params: { token: route } };
   const missing = { slug, route: 'notfound', params: {} };
   const parts = PARTS[route] ?? [];
   if (!(Object.hasOwn(ROUTE_NAMES, route) || Object.hasOwn(PARTS, route)) || rest.length > parts.length) return missing;

@@ -11,6 +11,7 @@ it.each([
   ['/', { params: {} }],
   ['/login', { auth: 'login', params: {} }],
   ['/onboarding', { auth: 'onboarding', params: {} }],
+  ['/invite/aB_c-9', { auth: 'invite', params: { token: 'aB_c-9' } }],
   ['/kopi', { slug: 'kopi', route: 'home', params: {} }],
   ['/kopi/', { slug: 'kopi', route: 'home', params: {} }],
   ['/kopi/mytasks', { slug: 'kopi', route: 'mytasks', params: {} }],
@@ -26,6 +27,7 @@ it.each(['/kopi/nowhere', '/kopi/constructor', '/kopi/__proto__', '/kopi/mytasks
   path => expect(parsePath(path)).toEqual(notFound),
 );
 
+it.each(['/invite', '/invite/a/b'])('finds no invitation at %s', path => expect(parsePath(path).auth).toBeUndefined());
 it.each(['/login', '/kopi', '/kopi/mytasks', '/kopi/settings/password', '/kopi/project/WEB/board', '/kopi/project/WEB/v:v1', '/kopi/member/a%2Fb'])(
   'round-trips %s',
   path => expect(roundTrip(path)).toBe(path),

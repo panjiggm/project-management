@@ -20,6 +20,7 @@ export const DEFAULT_PREFS = {
   title: '',
 };
 export const S = {
+  email: null, // of whoever is signed in
   data: null, // filled by loadSession; stays null while nobody is signed in
   prefs: { ...DEFAULT_PREFS },
   views: {},

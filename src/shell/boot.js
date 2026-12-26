@@ -2,7 +2,7 @@
 import { routeReady } from '../core/features.js';
 import { D, S } from '../core/store.js';
 import { page404, stateFailed } from '../pages/errors.js';
-import { googleProblem } from '../sync/account.js';
+import { acceptInvite, googleProblem, previewInvite } from '../sync/account.js';
 import { live } from '../sync/live.js';
 import { loadSession } from '../sync/session.js';
 import { loginPath, linkTo, nextPath, pageAt, replaceAddress } from './address.js';
@@ -12,19 +12,43 @@ import { skeleton } from './skeletons.js';
 
 const noMessages = () => ({ errors: {}, notice: null, linkFailed: false, devices: null });
 
+/* What an invitation link is about. "failed" when it doesn't work anymore, null when the server couldn't be asked. */
+async function loadInvite(token) {
+  try {
+    return { ...(await previewInvite(token)), token };
+  } catch (err) {
+    return err.code === 'INVITE_INVALID' ? { token, failed: true } : null;
+  }
+}
+
+let newest = 0;
 /* Loads the session and shows what the address asks for: a page, onboarding, sign-in, or an error page. */
 export async function start() {
+  const call = ++newest;
   S.ui.boot = 'loading';
   render();
   const here = parsePath(location.pathname);
   // Someone who just signed in continues where they wanted to go.
-  const next = here.auth && here.auth !== 'onboarding' ? nextPath() : null;
+  const next = here.auth && !['onboarding', 'invite'].includes(here.auth) ? nextPath() : null;
   const path = next?.split(/[?#]/)[0] ?? location.pathname;
   const target = next ? parsePath(path) : here;
   const result = await loadSession(target.slug);
   if (result === 'stale') return result;
   live.watch(D()?.ws.url ?? null);
 
+  const invited = target.auth === 'invite' && result !== 'error';
+  const invite = invited ? await loadInvite(target.params.token) : null;
+  if (call !== newest) return 'stale';
+  if (invite?.state === 'joined') {
+    const accepted = await acceptInvite(invite.token).catch(() => null);
+    if (call !== newest) return 'stale';
+    if (accepted) {
+      replaceAddress(`/${accepted.slug}`);
+      return start();
+    }
+  }
+  S.ui.invite = invite;
+  if (invite?.email) S.ui.af.email = invite.email;
   S.ui.boot = result === 'error' || result === 'missing' ? result : 'ready';
   Object.assign(S.ui, { auth: null, ...noMessages() });
   const query = new URLSearchParams(location.search);
@@ -33,6 +57,14 @@ export async function start() {
     // The link in a reset email also has to work for someone who is still signed in.
     Object.assign(S.ui, { auth: 'reset', linkFailed: !query.get('token') });
     if (S.ui.linkFailed) replaceAddress('/reset');
+    render();
+    return result;
+  }
+  // Someone who still has to sign in only sees the invitation when they open its own address.
+  if (invited && (result !== 'guest' || here.auth === 'invite')) {
+    if (invite) S.ui.auth = 'invite';
+    else S.ui.boot = 'error';
+    replaceAddress(path);
     render();
     return result;
   }
@@ -67,7 +99,7 @@ export function openAddress() {
     const { route, params, drawer = null } = pageAt(here);
     Object.assign(S.ui, { drawer, drawerFull: !!drawer && S.prefs.openTasks === 'full' });
     showPage(route, params, { keepDrawer: true });
-  } else if (ready && here.auth && (!S.data || here.auth === 'onboarding')) {
+  } else if (ready && here.auth && here.auth !== 'invite' && (!S.data || here.auth === 'onboarding')) {
     Object.assign(S.ui, { auth: here.auth, ...noMessages() });
     if (here.auth === 'reset') S.ui.linkFailed = !new URLSearchParams(location.search).get('token');
     render();

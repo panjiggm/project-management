@@ -4,11 +4,14 @@ import { S } from '../../src/core/store.js';
 const loadSession = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/session.js', () => ({ loadSession }));
 vi.mock('../../src/shell/render.js', () => ({ render: () => {}, showPage: (route, params) => Object.assign(S.ui, { route, params }) }));
+const api = vi.hoisted(() => vi.fn());
+vi.mock('../../src/sync/api.js', async load => ({ ...(await load()), api }));
 const watch = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/live.js', () => ({ live: { watch } }));
 vi.mock('../../src/shell/skeletons.js', () => ({ skeleton: () => '' }));
 vi.mock('../../src/pages/errors.js', () => ({ stateFailed: () => '', page404: () => '' }));
-const { returnTo } = await import('../../src/shell/address.js');
+const { ApiFailure } = await import('../../src/sync/api.js');
+const { returnTo, setAuth } = await import('../../src/shell/address.js');
 const { openAddress, start } = await import('../../src/shell/boot.js');
 
 /* The address bar and its history, as far as the app uses them. */
@@ -28,6 +31,9 @@ const signedIn = slug => {
 
 beforeEach(() => {
   loadSession.mockReset();
+  api.mockReset();
+  S.email = null;
+  S.ui.af = { email: '', name: '' };
   Object.assign(S, { data: null });
   Object.assign(S.ui, { auth: null, route: null, params: {}, boot: 'loading', errors: {}, notice: null, linkFailed: false });
   S.prefs.home = 'home';
@@ -214,4 +220,66 @@ it('listens for changes in the open workspace, and in none without one', async (
   loadSession.mockImplementation(async () => ((S.data = null), 'guest'));
   await start();
   expect(watch).toHaveBeenLastCalledWith(null);
+});
+
+/* The server's answer about an invitation, and who is signed in. */
+const PREVIEW = { workspace: { name: 'Teh', color: '#5A67D8' }, email: 'ani@mail.com', state: 'open' };
+const arrive = (path, session, email, answer = PREVIEW) => {
+  visit(path);
+  loadSession.mockImplementation(async slug => {
+    S.email = email;
+    return session === 'ready' ? signedIn(slug) : session;
+  });
+  api.mockImplementation(async (at, { body }) => {
+    expect([body, at.startsWith('/api/invites/')]).toEqual([{ token: 'tok' }, true]);
+    if (answer instanceof Error) throw answer;
+    return at.endsWith('/accept') ? { slug: 'teh' } : answer;
+  });
+  return start();
+};
+it.each([
+  ['guest', null],
+  ['ready', 'budi@mail.com'],
+  ['onboarding', 'ani@mail.com'],
+])('shows an invitation at its address when the session is "%s"', async (session, email) => {
+  await arrive('/invite/tok', session, email);
+  expect(S.ui).toMatchObject({ boot: 'ready', auth: 'invite', invite: { ...PREVIEW, token: 'tok' }, af: { email: 'ani@mail.com' } });
+  expect(pages).toEqual(['/invite/tok']);
+});
+it('opens the workspace when this person already joined', async () => {
+  await arrive('/invite/tok', 'ready', 'ani@mail.com', { ...PREVIEW, state: 'joined' });
+  expect(S.ui).toMatchObject({ auth: null, route: 'home' });
+  expect(pages).toEqual(['/teh']);
+});
+it('says that an invitation does not work anymore', async () => {
+  await arrive('/invite/tok', 'guest', null, new ApiFailure(404, 'INVITE_INVALID', 'Too old'));
+  expect(S.ui).toMatchObject({ auth: 'invite', invite: { failed: true } });
+});
+it('offers to try again when the server could not be reached', async () => {
+  await arrive('/invite/tok', 'guest', null, new ApiFailure(0, 'OFFLINE', 'No connection'));
+  expect(S.ui.boot).toBe('error');
+  expect(pages).toEqual(['/invite/tok']);
+});
+it('comes back to the invitation after signing in, with the right email filled in before', async () => {
+  await arrive('/login?next=%2Finvite%2Ftok', 'guest', null);
+  expect(S.ui).toMatchObject({ auth: 'login', af: { email: 'ani@mail.com' } });
+  expect(address()).toBe('/login?next=%2Finvite%2Ftok');
+  await arrive('/login?next=%2Finvite%2Ftok', 'onboarding', 'ani@mail.com');
+  expect(S.ui.auth).toBe('invite');
+  expect(address()).toBe('/invite/tok');
+});
+it('remembers the invitation on the screens that follow', () => {
+  visit('/invite/tok');
+  setAuth('signup');
+  expect(address()).toBe('/signup?next=%2Finvite%2Ftok');
+  setAuth('verify');
+  expect(address()).toBe('/verify?next=%2Finvite%2Ftok');
+});
+it('loads an invitation again when someone goes back to it', () => {
+  visit('/invite/tok');
+  S.ui.boot = 'ready';
+  loadSession.mockResolvedValue('stale');
+  api.mockResolvedValue(PREVIEW);
+  openAddress();
+  expect(loadSession).toHaveBeenCalled();
 });

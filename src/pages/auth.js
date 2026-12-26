@@ -6,6 +6,7 @@ import { esc } from '../core/utils.js';
 import { LOGO, ic } from '../core/icons.js';
 import { S } from '../core/store.js';
 import { effectiveDark } from '../core/theme.js';
+import { renderInvite } from './invite.js';
 import { strengthMeter } from './settings.js';
 
 export function authShell(inner, topRight = '') {
@@ -35,6 +36,7 @@ export function renderAuth() {
   const e = S.ui.errors;
   const f = S.ui.af;
   if (s === 'onboarding') return renderOnboarding();
+  if (s === 'invite') return renderInvite();
   if (s === 'login')
     return authShell(
       `<form class="auth-card${S.ui.fx.auth ? ' fx-auth' : ''}" data-submit="doLogin" novalidate>
@@ -52,7 +54,7 @@ ${formError()}${S.ui.notice === 'verified' ? `<div class="alert ok" role="status
   if (s === 'signup')
     return authShell(
       `<form class="auth-card${S.ui.fx.auth ? ' fx-auth' : ''}" data-submit="doSignup" novalidate>
-    <div style="display:flex;justify-content:center">${LOGO(30)}</div><h1>Create your account</h1><p class="sub">Free for up to 3 members. No credit card required.</p>
+    <div style="display:flex;justify-content:center">${LOGO(30)}</div><h1>Create your account</h1><p class="sub">Plan projects and get work done together.</p>
     ${formError()}${socialBtns('', '<div class="or">or sign up with email</div>')}
     <div class="field"><label class="label" for="s-name">Full name</label><input class="input input-lg ${icls('name')}" id="s-name" value="${esc(f.name)}" maxlength="80" autocomplete="name" placeholder="Tanjim Islam">${ferr('name')}</div>
     <div class="field"><label class="label" for="s-email">Work email</label><input class="input input-lg ${icls('email')}" id="s-email" type="email" value="${esc(f.email)}" autocomplete="email" placeholder="you@company.com">${ferr('email')}</div>
@@ -103,7 +105,7 @@ ${formError()}${S.ui.notice === 'verified' ? `<div class="alert ok" role="status
 export function renderOnboarding() {
   const st = S.ui.onb;
   const o = S.ui.onbData;
-  const N = 5;
+  const N = 6;
   const nav = (label = 'Continue', act = 'onbNext') =>
     `${formError()}<div class="row" style="margin-top:6px">${st > 0 ? `<button class="btn btn-ghost" data-a="onbBack">${ic('arrow-left', 14)}Back</button>` : ''}<span class="sp"></span><button class="btn btn-primary btn-lg" data-a="${act}" id="onb-next">${label}${ic('arrow-right', 15)}</button></div>`;
   const opt = (k, v, icon, n, s) =>
@@ -139,10 +141,14 @@ export function renderOnboarding() {
     <div class="opts" role="radiogroup" aria-label="Template">${TEMPLATES.map(t => opt('tmpl', t.id, t.icon, t.name, t.desc)).join('')}</div>
     ${formError()}<div class="row" style="margin-top:6px"><button class="btn btn-ghost" data-a="onbSkip">Skip for now</button><span class="sp"></span><button class="btn btn-primary btn-lg" data-a="onbProject" id="onb-next">Create project${ic('arrow-right', 15)}</button></div>`;
   if (st === 4)
+    body = `<h1>Invite your team</h1><p class="sub">They get an email with a link to join. You can also do this later.</p>
+    <div class="field"><label class="label" for="o-emails">Email addresses</label><textarea class="textarea ${icls('invite')}" id="o-emails" data-in="onbEmails" rows="3" placeholder="name@company.com, another@company.com" aria-describedby="invite-err">${esc(o.emails)}</textarea>${ferr('invite')}</div>
+    ${formError()}<div class="row" style="margin-top:6px"><button class="btn btn-ghost" data-a="onbSkip">Skip for now</button><span class="sp"></span><button class="btn btn-primary btn-lg" data-a="onbInvite" id="onb-next">Send invites${ic('arrow-right', 15)}</button></div>`;
+  if (st === 5)
     body = `<div style="display:flex;justify-content:center"><span class="ftype ready-badge" style="--c:var(--green);width:48px;height:48px;border-radius:12px">${ic('circle-check', 22)}</span></div><h1>Your workspace is ready</h1><p class="sub">${esc(o.ws.trim())} lives at <b style="color:var(--text)">${location.host}/${esc(o.url)}</b>.</p>
     <button class="btn btn-primary btn-lg btn-block" data-a="onbOpen">Open workspace${ic('arrow-right', 15)}</button>`;
   return authShell(
-    `<div class="auth-card onb${S.ui.fx.step ? ' fx-step' : ''}" style="max-width:${st === 4 ? 440 : 560}px">
+    `<div class="auth-card onb${S.ui.fx.step ? ' fx-step' : ''}" style="max-width:${st === 5 ? 440 : 560}px">
     <div class="steps" aria-label="Step ${st + 1} of ${N}">${Array.from({ length: N }, (_, i) => `<i class="${i <= st ? 'on' : ''} ${i === st ? 'cur' : ''}"></i>`).join('')}</div>
     <div class="faint" style="text-align:center;font-size:12px">Step ${st + 1} of ${N}</div>
     ${body}</div>`,

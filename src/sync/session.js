@@ -8,6 +8,7 @@ import { opened as openedAt, takeOver } from './save.js';
 
 function setPerson(me) {
   S.data = null;
+  S.email = me?.user.email ?? null;
   S.prefs = { ...DEFAULT_PREFS, ...me?.prefs, name: me?.user.name ?? '' };
   trackPrefs(me ? S.prefs : null);
   openViews(null);

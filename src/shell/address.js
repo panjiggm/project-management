@@ -48,6 +48,9 @@ export function leaveTaskAddress() {
 /* Two screens have no address of their own, because they only make sense right after another one. */
 const SCREEN_AT = { 'forgot-sent': 'forgot', 'reset-done': 'login' };
 export function setAuth(screen) {
+  const here = parsePath(location.pathname);
+  // An invitation that still works is where to go on after signing in.
+  const next = here.auth === 'invite' ? !S.ui.invite?.failed && location.pathname : here.auth && nextPath();
   S.ui.auth = screen;
-  pushAddress(loginPath(SCREEN_AT[screen] ?? screen, parsePath(location.pathname).auth ? nextPath() : null));
+  pushAddress(loginPath(SCREEN_AT[screen] ?? screen, next));
 }
