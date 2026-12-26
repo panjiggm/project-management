@@ -5,8 +5,9 @@ const isTemporary = status => status === 0 || status === 408 || status === 429 |
 
 /* send(slug, { id, type, payload }) resolves with { seq, changes } or rejects with an ApiFailure.
    wait(ms) resolves later. The rest are told what happens:
-   onState('ok' | 'offline' | 'server'), onRejected(message), onExpired(), and onIdle({ slug, seq, changes, reload })
-   when nothing is waiting. After a rejection "reload" is true, because the page shows something that wasn't saved. */
+   onState('ok' | 'offline' | 'server'), onRejected(message), onExpired(), and onIdle({ slug, seq, own, changes, reload })
+   when nothing is waiting. "own" has the numbers these commands got. One that changed nothing answers with the newest number,
+   which may belong to someone else. After a rejection "reload" is true, because the page shows something that wasn't saved. */
 export function createQueue({ send, wait, onIdle, onState, onRejected, onExpired }) {
   let items = [];
   let held = new Map(); // slug => what onIdle will get
@@ -17,7 +18,7 @@ export function createQueue({ send, wait, onIdle, onState, onRejected, onExpired
   let round = 0; // goes up when the queue is cleared, so late answers are recognized
 
   const heldFor = slug => {
-    if (!held.has(slug)) held.set(slug, { slug, seq: 0, changes: [], reload: false });
+    if (!held.has(slug)) held.set(slug, { slug, seq: 0, own: [], changes: [], reload: false });
     return held.get(slug);
   };
   function finish(item, result) {
@@ -46,6 +47,7 @@ export function createQueue({ send, wait, onIdle, onState, onRejected, onExpired
       onState('ok');
       const h = heldFor(item.slug);
       h.seq = seq;
+      if (changes.length) h.own.push(seq);
       h.changes.push(...changes);
       finish(item, { ok: true, changes });
     } catch (err) {

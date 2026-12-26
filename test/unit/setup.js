@@ -1,5 +1,5 @@
 /* The few browser globals that src/core touches while loading. */
-globalThis.document = { querySelectorAll: () => [] };
+globalThis.document = { querySelector: () => null, querySelectorAll: () => [] };
 const items = new Map();
 globalThis.localStorage = {
   getItem: k => items.get(k) ?? null,

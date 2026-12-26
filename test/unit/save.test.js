@@ -6,14 +6,16 @@ vi.mock('../../src/shell/render.js', () => ({ render: vi.fn() }));
 const { render } = await import('../../src/shell/render.js');
 const { mutate } = await import('../../src/ui/toast.js');
 const { clearSession, loadSession } = await import('../../src/sync/session.js');
-const { flushAll, onSaving, retryNow, sendQuietly, unsaved } = await import('../../src/sync/save.js');
+const { catchUp, flushAll, heard, onSaving, retryNow, sendQuietly, unsaved } = await import('../../src/sync/save.js');
 
 const workspace = (id, slug) => ({ id, name: slug, slug, color: '#5A67D8', memberId: `m-${id}`, role: 'owner' });
 const member = id => ({ id, name: 'Budi', email: 'budi@mail.com', role: 'owner', title: null, color: null, tz: null, status: 'active' });
 const task = (title, id = 't1') => ({ id, project: 'p1', title });
 const rename = title => [() => (D().tasks[0].title = title), { type: 'task.update', payload: { id: 't1', patch: { title } } }];
 
-let user, titles, seq, answers, commands, page;
+const { typed } = await import('../../src/sync/text.js');
+
+let user, titles, seq, answers, commands, page, log, asked;
 const json = (status, body) => Response.json(body, { status });
 /* A server that really renames the task, unless "answers" holds something else for the next command. */
 async function server(path, options) {
@@ -21,6 +23,12 @@ async function server(path, options) {
     return user ? json(200, { user: { id: user, name: 'Budi' }, workspaces: [workspace('w1', 'kopi'), workspace('w2', 'teh')] }) : json(401, {});
   if (path === '/api/config') return json(200, {});
   const slug = path.split('/')[3];
+  if (path.includes('/changes')) {
+    asked.push(Number(path.split('=')[1]));
+    const now = { seq, changes: log.filter(([n]) => n > asked.at(-1)).map(([, change]) => change) };
+    const answer = answers.shift();
+    return (await answer?.(now)) ?? json(200, now);
+  }
   if (path.endsWith('/bootstrap')) {
     const ws = workspace(slug === 'kopi' ? 'w1' : 'w2', slug);
     return json(200, {
@@ -47,9 +55,9 @@ beforeEach(async () => {
   localStorage.clear();
   user = 'u1';
   titles = { kopi: 'Old', teh: 'Tea' };
-  [seq, answers, commands] = [0, [], []];
+  [seq, answers, commands, log, asked] = [0, [], [], [], []];
   vi.spyOn(globalThis, 'fetch').mockImplementation(server);
-  page = { show: vi.fn(), complain: vi.fn(), expired: vi.fn() };
+  page = { show: vi.fn(), complain: vi.fn(), expired: vi.fn(), changed: vi.fn() };
   onSaving(page);
   clearSession();
   await loadSession('kopi');
@@ -168,4 +176,138 @@ it('waits for everything to be saved, but not forever', async () => {
   mutate(...rename('Newer'));
   await settle();
   expect(await flushAll(30)).toBe(false);
+});
+
+/* ---------- changes from somewhere else ---------- */
+const put = (id, values) => ({ entity: 'task', id, op: 'put', by: 'm9', data: { id, project: 'p1', ...values } });
+const elsewhere = change => {
+  log.push([++seq, change]);
+  return seq;
+};
+const shown = () => D().tasks.map(t => t.title);
+
+it('shows a change from somewhere else', async () => {
+  const change = put('t1', { title: 'Theirs' });
+  D().tasks[0].desc = 'Old text';
+  heard(elsewhere(change));
+  await settle();
+  expect([shown(), asked]).toEqual([['Theirs'], [0]]);
+  expect(page.show).toHaveBeenCalledOnce();
+  expect(page.changed).toHaveBeenCalledExactlyOnceWith([change], new Map([['t1', 'Old text']]));
+  heard(1);
+  await settle();
+  expect(asked).toEqual([0]);
+});
+
+it('does not skip a change that came between two of ours', async () => {
+  elsewhere(put('t2', { title: 'Theirs' }));
+  await mutate(...rename('Ours')).done;
+  await settle();
+  expect([shown(), asked]).toEqual([['Ours', 'Theirs'], [0]]);
+});
+
+it('asks nothing for its own change', async () => {
+  let release;
+  answers = [() => new Promise(resolve => (release = () => resolve(json(200, { seq: (seq = 1), changes: [put('t1', { title: 'Ours' })] }))))];
+  const { done } = mutate(...rename('Ours'));
+  await settle();
+  heard(1);
+  release();
+  await done;
+  await settle();
+  heard(1);
+  await settle();
+  expect([shown(), asked]).toEqual([['Ours'], []]);
+});
+
+it('waits with changes from elsewhere until its own are saved', async () => {
+  answers = [() => json(500, {})];
+  const { done } = mutate(...rename('Ours'));
+  await settle();
+  heard(elsewhere(put('t2', { title: 'Theirs' })));
+  await settle();
+  expect([shown(), asked]).toEqual([['Ours'], []]);
+  retryNow();
+  await done;
+  await settle();
+  expect(shown()).toEqual(['Ours', 'Theirs']);
+});
+
+it('throws away an answer from before its own change', async () => {
+  let release;
+  answers = [now => new Promise(resolve => (release = () => resolve(json(200, now))))];
+  heard(elsewhere(put('t1', { title: 'Before ours' })));
+  await settle();
+  const { done } = mutate(...rename('Ours'));
+  log.length = 0;
+  await done;
+  release();
+  const titlesSeen = [];
+  page.show.mockImplementation(() => titlesSeen.push(shown()[0]));
+  await settle();
+  expect(titlesSeen).not.toContain('Before ours');
+  expect(shown()).toEqual(['Ours']);
+  expect(asked).toEqual([0, 0]);
+});
+
+it('asks once for many messages', async () => {
+  let release;
+  answers = [now => new Promise(resolve => (release = () => resolve(json(200, now))))];
+  heard(elsewhere(put('t1', { title: 'One' })));
+  await settle();
+  for (let i = 0; i < 20; i++) heard(elsewhere(put('t1', { title: `Two ${i}` })));
+  release();
+  await settle();
+  expect([shown(), asked]).toEqual([['Two 19'], [0, 1]]);
+});
+
+it('keeps text that is being typed when something arrives', async () => {
+  typed('task', 't1', 'Mine');
+  heard(elsewhere(put('t1', { title: 'Theirs', desc: 'Theirs' })));
+  await settle();
+  expect(D().tasks[0]).toMatchObject({ title: 'Theirs', desc: 'Mine' });
+  await flushAll();
+});
+
+it('loads everything again after a long absence', async () => {
+  titles.kopi = 'Much later';
+  answers = [() => json(200, { seq: (seq = 90), changes: [{ op: 'resync' }] })];
+  await catchUp();
+  expect([shown(), asked]).toEqual([['Much later'], [0]]);
+  expect(page.changed).toHaveBeenCalledWith([], expect.any(Map));
+  heard(90);
+  await settle();
+  expect(asked).toHaveLength(1);
+});
+
+it('checks without a message, and draws nothing when nothing is new', async () => {
+  await catchUp();
+  expect(asked).toEqual([0]);
+  expect(page.show).not.toHaveBeenCalled();
+});
+
+it.each([401, 403, 404])('stops when the server answers %i', async status => {
+  answers = [() => json(status, {})];
+  heard(1);
+  await settle();
+  expect(page.expired).toHaveBeenCalledOnce();
+  expect(asked).toHaveLength(1);
+});
+
+it('leaves it at that when a check fails and nothing is known to be missing', async () => {
+  answers = [() => json(500, {})];
+  await catchUp();
+  expect(asked).toHaveLength(1);
+  expect(page.expired).not.toHaveBeenCalled();
+});
+
+it('ignores an answer for a workspace that was closed in the meantime', async () => {
+  let release;
+  answers = [now => new Promise(resolve => (release = () => resolve(json(200, now))))];
+  heard(elsewhere(put('t1', { title: 'Coffee' })));
+  await settle();
+  await loadSession('teh');
+  release();
+  await settle();
+  expect(shown()).toEqual(['Tea']);
 });

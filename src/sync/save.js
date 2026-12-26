@@ -6,15 +6,20 @@ import { contentsOf } from './data.js';
 import { createQueue } from './queue.js';
 import { anyText, flushText, forgetText, keepTyped } from './text.js';
 
-/* What the page does about it. show: draw the new data. complain(message): a change was refused. expired: sign in again. */
-let page = { show() {}, complain() {}, expired() {} };
+/* What the page does about it. show: draw the new data. complain(message): a change was refused. expired: sign in again.
+   changed(changes, before): something from elsewhere is in S.data now. "before" has the descriptions by task id. */
+const nothing = { show() {}, complain() {}, expired() {}, changed() {} };
+let page = nothing;
 export const onSaving = handlers => {
-  page = handlers;
+  page = { ...nothing, ...handlers };
 };
 export const complain = message => page.complain(message);
 
 let owner = null; // whose changes are waiting
-let seen = 0; // the number of the newest change in S.data
+let seen = 0; // every change up to this number is in S.data
+let newest = 0; // the highest number we know of
+let mine = 0; // the highest number of a change made here
+let check = false; // ask the server, even if nothing is known to be missing
 let outdated = false; // S.data shows something that isn't on the server
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -30,48 +35,80 @@ const queue = createQueue({
   },
   onRejected: message => page.complain(message),
   onExpired: () => page.expired(),
-  onIdle({ slug, seq, changes, reload }) {
+  onIdle({ slug, seq, own, changes, reload }) {
     if (!isOpen(slug)) return;
-    seen = Math.max(seen, seq);
+    // Someone else's change may have come in between, so only the very next number counts as seen.
+    for (const n of own) if (n === seen + 1) seen = n;
+    newest = Math.max(newest, seq);
+    mine = Math.max(mine, ...own);
     if (applyChanges(D(), changes) || reload) outdated = true;
     keepTyped(D());
-    if (outdated) return loadAgain(slug);
-    page.show();
+    if (!outdated) page.show();
+    update();
   },
 });
 
-/* Replaces the data with what the server has. An answer from before a newer change is thrown away. */
-let loading = false;
-async function loadAgain(slug) {
-  if (loading) return;
-  loading = true;
+/* Brings S.data up to date: with what changed since "seen", or with everything when that isn't enough.
+   Our own changes go first. While they wait nothing is asked or shown, and the queue comes back here when it is empty. */
+let updating = false;
+async function update() {
+  if (updating) return;
+  updating = true;
   try {
-    while (outdated && isOpen(slug)) {
-      // The rest of the queue ends in onIdle, which comes back here.
-      if (queue.size) return;
+    while (S.data && !queue.size && (check || outdated || newest > seen)) {
+      const [data, all, known, ownBefore] = [S.data, outdated, newest, mine];
+      check = false;
       let fresh;
       try {
-        fresh = await api(`/api/w/${slug}/bootstrap`);
+        fresh = await api(`/api/w/${data.ws.url}/${all ? 'bootstrap' : `changes?since=${seen}`}`);
       } catch (err) {
-        if (err.status === 401) return page.expired();
-        await pause(5000);
+        if (S.data !== data) continue;
+        if ([401, 403, 404].includes(err.status)) return page.expired();
+        if (outdated || newest > seen) await pause(5000);
         continue;
       }
-      if (queue.size || !isOpen(slug) || fresh.seq < seen) continue;
-      Object.assign(S.data, contentsOf(fresh));
-      keepTyped(D());
-      opened(fresh.seq);
+      if (S.data !== data) continue;
+      // This answer may be from before a change that was made here in the meantime.
+      if (queue.size || (mine > ownBefore && fresh.seq < mine)) {
+        check = true;
+        continue;
+      }
+      // The server has the last word, so a wrong number can't keep us asking.
+      if (newest === known) newest = fresh.seq;
+      const before = new Map(data.tasks.map(t => [t.id, t.desc]));
+      if (all) {
+        Object.assign(data, contentsOf(fresh));
+        outdated = false;
+      } else if (applyChanges(data, fresh.changes)) {
+        outdated = true;
+        continue;
+      }
+      seen = fresh.seq;
+      keepTyped(data);
+      if (!all && !fresh.changes.length) continue;
+      page.changed(all ? [] : fresh.changes, before);
       page.show();
     }
   } finally {
-    loading = false;
+    updating = false;
   }
+}
+
+/* There is a change with this number. */
+export function heard(seq) {
+  newest = Math.max(newest, seq);
+  return update();
+}
+/* Asks whether there is something new, for when a message may have been missed. */
+export function catchUp() {
+  check = true;
+  return update();
 }
 
 /* Called when S.data was filled from the server. */
 export function opened(seq) {
-  seen = seq;
-  outdated = false;
+  seen = newest = mine = seq;
+  outdated = check = false;
 }
 /* Waiting changes belong to one person. When that person signs in again they are sent after all. */
 export function takeOver(userId) {

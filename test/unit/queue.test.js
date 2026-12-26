@@ -69,7 +69,14 @@ it('holds the changes until nothing is waiting, then hands them over in order', 
   send.mockResolvedValueOnce(answer(1, put('a'))).mockResolvedValueOnce(answer(2, put('b')));
   await Promise.all([queue.push('kopi', create), queue.push('kopi', other)]);
   await settle();
-  expect(on.onIdle.mock.calls).toEqual([[{ slug: 'kopi', seq: 2, changes: [put('a'), put('b')], reload: false }]]);
+  expect(on.onIdle.mock.calls).toEqual([[{ slug: 'kopi', seq: 2, own: [1, 2], changes: [put('a'), put('b')], reload: false }]]);
+});
+
+it('counts only numbers of commands that changed something', async () => {
+  send.mockResolvedValueOnce(answer(4)).mockResolvedValueOnce(answer(5, put('b')));
+  await Promise.all([queue.push('kopi', create), queue.push('kopi', other)]);
+  await settle();
+  expect(on.onIdle.mock.calls[0][0]).toMatchObject({ seq: 5, own: [5] });
 });
 
 it('says once why it failed, and still sends the rest', async () => {
