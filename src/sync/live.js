@@ -87,6 +87,7 @@ export function createLive({ open, wait, now = Date.now, random = Math.random, o
       if (next === slug) return;
       slug = next;
       tries = 0;
+      onOnline([]);
       if (slug) connect();
       else forget();
     },
@@ -109,15 +110,18 @@ export function createLive({ open, wait, now = Date.now, random = Math.random, o
   };
 }
 
+let page = { online() {} };
 export const live = createLive({
   open: slug => new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/w/${slug}/live`),
   wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
   onSeq: heard,
-  onOnline() {},
+  onOnline: ids => page.online(ids),
   onCheck: catchUp,
 });
 
-export function watchLive() {
+/* online(ids): someone came or went. */
+export function watchLive(handlers) {
+  page = handlers;
   const visible = () => document.visibilityState === 'visible';
   document.addEventListener('visibilitychange', () => visible() && live.check());
   addEventListener('online', () => live.check());

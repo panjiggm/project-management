@@ -15,7 +15,15 @@ it('returns nothing but the workspace when it is new', async () => {
   expect(status).toBe(200);
   expect(json).toMatchObject({ projects: [], tasks: [], savedViews: [], activity: [], projOrder: [], seq: 0 });
   expect(json.workspace).toMatchObject({ id: ws.id, slug: ws.slug, memberId: ws.memberId, role: 'owner' });
-  expect(json.members).toEqual([{ id: ws.memberId, name: 'Budi', email: BUDI, role: 'owner', title: null, color: null, tz: null, status: 'active' }]);
+  expect(json.members).toEqual([
+    { id: ws.memberId, name: 'Budi', email: BUDI, role: 'owner', title: null, color: null, tz: null, status: 'active', lastSeenAt: null },
+  ]);
+});
+
+it('says when someone was last seen', async () => {
+  const ws = await workspaceFor(BUDI);
+  await env.DB.prepare('update member set last_seen_at = 1234').run();
+  expect((await bootstrap(ws)).json.members[0].lastSeenAt).toBe(1234);
 });
 
 it('returns a project and a task in the shape the pages use', async () => {

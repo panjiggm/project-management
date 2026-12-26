@@ -2,8 +2,10 @@
 import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { LB, PR, PSTAT, ST } from '../core/constants.js';
-import { D, mem, pColor } from '../core/store.js';
+import { D, isOnline, mem, pColor } from '../core/store.js';
 
+export const spokenName = m => m.name + (isOnline(m.id) ? ', online' : '');
+/* With "presence" in cls it shows whether this person is online. src/shell/presence.js keeps that current. */
 export function av(id, cls = '', tip = true) {
   const m = mem(id);
   if (!m) return `<span class="av empty ${cls}" ${tip ? 'data-tip="Unassigned"' : ''}>${ic('user', 11)}</span>`;
@@ -12,11 +14,12 @@ export function av(id, cls = '', tip = true) {
     .map(x => x[0])
     .join('')
     .slice(0, 2);
-  return `<span class="av ${cls}" style="--c:${m.c}" ${tip ? `data-tip="${esc(m.name)}"` : ''} aria-label="${esc(m.name)}">${esc(ini)}</span>`;
+  const dot = cls.includes('presence');
+  return `<span class="av ${cls}${dot && !isOnline(id) ? ' off' : ''}" ${dot ? `data-presence="${id}"` : ''} style="--c:${m.c}" ${tip ? `data-tip="${esc(m.name)}"` : ''} aria-label="${esc(dot ? spokenName(m) : m.name)}">${esc(ini)}</span>`;
 }
 export function avStack(ids, max = 4, cls = 'sm') {
   const v = ids.slice(0, max);
-  return `<span class="avs">${v.map(i => av(i, cls)).join('')}${ids.length > max ? `<span class="av ${cls} more" style="--c:var(--gray)">+${ids.length - max}</span>` : ''}</span>`;
+  return `<span class="avs">${v.map(i => av(i, `${cls} presence quiet`)).join('')}${ids.length > max ? `<span class="av ${cls} more" style="--c:var(--gray)">+${ids.length - max}</span>` : ''}</span>`;
 }
 export function stIcon(st, s = 14) {
   const c = `var(--st-${st})`;

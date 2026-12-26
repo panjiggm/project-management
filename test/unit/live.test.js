@@ -44,6 +44,7 @@ it('passes on numbers and who is online', () => {
 
 it('ignores a message it does not understand', () => {
   connected();
+  on.onOnline.mockClear();
   for (const data of ['pong', '{', 'null', '7', { seq: '7' }, { online: 'm1' }, { other: 1 }]) say(data);
   expect(on.onSeq).not.toHaveBeenCalled();
   expect(on.onOnline).not.toHaveBeenCalled();
@@ -130,6 +131,7 @@ it('counts as disconnected as soon as the browser is offline', () => {
 it('closes the old connection when another workspace opens', () => {
   connected();
   live.watch('teh');
+  expect(on.onOnline).toHaveBeenLastCalledWith([]);
   expect(sockets[0].close).toHaveBeenCalled();
   expect(last().slug).toBe('teh');
   say({ seq: 9 }, sockets[0]);

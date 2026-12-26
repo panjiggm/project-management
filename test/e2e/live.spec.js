@@ -87,3 +87,15 @@ test('keeps the rest of a selection', async ({ page, request }) => {
   await reload(page);
   await expect(page.locator('.trow')).toHaveText([/Three/]);
 });
+
+test('shows whether this browser is connected', async ({ page, request, context }) => {
+  await workspaceWith(page, request, 'sambung');
+  await page.goto('/sambung');
+  const me = page.locator('.side-bot [data-presence]');
+  await expect(me).toHaveAccessibleName('Budi Santoso, online');
+  await expect(me).not.toHaveClass(/off/);
+  await context.setOffline(true);
+  await expect(me).toHaveClass(/off/);
+  await context.setOffline(false);
+  await expect(me).not.toHaveClass(/off/);
+});

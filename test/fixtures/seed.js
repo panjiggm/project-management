@@ -12,7 +12,7 @@ export function seed() {
       title: 'Head of Product',
       c: '#5A67D8',
       status: 'active',
-      last: 0,
+      lastSeen: minsAgo(0),
       tz: 'San Francisco',
     },
     {
@@ -24,7 +24,7 @@ export function seed() {
       title: 'Design Lead',
       c: '#C54B78',
       status: 'active',
-      last: 4,
+      lastSeen: minsAgo(4),
       tz: 'New York',
     },
     {
@@ -36,7 +36,7 @@ export function seed() {
       title: 'Frontend Engineer',
       c: '#3B82C4',
       status: 'active',
-      last: 22,
+      lastSeen: minsAgo(22),
       tz: 'London',
     },
     {
@@ -48,7 +48,7 @@ export function seed() {
       title: 'Product Designer',
       c: '#23918A',
       status: 'active',
-      last: 9,
+      lastSeen: minsAgo(9),
       tz: 'Berlin',
     },
     {
@@ -60,7 +60,7 @@ export function seed() {
       title: 'Content Strategist',
       c: '#C48A1E',
       status: 'active',
-      last: 95,
+      lastSeen: minsAgo(95),
       tz: 'Toronto',
     },
     {
@@ -72,7 +72,7 @@ export function seed() {
       title: 'Backend Engineer',
       c: '#8662C9',
       status: 'active',
-      last: 240,
+      lastSeen: minsAgo(240),
       tz: 'Singapore',
     },
     {
@@ -84,7 +84,7 @@ export function seed() {
       title: 'QA Lead',
       c: '#3D8E5F',
       status: 'active',
-      last: 1500,
+      lastSeen: minsAgo(1500),
       tz: 'Munich',
     },
     {
@@ -96,7 +96,7 @@ export function seed() {
       title: 'Freelance Copywriter',
       c: '#C0612B',
       status: 'invited',
-      last: null,
+      lastSeen: null,
       tz: 'Madrid',
     },
   ];
@@ -120,7 +120,7 @@ export function seed() {
         { name: 'Dev handoff', date: dOff(14) },
         { name: 'Public launch', date: dOff(24) },
       ],
-      last: 12,
+      lastSeen: minsAgo(12),
     },
     {
       id: 'p2',
@@ -140,7 +140,7 @@ export function seed() {
         { name: 'Beta build', date: dOff(9) },
         { name: 'App Store submission', date: dOff(45) },
       ],
-      last: 48,
+      lastSeen: minsAgo(48),
     },
     {
       id: 'p3',
@@ -160,7 +160,7 @@ export function seed() {
         { name: 'Creative lock', date: dOff(12) },
         { name: 'Campaign live', date: dOff(21) },
       ],
-      last: 130,
+      lastSeen: minsAgo(130),
     },
     {
       id: 'p4',
@@ -180,7 +180,7 @@ export function seed() {
         { name: 'Go / no-go', date: dOff(11) },
         { name: 'Launch day', date: dOff(12) },
       ],
-      last: 35,
+      lastSeen: minsAgo(35),
     },
     {
       id: 'p5',
@@ -197,7 +197,7 @@ export function seed() {
       members: ['m2', 'm3', 'm4'],
       desc: 'Shared tokens, components, and documentation used by web and mobile teams.',
       milestones: [{ name: 'v2 tokens', date: dOff(3) }],
-      last: 300,
+      lastSeen: minsAgo(300),
     },
     {
       id: 'p6',
@@ -215,7 +215,7 @@ export function seed() {
       private: true,
       desc: 'Self-serve billing and support portal for enterprise customers. Restricted during contract review.',
       milestones: [],
-      last: 2880,
+      lastSeen: minsAgo(2880),
     },
     {
       id: 'p7',
@@ -232,7 +232,7 @@ export function seed() {
       members: ['m1', 'm3', 'm5'],
       desc: 'Launch site for the spring release. Shipped and handed to the web team for maintenance.',
       milestones: [],
-      last: 26000,
+      lastSeen: minsAgo(26000),
     },
   ];
   let n = 0;

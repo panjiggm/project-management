@@ -48,6 +48,7 @@ export const S = {
     loading: false,
     saving: 'ok', // or 'offline' or 'server', while changes can't be saved
     sel: new Set(),
+    online: new Set(), // members with this workspace open; empty while we aren't connected ourselves
     composer: null,
     editCell: null,
     openTasks: {},
@@ -73,6 +74,8 @@ export const S = {
     drafts: {},
   },
 };
+
+export const isOnline = id => S.ui.online.has(id);
 
 /* View settings belong to this device, so they stay in the browser, separately for each person and workspace. */
 let viewsKey = null;

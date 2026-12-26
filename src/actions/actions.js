@@ -1425,7 +1425,7 @@ A.shareInvite = () => {
     .replace(/\b\w/g, c => c.toUpperCase());
   mutate(() => {
     const id = uid('m');
-    D().members.push({ id, name: nm, email: v, role: 'Guest', team: p.team, title: 'Guest', c: '#6B7280', status: 'invited', last: null, tz: '—' });
+    D().members.push({ id, name: nm, email: v, role: 'Guest', team: p.team, title: 'Guest', c: '#6B7280', status: 'invited', lastSeen: null, tz: '—' });
     p.members.push(id);
     p.perms = p.perms || {};
     p.perms[id] = perm;
@@ -1497,7 +1497,7 @@ A.submitInvite = () => {
               title: role,
               c: '#6B7280',
               status: 'invited',
-              last: null,
+              lastSeen: null,
               tz: '—',
             });
         }),

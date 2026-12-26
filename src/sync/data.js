@@ -31,7 +31,7 @@ export const contentsOf = ({ workspace, members, projects = [], tasks = [], save
       title: m.title ?? '',
       c: m.color ?? '#6B7280',
       status: m.status,
-      last: m.id === workspace.memberId ? 0 : null,
+      lastSeen: m.lastSeenAt ?? null,
       tz: m.tz ?? '—',
     })),
   projects,

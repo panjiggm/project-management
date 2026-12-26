@@ -669,6 +669,13 @@
   background: var(--green);
   box-shadow: 0 0 0 2px var(--surface);
 }
+/* Someone who isn't online: grey, or no dot at all where "quiet" is enough. */
+.presence.off::after {
+  background: var(--gray);
+}
+.presence.off.quiet::after {
+  display: none;
+}
 
 /* progress */
 .prog {
