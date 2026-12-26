@@ -48,8 +48,8 @@ export function leaveTaskAddress() {
   if (route === 'task' && S.ui.route === 'project' && taskAt(params.key)?.id !== S.ui.drawer) replaceAddress(linkTo('project', S.ui.params));
 }
 
-/* Two screens have no address of their own, because they only make sense right after another one. */
-const SCREEN_AT = { 'forgot-sent': 'forgot', 'reset-done': 'login' };
+/* These screens have no address of their own, because they only make sense right after another one. */
+const SCREEN_AT = { 'forgot-sent': 'forgot', 'reset-done': 'login', code: 'login' };
 export function setAuth(screen) {
   const here = parsePath(location.pathname);
   // Also for one that doesn't work: after signing in it may turn out that this person already used it.

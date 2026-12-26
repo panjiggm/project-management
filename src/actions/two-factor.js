@@ -1,16 +1,16 @@
 /* =====================================================================
-   ACTIONS: turning two-factor sign-in on and off
+   ACTIONS: turning two-factor sign-in on and off, and the code after a password
    ===================================================================== */
 import { APP_NAME } from '../../shared/app-name.js';
 import { $ } from '../core/utils.js';
 import { S } from '../core/store.js';
 import { render } from '../shell/render.js';
-import { disableTwoFactor, enableTwoFactor, newRecoveryCodes, verifyCode } from '../sync/account.js';
+import { disableTwoFactor, enableTwoFactor, explain, newRecoveryCodes, verifyCode, verifyRecoveryCode } from '../sync/account.js';
 import { live } from '../sync/live.js';
 import { copy, toast } from '../ui/toast.js';
 import { A, IN } from './actions.js';
 import { sendSignedIn } from './account.js';
-import { showErrors } from './auth.js';
+import { enter, openScreen, send, showErrors } from './auth.js';
 
 /* The next step of what someone is doing on this page, or null for its start. */
 function show(tfa) {
@@ -73,8 +73,9 @@ IN.tfaCode = el => {
 A.tfaVerify = async () => {
   const code = digits();
   if (code.length !== 6) return showErrors({ code: 'Enter the 6-digit code from your app' });
-  const { codes } = S.ui.tfa;
+  const { codes, step } = S.ui.tfa;
   S.ui.tfa.tried = code;
+  if (step === 'signin') return finish(() => verifyCode(code));
   const turnOn = async () => {
     await verifyCode(code);
     live.renew();
@@ -95,4 +96,31 @@ A.tfaSaveCodes = () => {
   link.download = `${APP_NAME.toLowerCase().replaceAll(' ', '-')}-recovery-codes.txt`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/* ---------- signing in ---------- */
+const OVER = ['INVALID_TWO_FACTOR_COOKIE', 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE'];
+async function finish(verify) {
+  let over = null;
+  const done = await send('tfa-verify', () =>
+    verify().catch(err => {
+      if (!OVER.includes(err.code)) throw err;
+      over = err;
+    }),
+  );
+  if (over && S.ui.auth === 'code') {
+    openScreen('login');
+    return showErrors(explain(over));
+  }
+  if (done) return enter();
+  $('#tfa-code, #tfa-rec')?.select?.();
+}
+A.tfaOther = () => {
+  openScreen('code', { step: 'signin', recovery: !S.ui.tfa.recovery });
+  $('#tfa-code, #tfa-rec')?.focus();
+};
+A.tfaRecover = () => {
+  const typed = $('#tfa-rec').value.replace(/[\s-]/g, '');
+  if (!typed) return showErrors({ code: 'Enter one of your recovery codes' });
+  return finish(() => verifyRecoveryCode(`${typed.slice(0, 5)}-${typed.slice(5)}`));
 };

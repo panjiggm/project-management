@@ -235,6 +235,10 @@
   letter-spacing: 0.2em;
   font-size: 15px;
 }
+.tfa-code.input-lg {
+  width: 100%;
+  text-align: center;
+}
 .codes {
   display: grid;
   grid-template-columns: repeat(2, max-content);

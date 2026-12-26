@@ -12,7 +12,7 @@ const { S } = await import('../../src/core/store.js');
 const { start } = await import('../../src/shell/boot.js');
 const { showPage } = await import('../../src/shell/render.js');
 const { A, IN } = await import('../../src/actions/actions.js');
-await import('../../src/actions/two-factor.js');
+for (const name of ['auth', 'two-factor']) await import(`../../src/actions/${name}.js`);
 
 const KEY = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const CODES = ['aaaaa-11111', 'bbbbb-22222'];
@@ -30,6 +30,7 @@ beforeEach(() => {
   answers = {
     enable: { method: 'totp', totpURI: `otpauth://totp/Assist%20Projects:budi%40mail.com?secret=${KEY}&issuer=Assist+Projects`, backupCodes: CODES },
     'verify-totp': {},
+    'verify-backup-code': {},
     'generate-backup-codes': { backupCodes: ['ccccc-33333'] },
     disable: { status: true },
   };
@@ -130,4 +131,50 @@ it('asks to sign in again when the session has ended', async () => {
   type('123456');
   await settle();
   expect([start.mock.calls.length, S.twoFactor]).toEqual([1, false]);
+});
+
+const signIn = async () => {
+  Object.assign(fields, { '#l-email': 'budi@mail.com', '#l-pw': 'rahasia-123', '#l-rem': '' });
+  S.ui.auth = 'login';
+  answers.email = { twoFactorRedirect: true, twoFactorMethods: ['totp'] };
+  await A.doLogin();
+};
+it('asks for the code after the password, and starts once it is right', async () => {
+  await signIn();
+  expect([S.ui.auth, start.mock.calls.length]).toEqual(['code', 0]);
+  expect(html()).toContain('Enter your code');
+  answers['verify-totp'] = new ApiFailure(429, 'ACCOUNT_TEMPORARILY_LOCKED', 'Locked');
+  type('111111');
+  await settle();
+  expect(html()).toContain('Too many wrong codes. Try again in 15 minutes.');
+  answers['verify-totp'] = {};
+  type('123456');
+  await settle();
+  expect(start).toHaveBeenCalledOnce();
+});
+it.each([
+  ['INVALID_TWO_FACTOR_COOKIE', 401, 'This took too long. Sign in again.'],
+  ['TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE', 400, 'Too many wrong codes. Sign in again.'],
+])('goes back to the password after %s', async (code, status, message) => {
+  await signIn();
+  answers['verify-totp'] = new ApiFailure(status, code, 'No');
+  type('123456');
+  await settle();
+  expect([S.ui.auth, S.ui.tfa, S.ui.errors]).toEqual(['login', null, { form: message }]);
+  expect(html()).toContain('value="budi@mail.com"');
+});
+it('takes a recovery code the way people type it', async () => {
+  await signIn();
+  A.tfaOther();
+  expect(html()).toContain('Recovery code');
+  fields['#tfa-rec'] = '';
+  await A.tfaRecover();
+  expect(html()).toContain('Enter one of your recovery codes');
+  for (const typed of ['aaaaa-11111', ' aaaaa 11111 ', 'aaaaa11111']) {
+    fields['#tfa-rec'] = typed;
+    await A.tfaRecover();
+    expect(api).toHaveBeenLastCalledWith('/api/auth/two-factor/verify-backup-code', { method: 'POST', body: { code: 'aaaaa-11111' } });
+  }
+  A.tfaOther();
+  expect(html()).toContain('6-digit code');
 });

@@ -8,6 +8,7 @@ import { S } from '../core/store.js';
 import { effectiveDark } from '../core/theme.js';
 import { renderInvite } from './invite.js';
 import { strengthMeter } from './settings.js';
+import { renderCode } from './two-factor.js';
 
 export function authShell(inner, topRight = '') {
   return `<div class="auth"><div class="auth-top"><span class="brand">${LOGO(22)}</span><div class="row">${topRight}<button class="ibtn" data-a="toggleDark" data-tip="Toggle theme" aria-label="Toggle theme">${ic(effectiveDark() ? 'sun' : 'moon', 16)}</button></div></div>
@@ -37,6 +38,7 @@ export function renderAuth() {
   const f = S.ui.af;
   if (s === 'onboarding') return renderOnboarding();
   if (s === 'invite') return renderInvite();
+  if (s === 'code') return renderCode();
   if (s === 'login')
     return authShell(
       `<form class="auth-card${S.ui.fx.auth ? ' fx-auth' : ''}" data-submit="doLogin" novalidate>

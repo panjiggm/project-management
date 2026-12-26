@@ -34,9 +34,9 @@ export function showErrors(errors) {
   $('.auth input.is-error, .set-body input.is-error')?.focus();
 }
 /* Shows a screen from its start. */
-function openScreen(screen) {
+export function openScreen(screen, tfa = null) {
   setAuth(screen);
-  Object.assign(S.ui, { errors: {}, notice: null, linkFailed: false, pwNew: '', showPw: false });
+  Object.assign(S.ui, { errors: {}, notice: null, linkFailed: false, pwNew: '', showPw: false, tfa });
   render();
 }
 
@@ -67,7 +67,7 @@ A.auth = el => {
   const typed = $('.auth input[type=email]')?.value.trim();
   if (typed) S.ui.af.email = typed;
   openScreen(el.dataset.v);
-  setTimeout(() => $('.auth input')?.focus(), 20);
+  $('.auth input')?.focus(); // at once, or it would take the place of what someone is typing by then
 };
 A.toggleShowPw = () => {
   S.ui.showPw = !S.ui.showPw;
@@ -86,9 +86,16 @@ A.doLogin = async () => {
   S.ui.af.email = email;
   S.ui.notice = null;
   if (Object.keys(e).length) return showErrors(e);
-  if (!(await send('login-btn', () => signIn({ email, password, rememberMe, back: afterVerifying() })))) return;
-  if ((await start()) === 'guest') showErrors({ form: "Your browser didn't keep you signed in. Allow cookies for this site, then try again." });
+  let answer;
+  if (!(await send('login-btn', async () => (answer = await signIn({ email, password, rememberMe, back: afterVerifying() }))))) return;
+  if (!answer?.twoFactorRedirect) return enter();
+  openScreen('code', { step: 'signin' });
+  $('#tfa-code')?.focus();
 };
+/* The server says that someone is signed in now. */
+export async function enter() {
+  if ((await start()) === 'guest') showErrors({ form: "Your browser didn't keep you signed in. Allow cookies for this site, then try again." });
+}
 A.socialAuth = el => {
   let url;
   // The page is about to change, so the button stays busy.

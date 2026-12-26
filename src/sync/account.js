@@ -5,6 +5,7 @@ import { ApiFailure, api } from './api.js';
 /* In every "back" the server puts the address its email or Google returns to. */
 const post = (path, body = {}) => api(`/api/auth/${path}`, { method: 'POST', body });
 export const signUp = ({ name, email, password, back }) => post('sign-up/email', { name, email, password, callbackURL: back });
+/* Answers with { twoFactorRedirect: true } when a code has to follow. */
 export const signIn = ({ email, password, rememberMe, back }) => post('sign-in/email', { email, password, rememberMe, callbackURL: back });
 /* The invitation of a link: which workspace, for whom, and whether this person already accepted it. */
 export const previewInvite = token => api('/api/invites/preview', { method: 'POST', body: { token } });
@@ -23,6 +24,7 @@ export const disableTwoFactor = password => post('two-factor/disable', { passwor
 export const newRecoveryCodes = password => post('two-factor/generate-backup-codes', { password });
 /* A code from the app, to turn it on or to finish signing in. */
 export const verifyCode = code => post('two-factor/verify-totp', { code });
+export const verifyRecoveryCode = code => post('two-factor/verify-backup-code', { code });
 export const revokeOthers = () => post('revoke-other-sessions');
 /* The address of the provider's own sign-in page. */
 export const socialUrl = async ({ provider, back }) => (await post('sign-in/social', { provider, callbackURL: back, errorCallbackURL: back })).url;

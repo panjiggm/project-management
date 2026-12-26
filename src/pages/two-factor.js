@@ -1,10 +1,11 @@
 /* ---------- two-factor sign-in: the settings page, and the code after a password ----------
    S.ui.tfa is null, or what someone is doing. It holds the key and the recovery codes, so it goes when the page does.
-   step: 'password' (why: 'on', 'codes' or 'off'), 'scan' (key, qr, codes) or 'codes' (codes). */
+   step: 'password' (why: 'on', 'codes' or 'off'), 'scan' (key, qr, codes) or 'codes' (codes).
+   On the sign-in screen it is 'signin' (recovery: whether they use a recovery code). */
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { S } from '../core/store.js';
-import { ferr, formError, icls } from './auth.js';
+import { authShell, ferr, formError, icls } from './auth.js';
 import { srow } from './settings.js';
 
 const WHY = {
@@ -61,3 +62,17 @@ const codesHtml = ({ codes }) =>
   `<div class="panel col" style="padding:18px;gap:14px"><div><b>Save your recovery codes</b><p class="muted" style="margin:4px 0 0;font-size:13px">Use one to sign in when you don't have your phone. Each code works once. You won't see them again, so keep them somewhere safe.</p></div>
     <div class="codes mono">${codes.map(c => `<span>${esc(c)}</span>`).join('')}</div>
     <div class="row" style="flex-wrap:wrap"><button class="btn btn-secondary" data-a="tfaCopyCodes">${ic('copy', 14)}Copy</button><button class="btn btn-secondary" data-a="tfaSaveCodes">${ic('download', 14)}Download</button><span class="sp"></span><button class="btn btn-primary" data-a="tfaDone">I saved these codes</button></div></div>`;
+
+/* After the right password. It has no address of its own, because it only makes sense right after signing in. */
+export function renderCode() {
+  const { recovery } = S.ui.tfa;
+  const field = recovery
+    ? `<div class="field"><label class="label" for="tfa-rec">Recovery code</label><input class="input input-lg mono ${icls('code')}" id="tfa-rec" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-invalid="${!!S.ui.errors.code}" aria-describedby="code-err">${ferr('code')}</div>`
+    : codeField('6-digit code', 'input-lg');
+  return authShell(`<form class="auth-card${S.ui.fx.auth ? ' fx-auth' : ''}" data-submit="${recovery ? 'tfaRecover' : 'tfaVerify'}" novalidate>
+    <div style="display:flex;justify-content:center"><span class="ftype" style="--c:var(--accent);width:44px;height:44px;border-radius:11px">${ic('shield-check', 20)}</span></div><h1>Enter your code</h1><p class="sub">${recovery ? 'Use one of the recovery codes you saved. Each one works once.' : 'Open your authenticator app and enter the code it shows.'}</p>${formError()}
+    ${field}
+    <button class="btn btn-primary btn-lg btn-block" data-a="${recovery ? 'tfaRecover' : 'tfaVerify'}" id="tfa-verify">Sign in</button>
+    <p class="auth-foot"><button type="button" class="link" data-a="tfaOther">${recovery ? 'Use your authenticator app' : 'Use a recovery code'}</button></p>
+    <p class="auth-foot"><button type="button" class="link row" style="display:inline-flex;gap:6px" data-a="auth" data-v="login">${ic('arrow-left', 14)}Back to sign in</button></p></form>`);
+}

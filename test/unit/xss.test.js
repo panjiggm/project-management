@@ -237,8 +237,8 @@ describe('on top of a page', () => {
   });
 });
 
-it.each(['login', 'signup', 'forgot', 'forgot-sent', 'reset', 'reset-done', 'verify'])('the screen %s', auth => {
-  Object.assign(S.ui, { auth, af: { email: EVIL, name: EVIL }, errors: { form: EVIL, email: EVIL, name: EVIL } });
+it.each(['login', 'signup', 'forgot', 'forgot-sent', 'reset', 'reset-done', 'verify', 'code'])('the screen %s', auth => {
+  Object.assign(S.ui, { auth, tfa: { code: EVIL }, af: { email: EVIL, name: EVIL }, errors: { form: EVIL, email: EVIL, name: EVIL } });
   safe(renderAuth());
 });
 it.each([
