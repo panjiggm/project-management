@@ -1,11 +1,11 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
-import { pruneChanges, pruneNotifications } from '../../worker/cleanup.js';
+import { pruneAccounts, pruneChanges, pruneNotifications } from '../../worker/cleanup.js';
 import { getDb, insertMany } from '../../worker/db/index.js';
 import { changeLog, workspace } from '../../worker/db/schema.js';
 import worker from '../../worker/index.js';
 import { insertNotification, withTask } from './data-helpers.js';
-import { api, count } from './helpers.js';
+import { api, count, signedIn } from './helpers.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -61,4 +61,44 @@ it('runs every day, and a browser that was away too long loads everything again'
   const changes = async since => (await api(`/api/w/${ws.slug}/changes?since=${since}`, { cookie: ws.cookie })).json;
   expect(await changes(1)).toEqual({ seq: 2, changes: [{ op: 'resync' }] });
   expect(await changes(2)).toEqual({ seq: 2, changes: [] });
+});
+
+it('forgets expired sessions and old attempts, and keeps the rest', async () => {
+  const cookie = await signedIn('budi@mail.com');
+  await signedIn('sari@mail.com');
+  await env.DB.batch(
+    ['session', 'verification', 'rate_limit'].map(t =>
+      env.DB.prepare(`delete from ${t} where ${t === 'session' ? "user_id <> (select id from user where email = 'budi@mail.com')" : 'true'}`),
+    ),
+  );
+  const [
+    {
+      results: [mine],
+    },
+  ] = await env.DB.batch([env.DB.prepare('select * from session')]);
+  const add = (sql, ...values) =>
+    env.DB.prepare(sql)
+      .bind(...values)
+      .run();
+  for (const [id, ends] of [
+    ['old', NOW - 1],
+    ['open', NOW + MINUTE],
+  ]) {
+    await add('insert into session (id, expires_at, token, updated_at, user_id, ip_address) values (?, ?, ?, 0, ?, ?)', id, ends, id, mine.user_id, '1.2.3.4');
+    await add('insert into verification (id, identifier, value, expires_at) values (?, ?, ?, ?)', id, id, 'x', ends);
+  }
+  await add(
+    "insert into rate_limit (id, key, count, last_request) values ('old', '1.2.3.4|/sign-in', 5, ?), ('open', '1.2.3.5|/sign-in', 5, ?)",
+    NOW - DAY - 1,
+    NOW - DAY,
+  );
+  await pruneAccounts(env, NOW);
+  const left = async table => (await env.DB.prepare(`select id from ${table}`).all()).results.map(r => r.id).sort();
+  expect(await left('session')).toEqual([mine.id, 'open'].sort());
+  expect([await left('verification'), await left('rate_limit')]).toEqual([['open'], ['open']]);
+  expect((await api('/api/me', { cookie })).json.user.email).toBe('budi@mail.com');
+  // And every day.
+  await env.DB.prepare("update session set expires_at = 0 where id = 'open'").run();
+  await worker.scheduled({}, env);
+  expect(await left('session')).toEqual([mine.id]);
 });

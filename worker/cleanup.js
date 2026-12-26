@@ -19,3 +19,10 @@ const prune = (env, table, before) => deleteInRounds(env, table, 'created_at < ?
 export const pruneChanges = (env, now = Date.now()) => prune(env, 'change_log', now - 7 * DAY);
 export const pruneInviteEmails = (env, now = Date.now()) => prune(env, 'invite_email', now - 2 * DAY);
 export const pruneNotifications = (env, now = Date.now()) => prune(env, 'notification', now - 90 * DAY);
+
+/* Sessions and links that ran out, and the counts of attempts, which hold IP addresses. */
+export async function pruneAccounts(env, now = Date.now()) {
+  await deleteInRounds(env, 'session', 'expires_at < ?', now);
+  await deleteInRounds(env, 'verification', 'expires_at < ?', now);
+  await deleteInRounds(env, 'rate_limit', 'last_request < ?', now - DAY);
+}
