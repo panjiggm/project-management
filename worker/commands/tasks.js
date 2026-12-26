@@ -10,6 +10,7 @@ import { cleanHtml } from '../html.js';
 import { ApiError } from '../http.js';
 import { assign, keepAssignees } from './assignments.js';
 import { date, id, idsOf, keysOf, longText, oneOf, patchOf, title } from './fields.js';
+import { tasksCameOrWent, tellAssigned, tellStatus } from './notify.js';
 import { activityFor, needsSpacing, nextDue } from './task-rules.js';
 
 const once = list => new Set(list).size === list.length;
@@ -64,9 +65,9 @@ async function takeKeys(ctx, projectIds) {
   return keys;
 }
 
-/* Adds tasks to their projects and answers with their keys.
+/* Adds tasks to their projects, tells who gets them, and answers with their keys.
    items: [{ row: the columns that differ from an empty task, labels, deps, subtasks: rows without a task }] */
-export async function addTasks(ctx, items) {
+export async function addTasks(ctx, items, { tell = true } = {}) {
   const { id: workspaceId, memberId } = ctx.membership;
   const keys = await takeKeys(
     ctx,
@@ -109,6 +110,11 @@ export async function addTasks(ctx, items) {
     ctx.changed('task', row.id, { projectId: row.projectId });
     ctx.log('created', { taskId: row.id, projectId: row.projectId });
   }
+  if (tell)
+    await tellAssigned(
+      ctx,
+      items.map(i => i.row),
+    );
   return keys;
 }
 
@@ -226,7 +232,8 @@ async function scheduleNext(ctx, completed) {
         subtasks: subtasks.map(s => ({ ...copySubtask(s), done: false })),
       };
     });
-  if (items.length) await addTasks(ctx, items);
+  // Nobody gave it to them: it is the same task again.
+  if (items.length) await addTasks(ctx, items, { tell: false });
 }
 
 const cleaned = patch => (patch.desc === undefined ? patch : { ...patch, desc: cleanHtml(patch.desc) });
@@ -262,6 +269,7 @@ async function updateTasks(ctx, wanted) {
 
   const placed = [];
   const completed = [];
+  const [given, moved] = [[], []];
   const { memberId } = ctx.membership;
   items.forEach(({ id: taskId, patch: raw, base }, i) => {
     const old = tasks[i];
@@ -282,10 +290,14 @@ async function updateTasks(ctx, wanted) {
     ctx.write(ctx.db.update(task).set(values).where(eq(task.id, taskId)));
     ctx.changed('task', taskId, { projectId: old.projectId });
     if (patch.order !== undefined) placed.push(row);
+    if (row.assigneeId !== old.assigneeId) given.push(row);
+    else if (row.status !== old.status) moved.push(row);
     if (row.status === 'done' && old.status !== 'done') completed.push({ row, labels, deps, subtasks });
     const was = { ...old, assignee: old.assigneeId, labels: parts(taskId).labels, deps: parts(taskId).deps };
     for (const { verb, extra } of activityFor(was, patch, names)) ctx.log(verb, { taskId, projectId: old.projectId, extra });
   });
+  await tellAssigned(ctx, given);
+  await tellStatus(ctx, moved);
   await spaceOut(ctx, placed);
   await scheduleNext(ctx, completed);
 }
@@ -311,6 +323,7 @@ const onTasks = (values, { deleted, verb, links } = {}) => ({
         .where(inList(task.id, ids)),
     );
     for (const t of [...tasks, ...(links ? await waitingFor(ctx, ids) : [])]) ctx.changed('task', t.id, { projectId: t.projectId });
+    if (links) await tasksCameOrWent(ctx, ids);
     if (verb) for (const t of tasks) ctx.log(verb, { taskId: t.id, projectId: t.projectId });
   },
 });
@@ -374,6 +387,7 @@ export const taskCommands = {
         ctx.db.insert(taskKeyAlias).values({ workspaceId, taskId, key: t.key }),
       );
       ctx.changed('task', taskId, { projectId });
+      await tasksCameOrWent(ctx, [taskId]);
       ctx.log('moved', { taskId, projectId, extra: `to ${to.name}` });
     },
   },

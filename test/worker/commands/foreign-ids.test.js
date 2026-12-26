@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { getDb } from '../../../worker/db/index.js';
 import { team as teams } from '../../../worker/db/schema.js';
 import { COMMANDS } from '../../../worker/commands/index.js';
-import { aProject, aTask, bootstrap, cmd, everything, workspaceFor } from '../data-helpers.js';
+import { aProject, aTask, bootstrap, cmd, everything, insertComment, insertNotification, workspaceFor } from '../data-helpers.js';
 
 const uuid = () => crypto.randomUUID();
 
@@ -80,6 +80,12 @@ const CASES = {
   'task.unarchive': (mine, theirs) => [{ ids: [mine.task, theirs.task] }],
   'task.delete': (mine, theirs) => [{ ids: [mine.task, theirs.task] }],
   'task.restore': (mine, theirs) => [{ ids: [mine.deletedTask, theirs.deletedTask] }],
+  'comment.create': (_, theirs) => [{ id: uuid(), task: theirs.task, text: 'x', mentions: [] }],
+  'comment.delete': (_, theirs) => [{ id: theirs.comment }],
+  'comment.restore': (_, theirs) => [{ id: theirs.deletedComment }],
+  'comment.react': (_, theirs) => [{ id: theirs.comment, emoji: '👍', on: true }],
+  'notification.setRead': (mine, theirs) => [{ ids: [mine.notification, theirs.notification], read: true }],
+  'notification.markAllRead': () => [],
   'subtask.create': (_, theirs) => [{ id: uuid(), task: theirs.task, title: 'x' }],
   'subtask.update': (mine, theirs) => [
     { id: theirs.subtask, patch: { done: true } },
@@ -106,7 +112,23 @@ async function fullWorkspace(email) {
   await cmd(ws, 'subtask.delete', { id: deletedSubtask });
   const team = uuid();
   await getDb(env).insert(teams).values({ id: team, workspaceId: ws.id, name: 'Growth', icon: 'users', color: 'teal' });
-  return { ...ws, team, project: p.id, deletedProject: gone.id, milestone, view, task, deletedTask, subtask, deletedSubtask };
+  const [comment, deletedComment] = [await insertComment(ws, task), await insertComment(ws, task, { deletedAt: 1 })];
+  const notification = await insertNotification(ws, { taskId: task });
+  return {
+    ...ws,
+    team,
+    comment,
+    deletedComment,
+    notification,
+    project: p.id,
+    deletedProject: gone.id,
+    milestone,
+    view,
+    task,
+    deletedTask,
+    subtask,
+    deletedSubtask,
+  };
 }
 
 it('has a case for every command', () => expect(Object.keys(CASES).sort()).toEqual(Object.keys(COMMANDS).sort()));

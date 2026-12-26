@@ -32,6 +32,8 @@ const Prefs = z
     spell: z.boolean(),
   })
   .partial();
+/* What someone wants to hear about. Everything that isn't here is on. */
+const NotifPrefs = z.strictObject({ mention: z.boolean(), assign: z.boolean(), comment: z.boolean(), status: z.boolean() }).partial();
 const Profile = z.strictObject({ name: z.string('Enter your name').trim().min(1, 'Enter your name').max(80, 'Use at most 80 characters') });
 
 const publicUser = ({ id, name, email }) => ({ id, name, email });
@@ -48,16 +50,21 @@ me.get('/', async c => {
   return c.json({ user: publicUser(person), prefs: saved?.prefs ?? {}, notifPrefs: saved?.notifPrefs ?? {}, workspaces });
 });
 
-me.patch('/prefs', async c => {
-  const prefs = await readBody(c, Prefs);
-  // The database merges, so two changes at once can't overwrite each other.
+/* The database merges, so two changes at once can't overwrite each other. */
+const mergePrefs = (column, Body) => async c => {
+  const values = await readBody(c, Body);
   const [saved] = await getDb(c.env)
     .insert(userPref)
-    .values({ userId: c.get('user').id, prefs })
-    .onConflictDoUpdate({ target: userPref.userId, set: { prefs: sql`json_patch(${userPref.prefs}, excluded.prefs)` } })
-    .returning({ prefs: userPref.prefs });
+    .values({ userId: c.get('user').id, [column]: values })
+    .onConflictDoUpdate({
+      target: userPref.userId,
+      set: { [column]: sql`json_patch(${userPref[column]}, ${sql.raw(`excluded.${userPref[column].name}`)})` },
+    })
+    .returning({ [column]: userPref[column] });
   return c.json(saved);
-});
+};
+me.patch('/prefs', mergePrefs('prefs', Prefs));
+me.patch('/notif-prefs', mergePrefs('notifPrefs', NotifPrefs));
 
 me.patch('/profile', async c => {
   const { name } = await readBody(c, Profile);

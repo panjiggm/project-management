@@ -1,10 +1,10 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
-import { pruneChanges } from '../../worker/cleanup.js';
+import { pruneChanges, pruneNotifications } from '../../worker/cleanup.js';
 import { getDb, insertMany } from '../../worker/db/index.js';
 import { changeLog, workspace } from '../../worker/db/schema.js';
 import worker from '../../worker/index.js';
-import { withTask } from './data-helpers.js';
+import { insertNotification, withTask } from './data-helpers.js';
 import { api, count } from './helpers.js';
 
 const MINUTE = 60_000;
@@ -28,6 +28,17 @@ it('removes more than one round', async () => {
   await logged(Array(5001).fill(8 * DAY));
   expect(await pruneChanges(env, NOW)).toBe(5001);
   expect(await count('change_log')).toBe(0);
+});
+
+it('forgets notifications after ninety days, every day', async () => {
+  const { ws, task } = await withTask();
+  const ages = [91, 90.01, 89, 0];
+  const ids = [];
+  for (const age of ages) ids.push(await insertNotification(ws, { taskId: task, createdAt: NOW - age * DAY }));
+  expect(await pruneNotifications(env, NOW - 30 * DAY)).toBe(0);
+  await worker.scheduled({}, env);
+  const { results } = await env.DB.prepare('select id from notification order by created_at').all();
+  expect(results.map(r => r.id)).toEqual(ids.slice(2));
 });
 
 it('runs every day, and a browser that was away too long loads everything again', async () => {

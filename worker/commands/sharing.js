@@ -6,6 +6,7 @@ import { notification, project, projectMember } from '../db/schema.js';
 import { ApiError } from '../http.js';
 import { releaseTasks } from './assignments.js';
 import { id, oneOf } from './fields.js';
+import { notify } from './notify.js';
 import { reload, setProject } from './projects.js';
 
 const invalid = message => new ApiError(400, 'INVALID', message);
@@ -113,9 +114,7 @@ export const sharingCommands = {
           ),
         );
       if (asked) return;
-      const row = { id: crypto.randomUUID(), workspaceId, memberId: leadId, type: 'access', actorId: memberId, projectId, text: 'asked for access to' };
-      ctx.write(ctx.db.insert(notification).values({ ...row, createdAt: ctx.now }));
-      ctx.changed('inbox', leadId, { only: leadId });
+      await notify(ctx, [{ to: leadId, type: 'access', projectId, text: 'asked for access to' }]);
     },
   },
 };

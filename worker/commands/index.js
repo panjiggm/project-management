@@ -1,5 +1,7 @@
+import { commentCommands } from './comments.js';
 import { memberCommands } from './members.js';
 import { milestoneCommands } from './milestones.js';
+import { notificationCommands } from './notifications.js';
 import { personalCommands } from './personal.js';
 import { projectCommands } from './projects.js';
 import { sharingCommands } from './sharing.js';
@@ -18,6 +20,8 @@ export const COMMANDS = {
   ...sharingCommands,
   ...taskCommands,
   ...subtaskCommands,
+  ...commentCommands,
+  ...notificationCommands,
   ...milestoneCommands,
   ...viewCommands,
   ...personalCommands,

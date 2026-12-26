@@ -12,6 +12,7 @@ import { ApiError } from '../http.js';
 import { orderQuery, shapeOrder } from '../read/entities.js';
 import { keepAssignees } from './assignments.js';
 import { date, id, idsOf, keysOf, longText, name, oneOf, patchOf } from './fields.js';
+import { tellAssigned } from './notify.js';
 import { lastPosition } from './tasks.js';
 
 const fields = {
@@ -178,26 +179,23 @@ export const projectCommands = {
       await addProject(ctx, copy);
       const doing = [...tasks, ...subtasks.map(s => s.row)].map(x => x.assigneeId);
       const stillFor = await keepAssignees(ctx, copy, doing, [ctx.membership.memberId, leadId]);
+      const copies = tasks.map((t, i) => ({
+        ...t,
+        id: copyOf.get(t.id),
+        projectId: newId,
+        assigneeId: stillFor(t.assigneeId),
+        key: `${key}-${i + 1}`,
+        status: 'todo',
+        prevStatus: null,
+        nextTaskId: null,
+        completedAt: null,
+        position: last + 1 + i,
+        createdBy: ctx.membership.memberId,
+        createdAt: ctx.now,
+        updatedAt: ctx.now,
+      }));
       ctx.write(
-        ...insertMany(
-          ctx.db,
-          task,
-          tasks.map((t, i) => ({
-            ...t,
-            id: copyOf.get(t.id),
-            projectId: newId,
-            assigneeId: stillFor(t.assigneeId),
-            key: `${key}-${i + 1}`,
-            status: 'todo',
-            prevStatus: null,
-            nextTaskId: null,
-            completedAt: null,
-            position: last + 1 + i,
-            createdBy: ctx.membership.memberId,
-            createdAt: ctx.now,
-            updatedAt: ctx.now,
-          })),
-        ),
+        ...insertMany(ctx.db, task, copies),
         ...insertMany(
           ctx.db,
           taskLabel,
@@ -216,6 +214,7 @@ export const projectCommands = {
           subtasks.map(({ row }) => ({ ...row, id: crypto.randomUUID(), taskId: copyOf.get(row.taskId), assigneeId: stillFor(row.assigneeId) })),
         ),
       );
+      await tellAssigned(ctx, copies);
       reload(ctx, newId);
     },
   },

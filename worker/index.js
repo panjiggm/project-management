@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { createAuth, socialProviders } from './auth.js';
-import { pruneChanges } from './cleanup.js';
+import { pruneChanges, pruneNotifications } from './cleanup.js';
 import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
 import { data } from './routes/data.js';
@@ -30,6 +30,9 @@ export default {
   fetch: app.fetch,
   /* Once a day. The time is in cloudflare.config.ts. */
   async scheduled(_, env) {
-    console.log('Cleanup: old changes removed:', await pruneChanges(env));
+    // One that fails doesn't stop the other, but still shows up as a failed run.
+    const [changes, notifications] = await Promise.allSettled([pruneChanges(env), pruneNotifications(env)]);
+    console.log('Cleanup: old changes removed:', changes.value, 'old notifications removed:', notifications.value);
+    for (const { reason } of [changes, notifications]) if (reason) throw reason;
   },
 };
