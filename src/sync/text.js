@@ -2,6 +2,7 @@
    A description or note is saved a second after the last key, and at once before anything else happens. */
 import { LIMITS } from '../../shared/limits.js';
 import { D } from '../core/store.js';
+import { $ } from '../core/utils.js';
 import { complain, sendTo } from './save.js';
 
 const KINDS = {
@@ -18,6 +19,7 @@ export function typed(kind, id, value) {
   const tooLong = value.length > LIMITS[KINDS[kind].field];
   waiting.set(id, { kind, value, tooLong, slug: D().ws.url, timer: tooLong ? null : setTimeout(send, PAUSE, id) });
   keepTyped(D());
+  showTooLong(id);
   if (tooLong && !before?.tooLong) complain(TOO_LONG);
 }
 function send(id) {
@@ -30,6 +32,12 @@ export function flushText() {
   for (const [id, { tooLong }] of [...waiting]) if (!tooLong) send(id);
 }
 export const dirtyText = id => waiting.has(id);
+export const tooLongText = id => Boolean(waiting.get(id)?.tooLong);
+/* Typing doesn't draw the page again, so the notice under the editor is switched here. */
+function showTooLong(id) {
+  const notice = $('#d-desc-long');
+  if (notice?.dataset.id === id) notice.hidden = !tooLongText(id);
+}
 export const anyText = () => waiting.size > 0;
 export function forgetText() {
   for (const { timer } of waiting.values()) clearTimeout(timer);

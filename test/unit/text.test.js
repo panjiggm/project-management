@@ -17,7 +17,7 @@ vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api
 const { api } = await import('../../src/sync/api.js');
 const { S, task } = await import('../../src/core/store.js');
 const { flushAll, onSaving, takeOver, unsaved } = await import('../../src/sync/save.js');
-const { dirtyText, flushText, typed } = await import('../../src/sync/text.js');
+const { dirtyText, flushText, tooLongText, typed } = await import('../../src/sync/text.js');
 const { toast, mutate } = await import('../../src/ui/toast.js');
 const { A, IN } = await import('../../src/actions/actions.js');
 await import('../../src/actions/subtasks.js');
@@ -108,6 +108,13 @@ it('does not send a description over 100,000 characters and says so', async () =
   type('short');
   await later(1000);
   expect([sent, unsaved()]).toEqual([[desc('short')], false]);
+});
+
+it('knows which text is too long', () => {
+  typed('task', 't1', 'x'.repeat(100_001));
+  expect([tooLongText('t1'), tooLongText('t2')]).toEqual([true, false]);
+  typed('task', 't1', 'short');
+  expect(tooLongText('t1')).toBe(false);
 });
 
 it('forgets the text of someone who signed out', async () => {

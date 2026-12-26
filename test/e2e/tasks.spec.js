@@ -123,3 +123,25 @@ test('a click that takes a moment works right after typing', async ({ page, requ
   await drawer(page).getByRole('button', { name: 'Mark complete' }).click({ delay: 150 });
   await expect(drawer(page).getByRole('button', { name: 'Completed' })).toBeVisible();
 });
+
+test('keeps saying that a description is too long', async ({ page, request }) => {
+  await workspaceWith(page, request, 'panjang', { tasks: [{ title: 'Essay' }] });
+  await page.goto('/panjang/project/WR/board');
+  await card(page, 'Essay').click();
+  const editor = page.locator('#d-desc');
+  const notice = drawer(page).getByRole('alert');
+  await expect(editor).toBeVisible();
+  await expect(notice).toBeHidden();
+  await editor.fill('x'.repeat(100_001));
+  await expect(notice).toHaveText('Too long to save. Your latest changes are only on this screen until you shorten it.');
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toHaveCount(0);
+  await card(page, 'Essay').click();
+  await expect(notice).toBeVisible();
+  expect((await editor.textContent()).length).toBe(100_001);
+  await editor.fill('Short');
+  await expect(notice).toBeHidden();
+  await reload(page);
+  await card(page, 'Essay').click();
+  await expect(editor).toHaveText('Short');
+});

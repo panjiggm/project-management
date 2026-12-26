@@ -224,6 +224,9 @@
   align-items: center;
   gap: 4px;
 }
+.err[hidden] {
+  display: none;
+}
 .input,
 .select,
 .textarea {
