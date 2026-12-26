@@ -226,3 +226,24 @@ it('finishes the next night, also for files that only just started to go', async
   expect((await cmd(ws, 'file.restore', { id })).status).toBe(404);
   expect(await purge(env, NOW)).toEqual({ ...NONE, files: 1 });
 });
+
+it('finds the notifications of a task without reading all of them', async () => {
+  const { ws, project, task: t } = await withTask();
+  const db = env.DB;
+  await db
+    .prepare(
+      `with recursive n(i) as (select 1 union all select i + 1 from n where i < 2000)
+       insert into notification (id, workspace_id, member_id, type, task_id, text) select 'n' || i, ?, ?, 'comment', ?, 'x' from n`,
+    )
+    .bind(ws.id, ws.memberId, t)
+    .run();
+  const other = await insertTask(ws, project);
+  const c = await insertComment(ws, t);
+  const p = await insertProject(ws);
+  for (const [table, id] of [
+    ['task', other],
+    ['comment', c],
+    ['project', p],
+  ])
+    expect((await db.prepare(`delete from ${table} where id = ?`).bind(id).run()).meta.rows_read, table).toBeLessThan(100);
+});

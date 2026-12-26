@@ -194,6 +194,34 @@ it('copies a file, or says why not', async () => {
   await A.dupFile(el({ id: 'f1' }));
   expect(said()).toBe('This workspace is full.');
 });
+it('gives the space back when someone cancels', async () => {
+  IN.uploadFiles({ files: [picked('a.txt')], dataset: { project: 'p1' }, value: 'x' });
+  await settle();
+  const [{ id }] = uploads.list();
+  A.cancelUpload(el({ id }));
+  expect(api).toHaveBeenLastCalledWith(`/api/w/kopi/files/${id}/content`, { method: 'DELETE', body: {} });
+  expect(uploads.list()).toEqual([]);
+});
+it('makes one copy when it has to ask twice', async () => {
+  const copyId = () => api.mock.lastCall[1].body.id;
+  api.mockRejectedValueOnce(new ApiFailure(0, 'OFFLINE', 'No answer.'));
+  await A.dupFile(el({ id: 'f1' }));
+  const first = copyId();
+  await A.dupFile(el({ id: 'f2' }));
+  expect(copyId()).not.toBe(first);
+  await A.dupFile(el({ id: 'f1' }));
+  expect(copyId()).toBe(first);
+  // Answered, so the next one is a new copy.
+  await A.dupFile(el({ id: 'f1' }));
+  expect(copyId()).not.toBe(first);
+  // No answer, but the copy is there: whoever asks again wants another.
+  api.mockRejectedValueOnce(new ApiFailure(0, 'OFFLINE', 'No answer.'));
+  await A.dupFile(el({ id: 'f1' }));
+  const arrived = copyId();
+  D().files.push(aFile(arrived, 'photo copy.png'));
+  await A.dupFile(el({ id: 'f1' }));
+  expect(copyId()).not.toBe(arrived);
+});
 it('copies a link that opens the file', async () => {
   const writeText = vi.fn().mockResolvedValue();
   vi.stubGlobal('navigator', { clipboard: { writeText } });

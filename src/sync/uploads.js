@@ -3,7 +3,7 @@
 import { cleanName } from '../../shared/files.js';
 import { LIMITS } from '../../shared/limits.js';
 import { D } from '../core/store.js';
-import { ApiFailure, upload } from './api.js';
+import { ApiFailure, api, upload } from './api.js';
 import { heard, isUpTo, settled } from './save.js';
 
 const AT_ONCE = 3;
@@ -13,11 +13,12 @@ const UNREADABLE = "We couldn't read this file.";
 const isTemporary = status => status === 0 || status === 408 || status === 429 || status >= 500;
 
 /* send(item, onProgress(bytes), signal) resolves with { seq } or rejects with an ApiFailure. ready() resolves when
-   everything that was made before is saved. wait(ms) resolves later. The page is told: onChange(), onProgress(item),
+   everything that was made before is saved. wait(ms) resolves later. release(item) tells
+   the server that the rest won't come. The page is told: onChange(), onProgress(item),
    onDone(item) and onExpired().
    An item is { id, name, size, slug, project, task, sent, state, error, final }, and its state 'waiting', 'sending', 'failed' or
    'done'. The id stays the same when it is sent again, so the server never makes two of it. "final": trying again can't help. */
-export function createUploads({ send, ready, wait, onChange, onProgress, onDone, onExpired }) {
+export function createUploads({ send, release, ready, wait, onChange, onProgress, onDone, onExpired }) {
   let items = [];
   let expired = false;
   const isHere = item => items.includes(item);
@@ -118,6 +119,7 @@ export function createUploads({ send, ready, wait, onChange, onProgress, onDone,
       if (!item) return;
       items = items.filter(i => i !== item);
       item.stopper?.abort();
+      if (item.stopper && item.state !== 'done') release(item);
       next();
       onChange();
     },
@@ -161,6 +163,8 @@ export const uploads = createUploads({
     const query = new URLSearchParams({ project, name, ...(task && { task }) });
     return upload(`/api/w/${slug}/files/${id}/content?${query}`, file, { onProgress, signal });
   },
+  // When this fails, the server forgets the file by itself after a day.
+  release: ({ id, slug }) => api(`/api/w/${slug}/files/${id}/content`, { method: 'DELETE', body: {} }).catch(() => {}),
   ready: settled,
   wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
   onChange: () => page.change(),

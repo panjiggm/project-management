@@ -134,7 +134,7 @@ server refuses a command, the page explains why and loads the data again.
 A file belongs to a project, and can be attached to a task. `PUT /api/w/:slug/files/:id/content` streams it to R2, up
 to 50 MB a file and 2 GB a workspace. `worker/files.js` first writes a row that counts towards the space, then stores
 the contents, checks the access again, and only then shows the file to others. The browser picks the id, so trying
-again after a lost connection gives one file. Renaming, attaching and deleting are commands like any other.
+again after a lost connection gives one file. Cancelling gives the space back. Renaming, attaching and deleting are commands like any other.
 
 The bucket has no public address. Every download goes through the Worker, which checks the access each time and decides
 the type from the name: common images and PDFs open in the browser, everything else is downloaded.

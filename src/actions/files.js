@@ -99,15 +99,23 @@ A.detachFile = el => {
   mutate(...attach(null));
   undoToast(`Removed ${f.name} from the task. It is still in Files.`, ...attach(was));
 };
+/* The ids of copies that got no answer. Asking again uses the same id, so the server never makes two, unless the first
+   one turned up in the meantime: then it is a new copy they want. */
+const unanswered = new Map();
 A.dupFile = async el => {
   const slug = D().ws.url;
+  const key = `${slug}/${el.dataset.id}`;
+  const before = unanswered.get(key);
+  const id = before && !find(before) ? before : newId();
+  unanswered.delete(key);
   S.ui.pop = null;
   render();
   try {
-    const { seq } = await api(`/api/w/${slug}/files/${el.dataset.id}/copy`, { method: 'POST', body: { id: newId() } });
+    const { seq } = await api(`/api/w/${slug}/files/${el.dataset.id}/copy`, { method: 'POST', body: { id } });
     heard(seq, slug);
     toast('File duplicated');
   } catch (err) {
+    if (err.status === 0 || err.status >= 500) unanswered.set(key, id);
     toast(err.message, { kind: 'err' });
   }
 };

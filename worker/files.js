@@ -47,7 +47,8 @@ async function reserve(db, row) {
       project_id = excluded.project_id, task_id = excluded.task_id, name = excluded.name, size_bytes = excluded.size_bytes,
       created_at = ${Date.now()}
     where status = 'pending' and uploaded_by = excluded.uploaded_by`);
-  if (!meta.changes) throw new ApiError(400, 'FULL', 'This workspace is out of space for files. Deleted files free up space after 7 days.');
+  if (!meta.changes)
+    throw new ApiError(400, 'FULL', 'This workspace is out of space for files. Deleted files free up space after 7 days, unfinished uploads after a day.');
   return true;
 }
 
@@ -57,6 +58,14 @@ async function discard(env, db, row) {
   if (now?.status === 'ready') return;
   await removeObjects(env, [row]);
   await db.delete(file).where(and(eq(file.id, row.id), eq(file.status, 'pending')));
+}
+
+/* The person who was sending it doesn't want to finish it. One that arrived after all stays. */
+export async function cancelFile(env, { id: workspaceId, memberId }, id) {
+  const db = getDb(env);
+  const mine = and(eq(file.id, id), eq(file.workspaceId, workspaceId), eq(file.uploadedBy, memberId), eq(file.status, 'pending'));
+  const [row] = await db.select().from(file).where(mine);
+  if (row) await discard(env, db, row);
 }
 
 /* Saves a file and answers with the number of the change. "body" is a stream of exactly "size" bytes, and is never held in

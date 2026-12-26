@@ -18,6 +18,7 @@ beforeEach(() => {
     onProgress: vi.fn(),
     onDone: vi.fn(),
     onExpired: vi.fn(),
+    release: vi.fn(),
   };
   const send = (item, progress, signal) => new Promise((resolve, reject) => calls.push({ item, progress, signal, resolve, reject }));
   uploads = createUploads({ send, ...on });
@@ -168,4 +169,28 @@ it('forgets everything after signing out', async () => {
   await settle();
   expect([uploads.list(), uploads.busy, on.onDone.mock.calls]).toEqual([[], false, []]);
   expect(calls).toHaveLength(3);
+});
+
+it('tells the server about one that will not come any more', async () => {
+  const big = file('big');
+  Object.defineProperty(big, 'size', { value: LIMITS.file + 1 });
+  uploads.add([file('a'), file('b'), file('c'), file('d'), big], place);
+  await settle();
+  const [a, b, , d, e] = uploads.list().map(u => u.id);
+  calls[1].reject(fail(404));
+  await settle();
+  // Being sent, failed, never sent, and never allowed.
+  for (const id of [a, b, e]) uploads.cancel(id);
+  expect(on.release.mock.calls.map(([item]) => item.id)).toEqual([a, b]);
+  expect(calls.map(c => c.item.id)).toContain(d);
+});
+
+it('does not bother the server about one that never started', async () => {
+  uploads.add(
+    ['a', 'b', 'c', 'd'].map(n => file(n)),
+    place,
+  );
+  await settle();
+  uploads.cancel(uploads.list()[3].id);
+  expect(on.release).not.toHaveBeenCalled();
 });

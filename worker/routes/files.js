@@ -5,7 +5,7 @@ import { findFile, missing, requireMembership } from '../access.js';
 import { id } from '../commands/fields.js';
 import { fileName } from '../commands/files.js';
 import { getDb } from '../db/index.js';
-import { copyFile, readObject, storeFile } from '../files.js';
+import { cancelFile, copyFile, readObject, storeFile } from '../files.js';
 import { ApiError, parse, readBody } from '../http.js';
 import { requireUser } from '../session.js';
 
@@ -21,6 +21,12 @@ files.put('/:id/content', requireUser, requireMembership, async c => {
   return c.json(await storeFile(c.env, c.get('membership'), { ...about, size: Number(length) }, c.req.raw.body));
 });
 
+/* Gives the space of an unfinished upload back at once. The daily job does it for whoever closed the browser. */
+files.delete('/:id/content', requireUser, requireMembership, async c => {
+  await cancelFile(c.env, c.get('membership'), parse(id, c.req.param('id')));
+  return c.json({ ok: true });
+});
+
 files.post('/:id/copy', requireUser, requireMembership, async c => {
   const { id: newId } = await readBody(c, z.strictObject({ id }));
   return c.json(await copyFile(c.env, c.get('membership'), c.req.param('id'), newId));
@@ -29,8 +35,8 @@ files.post('/:id/copy', requireUser, requireMembership, async c => {
 /* encodeURIComponent leaves a few characters that have a meaning in this header. */
 const encoded = name => encodeURIComponent(name).replace(/['()*!]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase());
 
-/* The type comes from the name and never from whoever uploaded it. The contents behind an id never change, so the id is
-   enough for a browser to know that its copy is still good, but it has to ask every time. */
+/* The type comes from the name and never from whoever uploaded it. The contents behind an id never change, so the id and
+   the type are enough for a browser to know that its copy is still good, but it has to ask every time. */
 files.get('/:id/content', requireUser, requireMembership, async c => {
   const found = await findFile({ db: getDb(c.env), membership: c.get('membership') }, c.req.param('id'), 'view');
   const type = previewType(found.name);
@@ -40,7 +46,7 @@ files.get('/:id/content', requireUser, requireMembership, async c => {
     'Content-Disposition': `${shown ? 'inline' : 'attachment'}; filename*=UTF-8''${encoded(found.name)}`,
     // Browsers draw a PDF with a page of their own, which a stricter rule would leave empty.
     'Content-Security-Policy': type === 'application/pdf' ? "frame-ancestors 'none'" : "default-src 'none'; frame-ancestors 'none'",
-    ETag: `"${found.id}"`,
+    ETag: `"${found.id}-${type ?? 'file'}"`,
     'X-Content-Type-Options': 'nosniff',
   };
   if (c.req.header('if-none-match')?.includes(headers.ETag)) return c.body(null, 304, headers);

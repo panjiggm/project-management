@@ -343,7 +343,14 @@ export const notification = sqliteTable(
     readAt: integer('read_at'),
     createdAt: integer('created_at').notNull().default(now),
   },
-  t => [index('notification_member_time').on(t.memberId, t.createdAt), index('notification_created').on(t.createdAt)],
+  t => [
+    index('notification_member_time').on(t.memberId, t.createdAt),
+    index('notification_created').on(t.createdAt),
+    // Removing one of these for good looks for its notifications.
+    index('notification_task').on(t.taskId),
+    index('notification_project').on(t.projectId),
+    index('notification_comment').on(t.commentId),
+  ],
 );
 
 /* Which things a command touched, never their contents. The primary key also stops two commands from taking the same number. */

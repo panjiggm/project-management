@@ -55,7 +55,7 @@ Jangan menghapus objek langsung di bucket. App tetap menampilkan file-nya, tetap
 Setiap hari pukul 02.17 WIB, Worker menghapus:
 
 - **Selamanya**, semua yang dihapus orang lebih dari 7 hari lalu: file, komentar, subtask, task, project, dan workspace, beserta isinya. Yang diarsipkan tidak ikut.
-- Unggahan yang tidak selesai dalam 1 hari.
+- Unggahan yang tidak selesai dalam 1 hari, misalnya karena browser ditutup. Yang dibatalkan langsung terhapus.
 - Catatan perubahan (`change_log`) yang lebih tua dari 7 hari dan notifikasi yang lebih tua dari 90 hari.
 - Catatan email undangan yang lebih tua dari 2 hari.
 - Sesi dan link yang kedaluwarsa, serta catatan percobaan login yang lebih tua dari 1 hari.

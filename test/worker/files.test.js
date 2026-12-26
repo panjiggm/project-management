@@ -6,7 +6,7 @@ import { getDb } from '../../worker/db/index.js';
 import { file } from '../../worker/db/schema.js';
 import { aProject, aTask, cmd, insertProject, insertTask, letIn, threePeople, withTask, workspaceFor } from './data-helpers.js';
 import { bytes, download, fileRow, stored, upload } from './file-helpers.js';
-import { count } from './helpers.js';
+import { api, count } from './helpers.js';
 
 const fileCount = () => count('file');
 
@@ -129,7 +129,10 @@ it('refuses a file that is too big, has no size, or does not fit', async () => {
       { ...row, id: crypto.randomUUID(), sizeBytes: 5, status: 'pending' },
     ]);
   const full = await upload(ws, { project, content: '123456' });
-  expect([full.status, full.json.error.message]).toEqual([400, 'This workspace is out of space for files. Deleted files free up space after 7 days.']);
+  expect([full.status, full.json.error.message]).toEqual([
+    400,
+    'This workspace is out of space for files. Deleted files free up space after 7 days, unfinished uploads after a day.',
+  ]);
   expect(await fileRow(full.id)).toBe(null);
   expect((await upload(ws, { project, content: '12345' })).status).toBe(200);
 });
@@ -253,4 +256,34 @@ it('leaves nothing in the bucket when the person was removed, also with two atte
   go();
   expect((await slow).status).toBe(404);
   expect([await fileRow(id), await stored(ws, id)]).toEqual([null, false]);
+});
+
+it('gives the space back when an upload is cancelled', async () => {
+  const { ws, sari, project } = await threePeople();
+  await letIn(sari, project, 'edit');
+  const cancel = (who, id) => api(`/api/w/${ws.slug}/files/${id}/content`, { method: 'DELETE', cookie: who.cookie, body: {} });
+  const broken = await upload(sari, { project, content: 'hel', size: 5 });
+  const whole = await upload(sari, { project });
+  // Only whoever sent it, and never a file that arrived. The answer doesn't tell the difference.
+  for (const [who, id] of [
+    [ws, broken.id],
+    [sari, whole.id],
+    [sari, crypto.randomUUID()],
+  ])
+    expect(await cancel(who, id)).toMatchObject({ status: 200, json: { ok: true } });
+  expect(await fileCount()).toBe(2);
+  expect((await cancel(sari, broken.id)).status).toBe(200);
+  expect([await fileRow(broken.id), await stored(ws, whole.id), await fileCount()]).toEqual([null, true, 1]);
+  expect((await cancel(sari, 'x')).status).toBe(400);
+});
+
+it('sends the new type after a file is renamed', async () => {
+  const { ws, project } = await withTask();
+  const { id } = await upload(ws, { project, name: 'scan' });
+  const headers = { 'if-none-match': (await download(ws, id)).headers.get('etag') };
+  await cmd(ws, 'file.rename', { id, name: 'plan' });
+  expect((await download(ws, id, { headers })).status).toBe(304);
+  await cmd(ws, 'file.rename', { id, name: 'plan.pdf' });
+  const got = await download(ws, id, { headers });
+  expect([got.status, got.headers.get('content-type')]).toEqual([200, 'application/pdf']);
 });
