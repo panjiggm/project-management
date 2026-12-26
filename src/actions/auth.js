@@ -9,9 +9,10 @@ import { start } from '../shell/boot.js';
 import { render } from '../shell/render.js';
 import { explain, loadProviders, requestReset, resetPassword, sendVerification, signIn, signOut, signUp, socialUrl } from '../sync/account.js';
 import { flushPrefs } from '../sync/prefs.js';
+import { flushAll, unsaved } from '../sync/save.js';
 import { clearSession } from '../sync/session.js';
 import { toast } from '../ui/toast.js';
-import { A, EMAIL_RE } from './actions.js';
+import { A, EMAIL_RE, confirmDlg } from './actions.js';
 
 const BAD_EMAIL = 'Enter a valid email, like name@company.com';
 const afterVerifying = () => returnTo('verify', { done: 1 });
@@ -167,6 +168,18 @@ A.doReset = async () => {
 A.signOut = async () => {
   Object.assign(S.ui, { pop: null, palette: null, drawer: null, modals: [] });
   render();
+  if (unsaved() && !(await flushAll()))
+    return confirmDlg({
+      title: "Some changes aren't saved yet",
+      body: "If you sign out now, they'll be lost. Check your connection to keep them.",
+      ok: 'Sign out anyway',
+      danger: true,
+      icon: 'log-out',
+      run: leave,
+    });
+  await leave();
+};
+async function leave() {
   try {
     await flushPrefs();
     await signOut();
@@ -177,4 +190,4 @@ A.signOut = async () => {
   clearSession();
   setAuth('login');
   await start();
-};
+}

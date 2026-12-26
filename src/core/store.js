@@ -22,6 +22,7 @@ export const S = {
   data: null, // filled by loadSession; stays null while nobody is signed in
   prefs: { ...DEFAULT_PREFS },
   views: {},
+  recent: [], // searches
   ui: {
     boot: 'loading',
     fx: {},
@@ -45,7 +46,7 @@ export const S = {
     pop: null,
     palette: null,
     loading: false,
-    offline: false,
+    saving: 'ok', // or 'offline' or 'server', while changes can't be saved
     sel: new Set(),
     composer: null,
     editCell: null,
@@ -84,6 +85,7 @@ export function openViews(id) {
     /* storage blocked or corrupt: start with the defaults */
   }
   S.views = kept?.views || {};
+  S.recent = kept?.recent || [];
   S.ui.collapsed = !!kept?.collapsed;
 }
 let saveTimer;
@@ -95,7 +97,7 @@ export function save() {
   saveTimer = setTimeout(() => {
     if (key !== viewsKey) return;
     try {
-      localStorage.setItem(key, JSON.stringify({ views: S.views, collapsed: S.ui.collapsed }));
+      localStorage.setItem(key, JSON.stringify({ views: S.views, collapsed: S.ui.collapsed, recent: S.recent }));
     } catch {
       /* storage full or blocked: keep working in memory */
     }
@@ -114,11 +116,14 @@ export const visibleProjects = () =>
     .projOrder.map(proj)
     .filter(Boolean)
     .filter(p => !p.archived);
-export const canSee = p => !p.private || p.members.includes(D().me);
+/* The server only sends projects this person may open. */
+export const canSee = Boolean;
 export const tasksOf = pid => D().tasks.filter(t => t.project === pid && !t.archived);
 export const allTasks = () => D().tasks.filter(t => !t.archived && canSee(proj(t.project)));
 export const isOver = t => t.due && t.status !== 'done' && diffD(parse(t.due), TODAY) < 0;
 export const commentsOf = tid => D().comments.filter(c => c.task === tid);
+/* When someone last changed the project or one of its tasks. */
+export const lastActive = p => Math.max(p.updatedAt, ...tasksOf(p.id).map(t => t.updated));
 export function progressOf(pid) {
   const ts = tasksOf(pid);
   if (!ts.length) return 0;
@@ -131,8 +136,9 @@ export function taskProg(t) {
 }
 
 /* ---------- activity + notification helpers ---------- */
+/* A note until the server's own version arrives. */
 export function logAct(verb, t, extra = '') {
-  D().activity.unshift({ id: uid('a'), by: D().me, verb, task: t?.id || null, project: t?.project || null, at: Date.now(), extra });
+  D().activity.unshift({ id: uid('a'), by: D().me, verb, task: t?.id || null, project: t?.project || null, at: Date.now(), extra, local: true });
   if (t) t.updated = Date.now();
 }
 

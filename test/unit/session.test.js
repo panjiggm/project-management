@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { D, S, me, save, teamsList } from '../../src/core/store.js';
-import { emptyData, loadSession } from '../../src/sync/session.js';
+import { workspaceData } from '../../src/sync/data.js';
+import { loadSession } from '../../src/sync/session.js';
 import { seed } from '../fixtures/seed.js';
 
 const user = { id: 'u1', name: 'Budi Santoso', email: 'budi@mail.com' };
@@ -8,13 +9,22 @@ const kopi = { id: 'w1', name: 'Kopi', slug: 'kopi', color: '#5A67D8', memberId:
 const teh = { id: 'w2', name: 'Teh', slug: 'teh', color: '#23918A', memberId: 'm-budi-2', role: 'guest' };
 const budi = { id: 'm-budi', name: 'Budi Santoso', email: 'budi@mail.com', role: 'owner', title: null, color: null, tz: null, status: 'active' };
 
+const contents = {
+  projects: [{ id: 'p1', key: 'WR' }],
+  tasks: [{ id: 't1', key: 'WR-1', project: 'p1' }],
+  savedViews: [{ id: 'v1', project: 'p1' }],
+  activity: [{ id: 'a1', at: 1 }],
+  projOrder: ['p1'],
+  seq: 3,
+};
+
 let server;
 beforeEach(() => {
   localStorage.clear();
   server = {
     '/api/me': [200, { user, prefs: { theme: 'dark' }, notifPrefs: { email_digest: false }, workspaces: [kopi, teh] }],
-    '/api/w/kopi/bootstrap': [200, { workspace: kopi, members: [budi] }],
-    '/api/w/teh/bootstrap': [200, { workspace: teh, members: [{ ...budi, id: 'm-budi-2', role: 'guest' }] }],
+    '/api/w/kopi/bootstrap': [200, { workspace: kopi, members: [budi], ...contents }],
+    '/api/w/teh/bootstrap': [200, { workspace: teh, members: [{ ...budi, id: 'm-budi-2', role: 'guest' }], ...contents }],
   };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async path => {
     if (!server[path]) throw new TypeError('Failed to fetch');
@@ -29,22 +39,9 @@ afterEach(() => {
 const signedOut = [401, { error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } }];
 
 it('has every key the prototype had, and starts without any content', () => {
-  const data = emptyData({ user, workspace: kopi, members: [budi], workspaces: [kopi] });
+  const data = workspaceData({ user, workspace: kopi, members: [budi], workspaces: [kopi] });
   expect(Object.keys(data).sort()).toEqual([...Object.keys(seed()), 'teams'].sort());
-  for (const key of [
-    'projects',
-    'tasks',
-    'comments',
-    'activity',
-    'notifs',
-    'files',
-    'events',
-    'projOrder',
-    'savedViews',
-    'recentSearches',
-    'teams',
-    'invoices',
-  ])
+  for (const key of ['projects', 'tasks', 'comments', 'activity', 'notifs', 'files', 'events', 'projOrder', 'savedViews', 'teams', 'invoices'])
     expect(data[key], key).toEqual([]);
   for (const key of Object.keys(seed().members[0])) expect(data.members[0], key).toHaveProperty(key);
 });
@@ -58,6 +55,12 @@ it('opens the first workspace', async () => {
   expect(S.prefs).toMatchObject({ theme: 'dark', accent: 'indigo', name: 'Budi Santoso' });
   expect(D().notifPrefs).toMatchObject({ email_digest: false, email_mention: true });
   expect(teamsList()).toEqual([]);
+});
+
+it('fills projects, tasks, views and activity from the server', async () => {
+  await loadSession();
+  const { projects, tasks, savedViews, activity, projOrder } = contents;
+  expect(D()).toMatchObject({ projects, tasks, savedViews, activity, projOrder });
 });
 
 it('opens the workspace that was asked for', async () => {
@@ -105,12 +108,14 @@ it('keeps view settings per person and workspace, and no workspace data', async 
   await loadSession();
   S.views['p:x'] = { group: 'status' };
   S.ui.collapsed = true;
+  S.recent = ['homepage'];
   save();
   vi.advanceTimersByTime(200);
-  expect(JSON.parse(localStorage.getItem('projects.v3:u1:w1'))).toEqual({ views: { 'p:x': { group: 'status' } }, collapsed: true });
+  expect(JSON.parse(localStorage.getItem('projects.v3:u1:w1'))).toEqual({ views: { 'p:x': { group: 'status' } }, collapsed: true, recent: ['homepage'] });
 
   await loadSession('teh');
   expect(S.views).toEqual({});
+  expect(S.recent).toEqual([]);
   expect(S.ui.collapsed).toBe(false);
   await loadSession('kopi');
   expect(S.views).toEqual({ 'p:x': { group: 'status' } });

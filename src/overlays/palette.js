@@ -102,7 +102,7 @@ export function paletteItems() {
   if (pl.mode === 'search' && !q) {
     groups.push({
       name: 'Recent searches',
-      items: D().recentSearches.map(s => ({
+      items: S.recent.map(s => ({
         icon: 'history',
         name: s,
         run: () => {
@@ -172,8 +172,8 @@ export function paletteItems() {
         run: () => {
           S.ui.searchQ = q;
           S.ui.searchCat = sc;
-          if (!D().recentSearches.includes(q)) D().recentSearches.unshift(q);
-          D().recentSearches = D().recentSearches.slice(0, 5);
+          if (!S.recent.includes(q)) S.recent.unshift(q);
+          S.recent = S.recent.slice(0, 5);
           save();
           go('search');
         },

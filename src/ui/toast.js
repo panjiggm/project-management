@@ -1,8 +1,9 @@
 /* ---------- toasts ---------- */
 import { $, esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, save } from '../core/store.js';
+import { save } from '../core/store.js';
 import { render } from '../shell/render.js';
+import { sendQuietly } from '../sync/save.js';
 
 export function toast(msg, opt = {}) {
   const host = $('#toasts');
@@ -25,14 +26,14 @@ export function toast(msg, opt = {}) {
   host.appendChild(el);
   setTimeout(kill, opt.ms || 4200);
 }
-/* guarded mutation: simulates offline failures for the "Failed to save" state */
-export function mutate(fn, label) {
-  if (S.ui.offline) {
-    toast("Your changes couldn't be saved. You're offline.", { kind: 'err', action: 'Try again', onAction: () => mutate(fn, label) });
-    return false;
-  }
+/* Changes S.data, shows it at once, and saves it with one or more commands (see src/sync/queue.js).
+   "done" resolves with { ok, changes } when the server has answered. */
+export function mutate(fn, commands = []) {
   fn();
+  const done = sendQuietly(commands);
   save();
   render();
-  return true;
+  return { done };
 }
+/* A message with an Undo button, which is a change of its own. */
+export const undoToast = (msg, fn, commands) => toast(msg, { action: 'Undo', onAction: () => mutate(fn, commands) });

@@ -1,60 +1,10 @@
 /* ---------- loading the signed-in person and their workspace ---------- */
-import { ROLES } from '../core/constants.js';
 import { DEFAULT_PREFS, S, openViews } from '../core/store.js';
 import { loadProviders } from './account.js';
 import { api } from './api.js';
+import { workspaceData } from './data.js';
 import { trackPrefs } from './prefs.js';
-
-const NOTIF_DEFAULTS = {
-  email_mention: true,
-  email_assign: true,
-  email_digest: true,
-  email_comment: false,
-  push_mention: true,
-  push_assign: true,
-  push_comment: true,
-  push_due: true,
-  mention_all: true,
-  assign_self: true,
-};
-const roleName = role => ROLES.find(r => r.toLowerCase() === role);
-const toWorkspace = ({ id, name, slug, color }) => ({ id, name, url: slug, c: color, plan: 'Free' });
-
-/* S.data for a workspace. Projects and tasks arrive in phase 2, so those lists start empty. */
-export const emptyData = ({ workspace, members, workspaces, notifPrefs }) => ({
-  ws: toWorkspace(workspace),
-  workspaces: workspaces.map(toWorkspace),
-  me: workspace.memberId,
-  members: members
-    .filter(m => m.status !== 'removed')
-    .map(m => ({
-      id: m.id,
-      name: m.name,
-      email: m.email,
-      role: roleName(m.role),
-      team: '',
-      title: m.title ?? '',
-      c: m.color ?? '#6B7280',
-      status: m.status,
-      last: m.id === workspace.memberId ? 0 : null,
-      tz: m.tz ?? '—',
-    })),
-  teams: [],
-  projects: [],
-  tasks: [],
-  comments: [],
-  activity: [],
-  notifs: [],
-  files: [],
-  events: [],
-  projOrder: [],
-  savedViews: [],
-  recentSearches: [],
-  sessions: [],
-  invoices: [],
-  tfa: false,
-  notifPrefs: { ...NOTIF_DEFAULTS, ...notifPrefs },
-});
+import { opened as openedAt, takeOver } from './save.js';
 
 function setPerson(me) {
   S.data = null;
@@ -70,6 +20,7 @@ let newest = 0;
 /* Forgets everything about the person who was signed in. */
 export function clearSession() {
   newest++;
+  takeOver(null);
   setPerson(null);
 }
 
@@ -85,9 +36,11 @@ export async function loadSession(slug) {
     setPerson(me);
     if (slug && !opened) return 'missing';
     if (!opened) return 'onboarding';
-    S.data = emptyData({ ...opened, workspaces: me.workspaces, notifPrefs: me.notifPrefs });
+    S.data = workspaceData({ ...opened, workspaces: me.workspaces, notifPrefs: me.notifPrefs });
+    openedAt(opened.seq);
     S.prefs.title = S.data.members.find(m => m.id === S.data.me)?.title ?? '';
     openViews(`${me.user.id}:${chosen.id}`);
+    takeOver(me.user.id);
     return 'ready';
   } catch (err) {
     if (call !== newest) return 'stale';

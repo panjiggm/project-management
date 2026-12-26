@@ -61,7 +61,9 @@ import { S, D } from './core/store.js';
 import { A } from './actions/actions.js';
 import { render, go } from './shell/render.js';
 import { openAddress, start } from './shell/boot.js';
+import { renderWhenIdle, watchIdle } from './shell/idle.js';
 import { flushPrefs, onPrefsFailed } from './sync/prefs.js';
+import { onSaving, retryNow, unsaved } from './sync/save.js';
 import { toast } from './ui/toast.js';
 
 (function init() {
@@ -74,6 +76,10 @@ import { toast } from './ui/toast.js';
     document.body.appendChild(l);
   }
   onPrefsFailed(() => toast("Your preference couldn't be saved. We'll try again with your next change.", { kind: 'err' }));
+  onSaving({ show: renderWhenIdle, complain: message => toast(message, { kind: 'err' }), expired: start });
+  watchIdle();
+  addEventListener('online', retryNow);
+  addEventListener('beforeunload', e => unsaved() && e.preventDefault());
   addEventListener('pagehide', flushPrefs);
   addEventListener('popstate', openAddress);
   start();
