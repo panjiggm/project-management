@@ -21,36 +21,49 @@ function dueIn(db, { id, deletedAt }, week, day) {
     tasks,
     comments: due(comment, inTasks(comment)),
     subtasks: due(subtask, inTasks(subtask)),
-    files: due(file, and(eq(file.status, 'pending'), lt(file.createdAt, day)), inProjects(file), inTasks(file)),
+    files: due(file, eq(file.status, 'purging'), and(eq(file.status, 'pending'), lt(file.createdAt, day)), inProjects(file), inTasks(file)),
   };
 }
 
 async function purgeWorkspace(env, db, row, week, day, removed) {
   const due = dueIn(db, row, week, day);
 
-  /* "before" does what has to happen first with the rows of a round, and answers with what to delete along with them. */
-  async function remove(name, table, before = () => []) {
+  /* The contents first. When that fails the row is still there, and the next night tries again. Marking the rows before
+     that keeps them from coming back halfway: a restore or a resumed upload hears that the file is gone. */
+  async function removeFiles() {
     for (;;) {
-      const rows = await db.select({ id: table.id, workspaceId: table.workspaceId }).from(table).where(due[name]).limit(PER_ROUND);
+      const round = db.select({ id: file.id }).from(file).where(due.files).limit(PER_ROUND);
+      const rows = await db.update(file).set({ status: 'purging' }).where(inArray(file.id, round)).returning({ id: file.id, workspaceId: file.workspaceId });
+      if (!rows.length) return;
+      await removeObjects(env, rows);
+      await db.delete(file).where(
+        inList(
+          file.id,
+          rows.map(r => r.id),
+        ),
+      );
+      removed.files += rows.length;
+      if (rows.length < PER_ROUND) return;
+    }
+  }
+  /* "along" answers with what to delete together with the rows of a round. One that was restored a moment ago stays. */
+  async function remove(name, table, along = () => []) {
+    for (;;) {
+      const rows = await db.select({ id: table.id }).from(table).where(due[name]).limit(PER_ROUND);
       if (!rows.length) return;
       const ids = rows.map(r => r.id);
-      const along = await before(rows, ids);
-      await db.batch([...along, db.delete(table).where(inList(table.id, ids))]);
+      await db.batch([...along(ids), db.delete(table).where(and(inList(table.id, ids), due[name]))]);
       removed[name] += rows.length;
       if (rows.length < PER_ROUND) return;
     }
   }
   /* These point to a task or project without the database knowing it. */
-  const pointers = (kind, column) => (_, ids) => [
+  const pointers = (kind, column) => ids => [
     db.delete(activity).where(and(eq(activity.workspaceId, row.id), inList(column, ids))),
     db.delete(favorite).where(and(eq(favorite.workspaceId, row.id), eq(favorite.kind, kind), inList(favorite.targetId, ids))),
   ];
 
-  // The contents first. When that fails the row is still there, and the next night tries again.
-  await remove('files', file, async rows => {
-    await removeObjects(env, rows);
-    return [];
-  });
+  await removeFiles();
   await remove('comments', comment);
   await remove('subtasks', subtask);
   await remove('tasks', task, pointers('task', activity.taskId));

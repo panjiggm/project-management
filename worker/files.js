@@ -26,10 +26,9 @@ export async function removeObjects(env, rows) {
   for (let i = 0; i < keys.length; i += 1000) await env.FILES.delete(keys.slice(i, i + 1000));
 }
 
-async function checkPlace(ctx, { projectId, taskId }) {
-  await findProject(ctx, projectId, 'edit');
-  if (taskId && (await findTask(ctx, taskId, 'edit')).projectId !== projectId) throw missing('task');
-}
+/* The project a file goes to. For a task that is where the task is now: it may have moved after the file was chosen. */
+const placeOf = async (ctx, { projectId, taskId }) =>
+  taskId ? (await findTask(ctx, taskId, 'edit')).projectId : (await findProject(ctx, projectId, 'edit')).id;
 
 /* Writes down what is coming. Everything in the bucket counts, also what is deleted or never finished. One statement, so
    two files at once can't both take the last space. Sending an unfinished file again continues its own row. */
@@ -38,6 +37,7 @@ async function reserve(db, row) {
   if (mine && (mine.workspaceId !== row.workspaceId || mine.uploadedBy !== row.uploadedBy))
     throw new ApiError(409, 'ID_TAKEN', 'This was already saved. Reload the page to see it.');
   if (mine?.status === 'ready') return false;
+  if (mine?.status === 'purging') throw missing('file');
   const { meta } = await db.run(sql`
     insert into file (id, workspace_id, project_id, task_id, name, size_bytes, uploaded_by)
     select ${row.id}, ${row.workspaceId}, ${row.projectId}, ${row.taskId}, ${row.name}, ${row.sizeBytes}, ${row.uploadedBy}
@@ -51,12 +51,12 @@ async function reserve(db, row) {
   return true;
 }
 
-/* An unfinished file that will never be finished. */
+/* An unfinished file that will never be finished. The row can be gone already, after another attempt with the same id. */
 async function discard(env, db, row) {
-  const pending = and(eq(file.id, row.id), eq(file.status, 'pending'));
-  if (!(await db.select().from(file).where(pending)).length) return;
+  const [now] = await db.select().from(file).where(eq(file.id, row.id));
+  if (now?.status === 'ready') return;
   await removeObjects(env, [row]);
-  await db.delete(file).where(pending);
+  await db.delete(file).where(and(eq(file.id, row.id), eq(file.status, 'pending')));
 }
 
 /* Saves a file and answers with the number of the change. "body" is a stream of exactly "size" bytes, and is never held in
@@ -66,18 +66,18 @@ export async function storeFile(env, membership, { id, project: projectId, task:
   const { id: workspaceId, memberId } = membership;
   const db = getDb(env);
   const row = { id, workspaceId, projectId, taskId, name, sizeBytes: size, uploadedBy: memberId };
-  await checkPlace({ db, membership }, row);
+  row.projectId = await placeOf({ db, membership }, row);
   if (await reserve(db, row)) await putObject(env, row, body);
   try {
     const { seq } = await saveChange(env, { workspaceId, memberId, commandId: id }, async ctx => {
       // Read again: the task may have moved to another project in the meantime.
       const [now] = await ctx.db.select().from(file).where(eq(file.id, id));
-      if (!now) throw missing('file');
+      if (!now || now.status === 'purging') throw missing('file');
       if (now.status === 'ready') return;
-      await checkPlace(ctx, now);
-      ctx.write(ctx.db.update(file).set({ status: 'ready', createdAt: ctx.now }).where(eq(file.id, id)));
-      ctx.changed('file', id, { projectId: now.projectId });
-      ctx.log('uploaded', { taskId: now.taskId, projectId: now.projectId, extra: now.name });
+      const place = await placeOf(ctx, now);
+      ctx.write(ctx.db.update(file).set({ status: 'ready', projectId: place, createdAt: ctx.now }).where(eq(file.id, id)));
+      ctx.changed('file', id, { projectId: place });
+      ctx.log('uploaded', { taskId: now.taskId, projectId: place, extra: now.name });
     });
     return { seq };
   } catch (err) {

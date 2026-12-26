@@ -4,7 +4,7 @@ import { cleanName, copyName, previewType } from '../../shared/files.js';
 import { LIMITS } from '../../shared/limits.js';
 import { getDb } from '../../worker/db/index.js';
 import { file } from '../../worker/db/schema.js';
-import { aProject, aTask, cmd, insertProject, letIn, threePeople, withTask, workspaceFor } from './data-helpers.js';
+import { aProject, aTask, cmd, insertProject, insertTask, letIn, threePeople, withTask, workspaceFor } from './data-helpers.js';
 import { bytes, download, fileRow, stored, upload } from './file-helpers.js';
 import { count } from './helpers.js';
 
@@ -61,11 +61,10 @@ it('refuses ids from somewhere else', async () => {
   const { ws, project, task } = await withTask();
   const other = await workspaceFor('sari@mail.com');
   const theirs = await insertProject(other);
-  const second = aProject(ws, { name: 'Second' });
-  await cmd(ws, 'project.create', second);
+  const theirTask = await insertTask(other, theirs);
   const { id } = await upload(ws, { project, task });
   expect((await upload(ws, { project: theirs })).status).toBe(404);
-  expect((await upload(ws, { project: second.id, task })).status).toBe(404);
+  expect((await upload(ws, { project, task: theirTask })).status).toBe(404);
   expect((await download(other, id)).status).toBe(404);
   expect((await upload(ws, { project: 'x' })).status).toBe(400);
   expect((await upload(ws, { project, id: 'x' })).status).toBe(400);
@@ -199,4 +198,59 @@ it('knows what may be shown and cleans names', () => {
   expect(encodeURIComponent(cleanName('😀'.repeat(150) + 'a.pdf'))).toMatch(/\.pdf$/);
   expect(['plan.pdf', 'plan', '.env', 'a.tar.gz'].map(copyName)).toEqual(['plan copy.pdf', 'plan copy', '.env copy', 'a.tar copy.gz']);
   expect(copyName('x'.repeat(196) + '.pdf')).toBe('x'.repeat(191) + ' copy.pdf');
+});
+
+it('follows a task that moved to another project between two attempts', async () => {
+  const { ws, project, task } = await withTask();
+  const other = aProject(ws, { name: 'Other' });
+  await cmd(ws, 'project.create', other);
+  const about = { project, task, content: 'hello' };
+  const broken = await upload(ws, { ...about, content: 'hel', size: 5 });
+  await cmd(ws, 'task.move', { id: task, project: other.id });
+  // One that was sent before, and one that was still waiting its turn.
+  for (const id of [broken.id, crypto.randomUUID()]) {
+    expect((await upload(ws, { ...about, id })).status).toBe(200);
+    expect(await fileRow(id)).toMatchObject({ status: 'ready', task_id: task, project_id: other.id });
+  }
+});
+
+it('decides by the project where the task is now', async () => {
+  const { ws, sari, project, task } = await threePeople();
+  await letIn(sari, project, 'edit');
+  const closed = aProject(ws, { name: 'Closed' });
+  await cmd(ws, 'project.create', closed);
+  expect((await cmd(ws, 'project.setAccess', { id: closed.id, access: 'private' })).status).toBe(200);
+  expect((await cmd(ws, 'task.move', { id: task, project: closed.id })).status).toBe(200);
+  const r = await upload(sari, { project, task });
+  expect([r.status, await fileRow(r.id)]).toEqual([404, null]);
+});
+
+it('leaves nothing in the bucket when the person was removed, also with two attempts at once', async () => {
+  const { ws, sari, project } = await threePeople();
+  await letIn(sari, project, 'edit');
+  const id = crypto.randomUUID();
+  let go;
+  const gate = new Promise(resolve => (go = resolve));
+  let step = 0;
+  const body = new ReadableStream({
+    async pull(c) {
+      if (step++ === 0) return c.enqueue(bytes('hel'));
+      await gate;
+      c.enqueue(bytes('lo'));
+      c.close();
+    },
+  });
+  const slow = upload(sari, { id, project, body, size: 5 });
+  while (!(await fileRow(id))) await new Promise(resolve => setTimeout(resolve, 5));
+  const removing = new ReadableStream({
+    async pull(c) {
+      expect((await cmd(ws, 'member.remove', { id: sari.memberId })).status).toBe(200);
+      c.enqueue(bytes('hello'));
+      c.close();
+    },
+  });
+  expect((await upload(sari, { id, project, body: removing, size: 5 })).status).toBe(404);
+  go();
+  expect((await slow).status).toBe(404);
+  expect([await fileRow(id), await stored(ws, id)]).toEqual([null, false]);
 });

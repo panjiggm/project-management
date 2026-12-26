@@ -195,3 +195,34 @@ it('runs every day, and logs numbers only', async () => {
   expect(said).toContain('files');
   expect(said).not.toMatch(new RegExp(`salary|${id}|${ws.id}`));
 });
+
+it('takes nothing that came back at the same moment', async () => {
+  const { ws, project } = await withProject();
+  const [gone, late] = [await upload(ws, { project }), await upload(ws, { project })];
+  await set('file', gone.id, 'deleted_at', NOW - 8 * DAY);
+  await set('file', late.id, 'status', 'pending');
+  await set('file', late.id, 'created_at', NOW - 2 * DAY);
+  const answers = [];
+  const slow = {
+    ...env,
+    FILES: {
+      async delete(keys) {
+        answers.push((await cmd(ws, 'file.restore', { id: gone.id })).status, (await upload(ws, { project, id: late.id })).status);
+        return env.FILES.delete(keys);
+      },
+    },
+  };
+  await purge(slow, NOW);
+  // Whoever is too late hears so, instead of losing it afterwards.
+  expect(answers).toEqual([404, 404]);
+  expect([await idsIn('file'), await objects(ws)]).toEqual([[], 0]);
+});
+
+it('finishes the next night, also for files that only just started to go', async () => {
+  const { ws, project } = await withProject();
+  const { id } = await upload(ws, { project });
+  await set('file', id, 'deleted_at', NOW - 8 * DAY);
+  await expect(purge(broken, NOW)).rejects.toThrow();
+  expect((await cmd(ws, 'file.restore', { id })).status).toBe(404);
+  expect(await purge(env, NOW)).toEqual({ ...NONE, files: 1 });
+});

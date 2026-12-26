@@ -308,8 +308,8 @@ export const file = sqliteTable(
     uploadedBy: text('uploaded_by')
       .notNull()
       .references(() => member.id),
-    // "pending" until all of it has arrived.
-    status: text('status', { enum: ['pending', 'ready'] })
+    // "pending" until all of it has arrived, "purging" once its contents are being removed for good.
+    status: text('status', { enum: ['pending', 'ready', 'purging'] })
       .notNull()
       .default('pending'),
     createdAt: integer('created_at').notNull().default(now),
