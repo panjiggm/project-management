@@ -26,8 +26,8 @@ const SETTINGS = new Set([
   'teams',
   'notifications',
 ]);
-/* Parts of pages that are ready themselves: comments, files, share, invite, teams, members. */
-const PARTS = new Set(['invite', 'members', 'share', 'teams', 'comments']);
+/* Parts of pages that are ready themselves. Only 'files' isn't yet. */
+const PARTS = new Set();
 
 /* Pages about people. A guest only knows the people in their own projects. */
 export const notForGuests = ['members', 'teams', 'team', 'permissions', 'workspace'];

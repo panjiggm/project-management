@@ -1,6 +1,5 @@
 /* ---------------- CONTEXT MENUS ---------------- */
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
 import { ST } from '../core/constants.js';
 import { D, canAddTo, canCreateProject, canEditTask, isAdmin, may, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 
@@ -38,7 +37,7 @@ export function ctxMenu(p) {
       I('openProject', 'arrow-up-right', 'Open') +
       I('toggleFavProj', 'star', pr.fav ? 'Remove from favorites' : 'Add to favorites') +
       (full ? I('editProject', 'pencil', 'Rename & edit') : '') +
-      (partReady('share') ? I('share', full ? 'share-2' : 'users', full ? 'Share' : 'People in the project') : '') +
+      I('share', full ? 'share-2' : 'users', full ? 'Share' : 'People in the project') +
       I('copyLink', 'link', 'Copy link') +
       (canCreateProject() ? I('dupProject', 'copy', 'Duplicate') : '') +
       sep +

@@ -39,9 +39,17 @@ Mengembalikan kode ke versi lama tidak mengembalikan isi database.
 
 Setiap hari pukul 02.17 WIB, Worker menghapus baris `change_log` yang lebih tua dari 7 hari. Isinya hanya catatan apa yang berubah, bukan task atau project. Jadwalnya ada di `cloudflare.config.ts`, dan ikut terpasang saat deploy.
 
+## Email undangan
+
+Email undangan dikirim lewat pengaturan yang sama dengan email verifikasi. Batasnya 50 undangan per workspace per hari, 20 alamat sekali kirim, dan satu email per menit ke orang yang sama. Batas ini ada di `worker/commands/members.js` dan `shared/limits.js`.
+
+Jika email gagal terkirim, undangannya tetap tersimpan dan bisa dikirim ulang dari halaman Members.
+
 ## Mengubah daftar email yang boleh daftar
 
 Ubah `SIGNUP_ALLOWLIST` di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`.
+
+Orang yang diundang ke workspace tidak perlu ada di daftar ini. Undangan membuka pendaftaran untuk alamat itu saja, selama undangannya masih berlaku (7 hari). Siapa yang boleh mengundang diatur di workspace, jadi orang di daftar ini bisa membawa orang lain masuk.
 
 Mengganti `BETTER_AUTH_SECRET` membuat semua orang harus login ulang.
 

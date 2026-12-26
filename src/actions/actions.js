@@ -165,14 +165,6 @@ export async function copy(text, msg = 'Link copied') {
     toast("Copy isn't available here — " + text, { kind: 'info', ms: 6000 });
   }
 }
-export function loadingBtn(id, ms, fn) {
-  const b = document.getElementById(id);
-  if (b) {
-    b.classList.add('is-loading');
-    b.setAttribute('aria-busy', 'true');
-  }
-  setTimeout(fn, ms);
-}
 export function curProjectId() {
   if (S.ui.route === 'project') return S.ui.params.id;
   return null;

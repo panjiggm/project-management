@@ -1,7 +1,6 @@
 /* ---------- OVERVIEW ---------- */
 import { TODAY, dayBucket, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
 import { STATUSES } from '../core/constants.js';
 import { D, TM, isOver, may, mem, offered, pColor, progressOf, tasksOf } from '../core/store.js';
 import { av, avStack, empty, pStatus, picker, stIcon } from '../ui/helpers.js';
@@ -39,10 +38,10 @@ export function projOverview(p) {
         <section class="panel"><div class="panel-h"><h2>Details</h2></div><div class="panel-b"><dl class="kv">
           <dt>${ic('circle-dot', 14)}Status</dt><dd>${picker(full, { pop: 'pstatus', id: p.id }, pStatus(p.status))}</dd>
           <dt>${ic('user', 14)}Lead</dt><dd><span class="pillbtn">${av(p.lead, 'sm', false)}${esc(mem(p.lead)?.name)}</span></dd>
-          ${partReady('teams') && offered('teams') ? `<dt>${ic('users', 14)}Team</dt><dd>${p.team ? `<button class="pillbtn" data-a="go" data-r="team" data-id="${p.team}">${ic(TM[p.team].icon, 13)}${esc(TM[p.team].name)}</button>` : '<span class="pillbtn faint">No team</span>'}</dd>` : ''}
+          ${offered('teams') ? `<dt>${ic('users', 14)}Team</dt><dd>${p.team ? `<button class="pillbtn" data-a="go" data-r="team" data-id="${p.team}">${ic(TM[p.team].icon, 13)}${esc(TM[p.team].name)}</button>` : '<span class="pillbtn faint">No team</span>'}</dd>` : ''}
           <dt>${ic('calendar', 14)}Start</dt><dd><span class="pillbtn num">${fmtDate(p.start, true)}</span></dd>
           <dt>${ic('flag', 14)}Due</dt><dd><span class="pillbtn num">${fmtDate(p.due, true)}</span></dd>
-          ${partReady('members') ? `<dt>${ic('user-plus', 14)}Members</dt><dd><${partReady('share') ? `button data-a="share" data-id="${p.id}"` : 'span'} class="pillbtn">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></${partReady('share') ? 'button' : 'span'}></dd>` : ''}
+          <dt>${ic('user-plus', 14)}Members</dt><dd><button data-a="share" data-id="${p.id}" class="pillbtn">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>
         </dl></div></section>
         <section class="panel"><div class="panel-h"><h2>Milestones</h2>${can ? `<div class="acts"><button class="btn btn-sm btn-ghost" data-a="milestone" data-project="${p.id}">${ic('plus', 13)}Add</button></div>` : ''}</div><div class="panel-b">${
           p.milestones

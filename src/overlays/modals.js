@@ -133,7 +133,7 @@ export function projectModal(m, H) {
     </div>
     <div class="row" style="gap:12px;flex-wrap:wrap">
       ${
-        partReady('teams') && offered('teams')
+        offered('teams')
           ? `<div class="field" style="flex:1;min-width:150px"><label class="label" for="p-team">Team</label><select class="select" id="p-team" data-in="pform" data-f="team"><option value="" ${f.team ? '' : 'selected'}>No team</option>${teamsList()
               .map(t => `<option value="${t.id}" ${f.team === t.id ? 'selected' : ''}>${esc(t.name)}</option>`)
               .join('')}</select></div>`
@@ -212,7 +212,7 @@ export function inviteModal(m, H) {
     <div class="field"><label class="label" for="inv-emails">Email addresses</label><textarea class="textarea ${err ? 'is-error' : ''}" id="inv-emails" placeholder="name@company.com, another@company.com" rows="3" autofocus>${esc(S.ui.inviteDraft || '')}</textarea>${err ? `<span class="err">${ic('circle-alert', 12)}${esc(err)}</span>` : '<span class="hint">Separate multiple addresses with commas.</span>'}</div>
     <div class="row" style="gap:12px"><div class="field grow"><label class="label" for="inv-role">Role</label><select class="select" id="inv-role">${['Member', 'Admin', 'Guest'].map(r => `<option>${r}</option>`).join('')}</select></div>
     ${
-      partReady('teams') && teamsList().length
+      teamsList().length
         ? `<div class="field grow"><label class="label" for="inv-team">Team</label><select class="select" id="inv-team"><option value="">No team</option>${teamsList()
             .map(t => `<option value="${t.id}">${esc(t.name)}</option>`)
             .join('')}</select></div>`
@@ -251,7 +251,7 @@ const SHORTCUTS = [
       ['New task', ['N'], 'tasks'],
       ['New project', ['P'], 'projects'],
       ['Submit form', [MOD, '↵'], 'tasks'],
-      ['Send comment', [MOD, '↵'], 'comments'],
+      ['Send comment', [MOD, '↵']],
     ],
   ],
   [

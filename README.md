@@ -6,8 +6,7 @@ board / list / table / calendar / timeline / files views, members, teams, activi
 The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
 UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1.
 
-Accounts, workspaces, projects, tasks, milestones and personal settings work with real data. Comments,
-files, teams, invitations and the other pages are still being connected, and stay hidden until then
+Everything works with real data, except files: those are still being connected, and stay hidden until then
 (`src/core/features.js`).
 
 ![Assist Projects home dashboard](docs/preview.png)
@@ -17,11 +16,13 @@ files, teams, invitations and the other pages are still being connected, and sta
 Requires Node.js 22.19+ or 24+ (`.nvmrc` pins 22).
 
 1. Run `npm install`.
-2. Copy `.dev.vars.example` to `.dev.vars` and fill in both values. Only the emails listed there can sign up.
+2. Copy `.dev.vars.example` to `.dev.vars` and fill in both values. Only the emails listed there, and people who
+   were invited to a workspace, can sign up.
 3. Run `npm run db:migrate:local`, and again whenever there is a new migration.
 4. Run `npm run dev` and open http://localhost:5173.
 
-Emails are not sent on your computer. Open http://localhost:5173/api/dev/outbox to find the verification link.
+Emails are not sent on your computer. Open http://localhost:5173/api/dev/outbox to find the links for
+verifying an address or accepting an invitation.
 
 ```bash
 npm run build     # production build
@@ -67,6 +68,7 @@ worker/
   auth.js  session.js   sign-in with Better Auth
   routes/               one module per group of addresses
   access.js             who may see and change what
+  invites.js            invitations by email
   html.js               cleans task descriptions
   read/                 turns rows into the data that the pages use
   commands/             every change a browser can ask for
@@ -85,14 +87,35 @@ Dependencies point downward:
 3. `actions/` change state and re-render. Each action module registers its handlers on the
    shared action table (`A`) when it loads, so `main.js` imports them after `actions/actions.js`.
 
+## People and access
+
+| In a workspace                             | Owner | Admin | Member                                   | Guest |
+| ------------------------------------------ | ----- | ----- | ---------------------------------------- | ----- |
+| Create projects                            | yes   | yes   | if the workspace allows it               | no    |
+| Invite people                              | yes   | yes   | guests to their own projects, if allowed | no    |
+| Change roles, teams and workspace settings | yes   | yes   | no                                       | no    |
+| Delete the workspace                       | yes   | no    | no                                       | no    |
+
+In a project someone can **view**, **comment**, **edit** or have **full access**; each includes the ones before it.
+The lead has full access, and so do owners and admins, except in private projects that they aren't in. Members can
+comment in every project that isn't private. Guests see only the projects they were added to, and can at most
+comment. They get no email addresses, teams or other people. `worker/access.js` decides all of this; the browser
+only hides what would be refused (`src/actions/rights.js`).
+
+An invitation is a link in an email that works for 7 days, only for that address, and lets that address sign up.
+A workspace can send 50 a day, 20 at a time, and one per minute to the same person.
+
+Someone who is mentioned, gets a task, or has a task that was commented on or moved gets a notification in the app.
+Settings → Notifications turns each kind off. There are no emails about these.
+
 ## Data
 
 | What                                                                               | Where                                                |
 | ---------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Accounts, workspaces, projects, tasks, favorites, saved views                      | D1                                                   |
+| Accounts, workspaces, members, teams, projects, tasks, comments, notifications     | D1                                                   |
 | Theme, notification choices and other preferences                                  | D1, with your account                                |
 | How a view is sorted, filtered and grouped, the collapsed sidebar, recent searches | `localStorage`, on this device                       |
-| Changes that are not saved yet                                                     | Memory only. The browser warns before the tab closes |
+| Changes that are not saved yet, and unsent comments                                | Memory only. The browser warns before the tab closes |
 
 `GET /api/w/:slug/bootstrap` fills `S.data` with everything the person may see. After that the page changes
 `S.data` first, shows it, and sends a command to `POST /api/w/:slug/commands`. Commands wait in one queue

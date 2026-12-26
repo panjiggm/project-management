@@ -41,7 +41,7 @@ export function drawerHtml(t) {
   const cs = commentsOf(t.id);
   const sd = t.subtasks.filter(s => s.done).length;
   const acts = D().activity.filter(a => a.task === t.id);
-  const tab = partReady('comments') ? u.drawerTab : 'activity';
+  const tab = u.drawerTab;
   const prop = (icon, label, val) => `<dt>${ic(icon, 14)}${label}</dt><dd>${val}</dd>`;
   /* A property with a menu. "none" is what it says while it is empty, "add" the same for someone who can fill it in. */
   const field = (pop, icon, html, add, none, style = '') =>
@@ -114,19 +114,15 @@ export function drawerHtml(t) {
       }
 
       <div class="dsec">
-        ${
-          partReady('comments')
-            ? `<div class="tabs" style="margin-bottom:6px">${[
-                ['comments', `Comments`, cs.length],
-                ['activity', 'Activity', acts.length],
-              ]
-                .map(
-                  ([k, n, c]) =>
-                    `<button class="tab ${tab === k ? 'on' : ''}" data-a="set" data-k="drawerTab" data-v="${k}">${n}<span class="cnt">${c}</span></button>`,
-                )
-                .join('')}</div>`
-            : `<div class="dsec-h"><h3>Activity</h3><span class="cnt">${acts.length}</span></div>`
-        }
+        <div class="tabs" style="margin-bottom:6px">${[
+          ['comments', `Comments`, cs.length],
+          ['activity', 'Activity', acts.length],
+        ]
+          .map(
+            ([k, n, c]) =>
+              `<button class="tab ${tab === k ? 'on' : ''}" data-a="set" data-k="drawerTab" data-v="${k}">${n}<span class="cnt">${c}</span></button>`,
+          )
+          .join('')}</div>
         ${
           tab === 'comments'
             ? `

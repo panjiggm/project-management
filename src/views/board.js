@@ -9,7 +9,7 @@ import { av, dueHtml, lbl, prIcon, progBar, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 
 export function kcard(t, opt = {}) {
-  const cc = partReady('comments') ? commentsOf(t.id).length : 0;
+  const cc = commentsOf(t.id).length;
   const ac = partReady('files') ? t.attachments.length : 0;
   const sd = t.subtasks.filter(s => s.done).length;
   const p = proj(t.project);

@@ -95,7 +95,6 @@ export function paletteItems() {
       return groups.filter(g => g.items.length);
     }
     if (cmds.length) groups.push({ name: 'Commands', items: cmds.slice(0, 5) });
-    if (!routeReady('search')) return groups;
   }
   const r = searchAll(q);
   const sc = pl.mode === 'search' ? pl.scope : 'all';
@@ -190,14 +189,7 @@ export function paletteHtml() {
   pl._flat = flat;
   pl.hl = clamp(pl.hl, 0, Math.max(flat.length - 1, 0));
   let idx = 0;
-  const ph =
-    pl.mode === 'search'
-      ? 'Search tasks and projects'
-      : pl.mode === 'ws'
-        ? 'Find a workspace…'
-        : routeReady('search')
-          ? 'Type a command or search…'
-          : 'Type a command…';
+  const ph = pl.mode === 'search' ? 'Search tasks and projects' : pl.mode === 'ws' ? 'Find a workspace…' : 'Type a command or search…';
   return `<div class="palette" role="dialog" aria-modal="true" aria-label="Command menu">
     <div class="pal-in">${ic(pl.mode === 'search' ? 'search' : 'command', 17)}${pl.mode !== 'cmd' ? `<span class="badge" style="flex-shrink:0">${pl.mode === 'search' ? 'Search' : 'Workspace'}</span>` : ''}<input id="pal-in" data-in="palQ" value="${esc(pl.q)}" placeholder="${ph}" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pi-${pl.hl}"><kbd>Esc</kbd></div>
     ${
@@ -227,8 +219,8 @@ export function paletteHtml() {
                   .join('')}</div>`,
             )
             .join('')
-        : `<div class="empty-state sm"><div class="glyph">${ic('search-x', 18)}</div><h2 class="es-h">No results found</h2><p>Try a different keyword${routeReady('search') ? ', or press Tab to search everything' : ''}.</p></div>`
+        : `<div class="empty-state sm"><div class="glyph">${ic('search-x', 18)}</div><h2 class="es-h">No results found</h2><p>Try a different keyword, or press Tab to search everything.</p></div>`
     }</div>
-    <div class="pal-f"><span><kbd>↑</kbd><kbd>↓</kbd>navigate</span><span><kbd>↵</kbd>select</span>${pl.mode === 'cmd' ? (routeReady('search') ? '<span><kbd>Tab</kbd>search mode</span>' : '') : '<span><kbd>⌫</kbd>back to commands</span>'}<span class="sp" style="flex:1"></span><span>${LOGO(12)}</span></div>
+    <div class="pal-f"><span><kbd>↑</kbd><kbd>↓</kbd>navigate</span><span><kbd>↵</kbd>select</span>${pl.mode === 'cmd' ? '<span><kbd>Tab</kbd>search mode</span>' : '<span><kbd>⌫</kbd>back to commands</span>'}<span class="sp" style="flex:1"></span><span>${LOGO(12)}</span></div>
   </div>`;
 }

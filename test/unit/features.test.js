@@ -42,5 +42,4 @@ it.each([
   'notifications',
 ])('the settings section %s is ready', s => expect(settingReady(s)).toBe(true));
 it.each(['plan', 'payment', 'invoices', '2fa', 'nope'])('the settings section %s is not ready', s => expect(settingReady(s)).toBe(false));
-it.each(['invite', 'members', 'share', 'teams', 'comments'])('%s are ready', p => expect(partReady(p)).toBe(true));
-it.each(['files'])('%s are not ready', p => expect(partReady(p)).toBe(false));
+it('files are not ready', () => expect(partReady('files')).toBe(false));

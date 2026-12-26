@@ -89,7 +89,6 @@ document.addEventListener('keydown', e => {
     }
     if (e.key === 'Tab') {
       e.preventDefault();
-      if (!routeReady('search')) return;
       pl.mode = pl.mode === 'cmd' ? 'search' : 'cmd';
       pl.hl = 0;
       render();
@@ -198,17 +197,17 @@ document.addEventListener('keydown', e => {
     gPending = Date.now();
     return;
   }
-  if (k === '/' && routeReady('search')) {
+  if (k === '/') {
     e.preventDefault();
     A.openSearch();
     return;
   }
-  if ((k === 'n' || k === 'N') && routeReady('tasks')) {
+  if (k === 'n' || k === 'N') {
     e.preventDefault();
     A.newTask();
     return;
   }
-  if ((k === 'p' || k === 'P') && routeReady('projects')) {
+  if (k === 'p' || k === 'P') {
     e.preventDefault();
     A.newProject();
     return;

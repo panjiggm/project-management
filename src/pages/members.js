@@ -1,7 +1,6 @@
 /* ---------- MEMBERS / PROFILE / TEAMS ---------- */
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
 import { ROLES } from '../core/constants.js';
 import { D, S, TM, allTasks, canAddTo, canSee, isAdmin, isOver, me, progressOf, team, teamsList, visibleProjects } from '../core/store.js';
 import { av, avStack, empty, lastSeenHtml, pIcon, pStatus, picker, progBar } from '../ui/helpers.js';
@@ -32,11 +31,7 @@ export function pageMembers() {
   const tab = u.membersTab;
   return `<div class="page wide" style="max-width:1200px">
     <div class="ph"><div><h1>Members</h1><p>${D().members.length} ${D().members.length === 1 ? 'person' : 'people'} in ${guest ? 'your projects' : esc(D().ws.name)}${pending ? ` · ${pending} pending` : ''}</p></div><div class="acts">${inviteBtn('Invite member')}</div></div>
-    <div class="tabs" style="margin-bottom:14px">${[
-      ['members', 'Members'],
-      ...(partReady('teams') && !guest ? [['teams', 'Teams']] : []),
-      ['roles', 'Roles & permissions'],
-    ]
+    <div class="tabs" style="margin-bottom:14px">${[['members', 'Members'], ...(!guest ? [['teams', 'Teams']] : []), ['roles', 'Roles & permissions']]
       .map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-a="set" data-k="membersTab" data-v="${k}">${n}</button>`)
       .join('')}</div>
     ${
@@ -49,14 +44,14 @@ export function pageMembers() {
       <div class="seg">${['all', ...ROLES].map(r => `<button class="${role === r ? 'on' : ''}" data-a="set" data-k="memRole" data-v="${r}">${r === 'all' ? 'All' : r}</button>`).join('')}</div></div>
     <div class="panel" style="overflow-x:auto">${
       ms.length
-        ? `<table class="perm-t" style="min-width:880px"><thead><tr><th style="padding-left:14px">Member</th><th style="text-align:left">Role</th>${partReady('teams') && !guest ? '<th style="text-align:left">Team</th>' : ''}<th>Active projects</th><th>Tasks</th><th style="text-align:left">Last active</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>
+        ? `<table class="perm-t" style="min-width:880px"><thead><tr><th style="padding-left:14px">Member</th><th style="text-align:left">Role</th>${!guest ? '<th style="text-align:left">Team</th>' : ''}<th>Active projects</th><th>Tasks</th><th style="text-align:left">Last active</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>
     ${ms
       .map(m => {
         const ap = visibleProjects().filter(p => p.members.includes(m.id) && p.status !== 'complete').length;
         const ot = allTasks().filter(t => t.assignee === m.id && t.status !== 'done').length;
         return `<tr data-ctx="member" data-id="${m.id}"><td style="padding-left:14px"><button class="row" data-a="go" data-r="member" data-id="${m.id}" style="gap:10px;text-align:left">${av(m.id, 'md', false)}<span class="col"><b style="font-weight:500">${esc(m.name)}${m.id === D().me ? ' <span class="faint" style="font-weight:400">(you)</span>' : ''}</b><span class="faint" style="font-size:12px">${esc(m.email)}</span></span></button></td>
       <td style="text-align:left">${roleHtml(m)}</td>
-      ${partReady('teams') && !guest ? `<td style="text-align:left">${m.team ? `<span class="row">${ic(TM[m.team].icon, 13)}${esc(TM[m.team].name)}</span>` : '<span class="faint">No team</span>'}</td>` : ''}<td class="num">${ap}</td><td class="num">${ot}</td>
+      ${!guest ? `<td style="text-align:left">${m.team ? `<span class="row">${ic(TM[m.team].icon, 13)}${esc(TM[m.team].name)}</span>` : '<span class="faint">No team</span>'}</td>` : ''}<td class="num">${ap}</td><td class="num">${ot}</td>
       <td style="text-align:left" class="muted">${guest ? '—' : lastSeenHtml(m)}</td>
       <td style="text-align:left">${statusHtml(m)}</td>
       <td><button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="Member options">${ic('ellipsis', 14)}</button></td></tr>`;
@@ -133,7 +128,7 @@ export function pageTeam() {
 export function pageMember() {
   const m = D().members.find(m => m.id === S.ui.params.id);
   if (!m) return page404();
-  const about = [esc(m.title), partReady('teams') && m.team && esc(TM[m.team].name)].filter(Boolean).join(' · ');
+  const about = [esc(m.title), m.team && esc(TM[m.team].name)].filter(Boolean).join(' · ');
   const ts = allTasks().filter(t => t.assignee === m.id);
   const open = ts.filter(t => t.status !== 'done');
   const done = ts.filter(t => t.status === 'done');
