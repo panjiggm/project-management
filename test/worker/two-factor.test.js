@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import guide from '../../docs/deploy.md?raw';
 import { outbox } from '../../worker/email/send.js';
 import { keyIn, totp } from '../totp.js';
 import { api, count, linkIn, signedIn } from './helpers.js';
@@ -177,5 +178,14 @@ it('explains it to someone who only signs in with Google', async () => {
   await env.DB.prepare("update account set provider_id = 'google', password = null").run();
   const r = await post('/two-factor/enable', { password: PASSWORD }, cookie);
   expect([r.status, r.json.code]).toEqual([400, 'CREDENTIAL_ACCOUNT_NOT_FOUND']);
+  expect(await count('two_factor')).toBe(0);
+});
+
+it('opens a locked-out account with the command in docs/deploy.md', async () => {
+  await turnOn();
+  expect(sessionCookie(await signIn())).toBeUndefined();
+  const [, sql] = guide.match(/--sql "(delete from two_factor[^"]+)"/);
+  for (const statement of sql.replaceAll('EMAIL', EMAIL).split(';')) await env.DB.prepare(statement).run();
+  expect(sessionCookie(await signIn())).toBeDefined();
   expect(await count('two_factor')).toBe(0);
 });

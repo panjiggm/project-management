@@ -17,9 +17,10 @@ Pasang dua secret ini **sebelum push pertama**, di GitHub → Settings → Secre
 - `CLOUDFLARE_API_TOKEN`: token khusus untuk ini, dibuat di Cloudflare → My Profile → API Tokens → Create Custom Token. Izinnya:
   - Account → Workers Scripts → Edit
   - Account → D1 → Edit
+  - Account → Workers R2 Storage → Edit, hanya jika deploy ditolak karena bucket
   - Zone → Workers Routes → Edit, hanya untuk `assistlabs.co`
 
-Izin ini sudah cukup untuk deploy staging. Token ini berlaku untuk semua Worker dan database di akun, jadi jangan dipakai di tempat lain.
+Token ini berlaku untuk semua Worker, database, dan bucket di akun, jadi jangan dipakai di tempat lain.
 
 `BETTER_AUTH_SECRET` dan `SIGNUP_ALLOWLIST` tidak perlu ada di GitHub, karena sudah terpasang di Worker.
 
@@ -35,9 +36,54 @@ Migrasi jalan sebelum kode baru terpasang, jadi untuk sesaat kode lama memakai d
 
 Mengembalikan kode ke versi lama tidak mengembalikan isi database.
 
+## File
+
+Isi file ada di bucket R2 `assistlabs-projects-staging-files`, dan catatannya di tabel `file`. Bucket dibuat sekali, sebelum deploy pertama yang memakainya:
+
+```bash
+npx cf r2 buckets create --name assistlabs-projects-staging-files --location-hint apac
+```
+
+Bucket ini tidak boleh dibuat publik. Semua unduhan lewat Worker, yang mengecek hak akses setiap kali.
+
+Batasnya 50 MB per file dan 2 GB per workspace, di `shared/limits.js`. Kuota gratis R2 10 GB dipakai bersama oleh semua bucket di akun. File yang dihapus tetap dihitung sampai benar-benar terhapus, 7 hari kemudian.
+
+Jangan menghapus objek langsung di bucket. App tetap menampilkan file-nya, tetapi tidak bisa membukanya.
+
 ## Tugas harian
 
-Setiap hari pukul 02.17 WIB, Worker menghapus baris `change_log` yang lebih tua dari 7 hari. Isinya hanya catatan apa yang berubah, bukan task atau project. Jadwalnya ada di `cloudflare.config.ts`, dan ikut terpasang saat deploy.
+Setiap hari pukul 02.17 WIB, Worker menghapus:
+
+- **Selamanya**, semua yang dihapus orang lebih dari 7 hari lalu: file, komentar, subtask, task, project, dan workspace, beserta isinya. Yang diarsipkan tidak ikut.
+- Unggahan yang tidak selesai dalam 1 hari.
+- Catatan perubahan (`change_log`) yang lebih tua dari 7 hari dan notifikasi yang lebih tua dari 90 hari.
+- Catatan email undangan yang lebih tua dari 2 hari.
+- Sesi dan link yang kedaluwarsa, serta catatan percobaan login yang lebih tua dari 1 hari.
+
+Jadwalnya ada di `cloudflare.config.ts`, dan ikut terpasang saat deploy. Log-nya hanya berisi jumlah. Jika satu bagian gagal, bagian lain tetap jalan, run-nya tercatat gagal, dan sisanya dicoba lagi malam berikutnya.
+
+## Membuka akun yang kehilangan 2FA
+
+Untuk orang yang kehilangan ponsel **dan** semua kode cadangannya. Pastikan dulu bahwa orang itu memang pemilik akunnya, misalnya lewat telepon atau bertemu langsung. Email saja tidak cukup, karena orang yang menguasai emailnya bisa mengganti password dan hanya tertahan oleh 2FA.
+
+Ganti `EMAIL` dengan alamatnya dalam huruf kecil:
+
+```bash
+npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "delete from two_factor where user_id = (select id from user where email = 'EMAIL'); update user set two_factor_enabled = 0 where email = 'EMAIL'"
+```
+
+Setelah itu akunnya cukup dibuka dengan password. Minta orangnya langsung menyalakan 2FA lagi.
+
+## Memulihkan database
+
+D1 bisa dikembalikan ke menit mana pun dalam 30 hari terakhir. Ini **menimpa seluruh database**: semua yang dibuat siapa pun sesudah waktu itu hilang, di semua workspace. Jadi ini untuk kerusakan besar, bukan untuk mengembalikan satu task.
+
+1. Catat keadaan sekarang, supaya pemulihannya bisa dibatalkan: `npx cf d1 time-travel get-bookmark 208e2316-01be-49c7-8d25-a476571ca6cb`
+2. Pulihkan, dengan waktu dalam UTC: `npx cf d1 time-travel restore 208e2316-01be-49c7-8d25-a476571ca6cb --timestamp 2027-01-31T10:00:00Z`
+3. Jika sesudah waktu itu ada migrasi baru, jalankan `npm run db:migrate:staging`.
+4. Minta semua orang memuat ulang halamannya.
+
+Bucket R2 **tidak ikut kembali**. File yang sudah terhapus selamanya muncul lagi di daftar, tetapi tidak bisa dibuka. File yang diunggah sesudah waktu itu tidak punya catatan lagi, dan tetap memakai ruang di bucket.
 
 ## Email undangan
 

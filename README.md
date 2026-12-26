@@ -4,10 +4,7 @@ A calm, structured project management workspace: home dashboard, inbox, my tasks
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
 
 The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
-UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1.
-
-Everything works with real data, except files: those are still being connected, and stay hidden until then
-(`src/core/features.js`).
+UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1 and files in R2.
 
 ![Assist Projects home dashboard](docs/preview.png)
 
@@ -74,7 +71,9 @@ worker/
   commands/             every change a browser can ask for
   db/                   Drizzle schema
   email/                templates and sending
-  live.js  cleanup.js   the live connection, and the daily removal of old changes
+  files.js              the only module that touches the bucket with files
+  live.js               the live connection
+  cleanup.js  purge.js  every day: old records, and what was deleted a week ago
   room.js               Durable Object that tells browsers about changes, and who is online
 ```
 
@@ -108,20 +107,43 @@ A workspace can send 50 a day, and so can a person in all their workspaces toget
 Someone who is mentioned, gets a task, or has a task that was commented on or moved gets a notification in the app.
 Settings → Notifications turns each kind off. There are no emails about these.
 
+### Two-factor authentication
+
+Settings → Two-factor authentication asks for a code from an authenticator app at every sign-in with a password.
+Ten recovery codes, each for one sign-in, are for when the phone is gone. Without those either, only the owner of
+the server can open the account again ([docs/deploy.md](docs/deploy.md)). Signing in with Google doesn't ask for a code.
+
 ## Data
 
 | What                                                                               | Where                                                |
 | ---------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Accounts, workspaces, members, teams, projects, tasks, comments, notifications     | D1                                                   |
+| The contents of files                                                              | R2                                                   |
 | Theme, notification choices and other preferences                                  | D1, with your account                                |
 | How a view is sorted, filtered and grouped, the collapsed sidebar, recent searches | `localStorage`, on this device                       |
-| Changes that are not saved yet, and unsent comments                                | Memory only. The browser warns before the tab closes |
+| Changes that are not saved yet, unsent comments, and uploads                       | Memory only. The browser warns before the tab closes |
 
 `GET /api/w/:slug/bootstrap` fills `S.data` with everything the person may see. After that the page changes
 `S.data` first, shows it, and sends a command to `POST /api/w/:slug/commands`. Commands wait in one queue
 (`src/sync/queue.js`), go out in order, and are tried again until the server answers. Each has an id, so
 sending it twice changes nothing twice. The answer holds the final version of everything that changed. When the
 server refuses a command, the page explains why and loads the data again.
+
+### Files
+
+A file belongs to a project, and can be attached to a task. `PUT /api/w/:slug/files/:id/content` streams it to R2, up
+to 50 MB a file and 2 GB a workspace. `worker/files.js` first writes a row that counts towards the space, then stores
+the contents, checks the access again, and only then shows the file to others. The browser picks the id, so trying
+again after a lost connection gives one file. Renaming, attaching and deleting are commands like any other.
+
+The bucket has no public address. Every download goes through the Worker, which checks the access each time and decides
+the type from the name: common images and PDFs open in the browser, everything else is downloaded.
+
+### Deleting
+
+Deleting hides something and Undo brings it back. A week later the daily job (`worker/purge.js`) removes it for good,
+with everything in it. Archiving keeps everything. For files the contents go first and the row after that, so nothing
+stays in the bucket without a row. The database refuses to remove a task or project that still has files.
 
 ### Live updates
 
