@@ -136,7 +136,7 @@ describe('on top of a page', () => {
     ...['create', 'ws', 'user', 'help', 'emoji', 'bulk-status', 'bulk-priority', 'bulk-assignee'].map(type => ({ type })),
     ...['sort', 'group', 'cols', 'filter'].map(type => ({ type, key: 'tasks' })),
     ...[0, 1, 2].map(i => ({ type: 'fvals', key: 'tasks', i })),
-    { type: 'subassignee', id: 't4', i: 0 },
+    { type: 'subassignee', id: 't4', first: true },
     { type: 'pstatus', id: 'p1' },
     { type: 'role', id: 'm2' },
     { type: 'event', id: 'e1' },
@@ -154,6 +154,7 @@ describe('on top of a page', () => {
     viewOf('tasks').filters = ['assignee', 'project', 'status'].map(f => ({ f, op: 'is', v: [] }));
     A.newTask({ dataset: {} });
     S.ui.pop = { field: 'due', m: '2026-12-01', date: D().events[0].date, q: '', x: 0, y: 0, ...pop };
+    if (pop.first) S.ui.pop.sid = D().tasks.find(t => t.id === pop.id).subtasks[0].id;
     const html = popHtml(S.ui.pop);
     safe(html);
     S.ui.pop.q = EVIL;

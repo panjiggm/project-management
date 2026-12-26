@@ -19,7 +19,7 @@ A.milestone = el => {
   const { project, id } = el.dataset;
   const { name = '', date = '' } = find(project, id) ?? {};
   S.ui.errors = {};
-  openModal({ type: 'milestone', project, id, name, date });
+  openModal({ type: 'milestone', project, id, name, date, was: { name, date } });
 };
 A.saveMilestone = () => {
   const m = S.ui.modals.at(-1);
@@ -37,9 +37,9 @@ A.saveMilestone = () => {
     toast(`Added “${name}”`);
     return;
   }
-  const was = find(project, id);
-  const patch = was ? change(was, { name, date }) : {};
-  if (!Object.keys(patch).length) return render();
+  // Only what was changed here: the rest may have changed elsewhere in the meantime.
+  const patch = change(m.was, { name, date });
+  if (!Object.keys(patch).length || !find(project, id)) return render();
   mutate(() => Object.assign(find(project, id), patch), { type: 'milestone.update', payload: { id, patch } });
 };
 A.delMilestone = () => {

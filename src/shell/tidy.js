@@ -1,20 +1,80 @@
 /* ---------- when data changes underneath the page ----------
    Another tab, device or person can delete what is open, selected or about to be clicked. */
-import { D, S, mem, proj, task } from '../core/store.js';
+import { D, S, canSee, mem, proj, task, visibleProjects } from '../core/store.js';
 import { editedElsewhere, forgetText } from '../sync/text.js';
 import { toast } from '../ui/toast.js';
+import { keepFields } from './idle.js';
 import { render } from './render.js';
 
 const removed = new Set();
+const milestone = id => D().projects.some(p => p.milestones.some(m => m.id === id));
+const exists = id => Boolean(task(id) || proj(id) || D().savedViews.some(v => v.id === id) || milestone(id));
 /* Drawing can wait while someone types, so buttons of something deleted may still be on the page. */
-export const isGone = id => removed.has(id) && !task(id) && !proj(id);
+export const isGone = id => removed.has(id) && !exists(id);
 
-/* changes: what is new in S.data. before: the descriptions from before it, by task id. */
-export function onElsewhere(changes, before) {
+/* What a dialog is about, when that is gone: 'task', 'project' or 'milestone'. */
+function goneFrom(m) {
+  if (m.type === 'task') {
+    if (m.edit) return !task(m.edit) && 'task';
+    return !proj(S.ui.form.project) && !visibleProjects().some(canSee) && 'project';
+  }
+  const project = { project: m.edit, milestone: m.project, saveView: m.pid, share: m.id }[m.type];
+  if (project && !proj(project)) return 'project';
+  return m.type === 'milestone' && m.id && !milestone(m.id) && 'milestone';
+}
+/* Closes everything about things that are gone. Answers with what kinds of things those were. */
+function close() {
   const u = S.ui;
+  const kinds = [];
+  const p = u.pop;
+  if (p && isGone(p.id)) {
+    kinds.push(p.type === 'pstatus' || p.ctx === 'project' ? 'project' : p.type === 'ctx' && p.ctx !== 'task' ? 'item' : 'task');
+    u.pop = null;
+  } else if (p?.sid && !task(p.id)?.subtasks.some(s => s.id === p.sid)) {
+    kinds.push('subtask');
+    u.pop = null;
+  }
+  if (u.editCell && !task(u.editCell.id)) {
+    kinds.push('task');
+    u.editCell = null;
+  }
+  u.modals = u.modals.filter(m => {
+    const kind = goneFrom(m);
+    if (kind) kinds.push(kind);
+    return !kind;
+  });
+  const open = u.drawer && task(u.drawer);
+  if (u.subOpen && !open?.subtasks.some(s => s.id === u.subOpen.sid)) u.subOpen = null;
+  if (u.drawer && !open) {
+    kinds.push('task');
+    forgetText(u.drawer);
+    u.drawer = null;
+  }
+  return kinds;
+}
+/* The project chosen in the dialog of a task is gone, but the task isn't. */
+function moveForm() {
+  const m = S.ui.modals.find(m => m.type === 'task');
+  if (!m || proj(S.ui.form.project)) return;
+  if (m.edit) {
+    S.ui.form.project = m.was.project = task(m.edit).project;
+    return;
+  }
+  const { id, name } = visibleProjects().find(canSee);
+  S.ui.form.project = id;
+  toast(`That project was deleted. Your new task goes to “${name}” now.`, { kind: 'info', ms: 8000 });
+}
+const LOST = {
+  task: 'That task was deleted or you no longer have access to it.',
+  project: 'That project was deleted or you no longer have access to it.',
+  milestone: 'That milestone was deleted.',
+};
+
+/* changes: what is new in S.data. before: the descriptions of tasks and projects from before it, by id. */
+export function onElsewhere(changes, before) {
   for (const c of changes) if (c.op === 'delete') removed.add(c.id);
-  for (const id of before.keys()) if (!task(id)) removed.add(id);
-  for (const id of u.sel) if (!task(id)) u.sel.delete(id);
+  for (const id of before.keys()) if (!exists(id)) removed.add(id);
+  for (const id of S.ui.sel) if (!task(id)) S.ui.sel.delete(id);
 
   const edited = editedElsewhere(before, changes);
   if (edited) {
@@ -25,12 +85,11 @@ export function onElsewhere(changes, before) {
     toast(`${what} Yours replaces it if you keep typing.`, { kind: 'info', ms: 8000 });
   }
 
-  const open = u.drawer && task(u.drawer);
-  if (u.subOpen && !open?.subtasks.some(s => s.id === u.subOpen.sid)) u.subOpen = null;
-  if (!u.drawer || open) return;
-  forgetText(u.drawer);
-  u.drawer = null;
-  toast('That task was deleted or you no longer have access to it.', { kind: 'info' });
-  // Not when it is convenient: until then someone could go on typing into a task that is gone.
-  render();
+  const kinds = close();
+  moveForm();
+  if (!kinds.length) return;
+  const message = LOST[kinds.find(kind => LOST[kind])];
+  if (message) toast(message, { kind: 'info' });
+  // Not when it is convenient: until then someone could go on typing into something that is gone.
+  keepFields(render);
 }

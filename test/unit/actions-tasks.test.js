@@ -82,10 +82,14 @@ it.each([
     () => BLUR.commitSubTitle(el({ id: 't1', sid: 's1', value: 'New' })),
     command('subtask.update', { id: 's1', patch: { title: 'New' } }),
   ],
-  ['the assignee of a subtask', () => pick({ type: 'subassignee', id: 't1', i: 0 }, 'm2'), command('subtask.update', { id: 's1', patch: { assignee: 'm2' } })],
+  [
+    'the assignee of a subtask',
+    () => pick({ type: 'subassignee', id: 't1', sid: 's1' }, 'm2'),
+    command('subtask.update', { id: 's1', patch: { assignee: 'm2' } }),
+  ],
   [
     'the date of a subtask',
-    () => pick({ type: 'date', field: 'subdue', id: 't1', i: 0 }, '2026-12-30'),
+    () => pick({ type: 'date', field: 'subdue', id: 't1', sid: 's1' }, '2026-12-30'),
     command('subtask.update', { id: 's1', patch: { due: '2026-12-30' } }),
   ],
   ['a new subtask', () => KEY.addSub(el({ id: 't1', value: ' Buy milk ' })), command('subtask.create', { id: uuid, task: 't1', title: 'Buy milk' })],
@@ -320,4 +324,44 @@ it('formats dates in the activity, but not in a title', () => {
   expect(actText({ verb: 'changed due date of', extra: 'to 2026-12-31' })).toBe('to Dec 31');
   expect(actText({ verb: 'changed start date of', extra: '(cleared)' })).toBe('(cleared)');
   expect(actText({ verb: 'renamed', extra: 'to 2026-12-31' })).toBe('to 2026-12-31');
+});
+
+it('leaves alone what changed elsewhere while the dialog was open', async () => {
+  task('t1').desc = '<p>old</p>';
+  A.editTask(el({ id: 't1' }));
+  Object.assign(task('t1'), { status: 'done', priority: 'urgent', due: '2027-01-09', labels: ['x'], desc: '<p>new, <b>longer</b></p>' });
+  Object.assign(fields, { '#f-title': 'Only the title', '#f-desc': 'old' });
+  A.submitTask();
+  await settle();
+  expect(sent).toEqual([update('t1', { title: 'Only the title' })]);
+  expect(task('t1')).toMatchObject({ status: 'done', due: '2027-01-09', desc: '<p>new, <b>longer</b></p>' });
+});
+
+it('keeps the start before the due date when each changed in another place', async () => {
+  A.editTask(el({ id: 't1' }));
+  Object.assign(task('t1'), { start: '2027-01-20', due: '2027-01-30' });
+  S.ui.form.due = '2027-01-10';
+  Object.assign(fields, { '#f-title': 'Task t1', '#f-desc': '' });
+  A.submitTask();
+  await settle();
+  expect(sent).toEqual([update('t1', { due: '2027-01-10', start: '2027-01-10' })]);
+});
+
+it('gives a value to the right subtask when the one before it is gone', async () => {
+  S.ui.pop = { type: 'subassignee', id: 't1', sid: 's2' };
+  task('t1').subtasks = [aSubtask('s2'), aSubtask('s3')];
+  A.popPick(el({ v: 'm2' }));
+  await settle();
+  expect(sent).toEqual([command('subtask.update', { id: 's2', patch: { assignee: 'm2' } })]);
+});
+
+it('does not add a task to a project that is gone', async () => {
+  S.ui.composer = { ctx: 'p:p1', gb: {} };
+  D().projects = D().projects.filter(p => p.id !== 'p1');
+  fields['#composer-in'] = 'Late';
+  A.commitComposer();
+  await settle();
+  expect(sent).toEqual([]);
+  expect(S.ui.composer).toBe(null);
+  expect(said()).toBe('That project was deleted or you no longer have access to it.');
 });

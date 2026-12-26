@@ -193,7 +193,9 @@ it('shows a change from somewhere else', async () => {
   await settle();
   expect([shown(), asked]).toEqual([['Theirs'], [0]]);
   expect(page.show).toHaveBeenCalledOnce();
-  expect(page.changed).toHaveBeenCalledExactlyOnceWith([change], new Map([['t1', 'Old text']]));
+  expect(page.changed).toHaveBeenCalledExactlyOnceWith([change], expect.any(Map));
+  const [, before] = page.changed.mock.calls[0];
+  expect([before.get('t1'), before.has('p1')]).toEqual(['Old text', true]);
   heard(1);
   await settle();
   expect(asked).toEqual([0]);

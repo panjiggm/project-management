@@ -128,7 +128,7 @@ export function render() {
   const fx = S.ui.fx || (S.ui.fx = {});
   if (ov.drawer && prevOv.drawer !== ov.drawer) fx.drawer = true;
   if (ov.modals > (prevOv.modals || 0)) fx.modal = ov.modals;
-  const popSig = S.ui.pop ? [S.ui.pop.type, S.ui.pop.id, S.ui.pop.i, S.ui.pop.field, S.ui.pop.ctx, S.ui.pop.key].join('|') : '';
+  const popSig = S.ui.pop ? [S.ui.pop.type, S.ui.pop.id, S.ui.pop.i, S.ui.pop.sid, S.ui.pop.field, S.ui.pop.ctx, S.ui.pop.key].join('|') : '';
   if (popSig && popSig !== render._popSig) fx.pop = true;
   render._popSig = popSig;
   if (S.ui.sel.size && !render._selN) fx.bulk = true;

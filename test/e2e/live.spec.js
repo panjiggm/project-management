@@ -88,6 +88,27 @@ test('keeps the rest of a selection', async ({ page, request }) => {
   await expect(page.locator('.trow')).toHaveText([/Three/]);
 });
 
+test('closes a menu of a task that is deleted, and keeps what changed elsewhere when a dialog is saved', async ({ page, request }) => {
+  const { command, tasks } = await workspaceWith(page, request, 'dialog', { tasks: [{ title: 'One' }, { title: 'Two' }] });
+  await page.goto('/dialog/task/WR-1');
+  await page.locator('.drawer [data-pop=deps]').first().click();
+  await expect(page.locator('.pop.floating')).toBeVisible();
+  await command('task.delete', { ids: [tasks[0]] });
+  await expect(page.locator('.pop.floating, .drawer')).toHaveCount(0);
+
+  await page.goto('/dialog/project/WR/list');
+  const two = page.locator('.trow', { hasText: 'Two' });
+  await two.locator('[data-a=ctxBtn]').click();
+  await page.locator('.pop.floating [data-a=editTask]').click();
+  await page.locator('#f-title').fill('Two again');
+  const told = page.waitForResponse(r => r.url().includes('/changes') && r.ok());
+  await command('task.update', { id: tasks[1], patch: { status: 'done', desc: '<p>Theirs</p>' } });
+  await told;
+  await page.locator('[data-a=submitTask]').click();
+  await reload(page);
+  await expect(page.locator('.trow.done')).toHaveText(/Two again/);
+});
+
 test('shows whether this browser is connected', async ({ page, request, context }) => {
   await workspaceWith(page, request, 'sambung');
   await page.goto('/sambung');

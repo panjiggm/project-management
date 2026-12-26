@@ -20,6 +20,7 @@ export function openPop(el, extra = {}) {
     id: d.id,
     key: d.key,
     i: d.i != null ? +d.i : undefined,
+    sid: d.sid,
     field: d.field,
     date: d.date,
     x: r.left,
@@ -31,7 +32,7 @@ export function openPop(el, extra = {}) {
   };
   if (d.pop === 'date') {
     const tk = task(d.id);
-    const cur = S.ui.pop.id === '__form' ? S.ui.form[d.field] : d.field === 'subdue' ? tk?.subtasks[+d.i]?.due : tk?.[d.field];
+    const cur = S.ui.pop.id === '__form' ? S.ui.form[d.field] : d.field === 'subdue' ? tk?.subtasks.find(s => s.id === d.sid)?.due : tk?.[d.field];
     S.ui.pop.m = iso(cur ? parse(cur) : TODAY);
   }
   render();
@@ -103,7 +104,7 @@ export function popHtml(p) {
       break;
     case 'subassignee': {
       const tk = task(p.id);
-      const sb = tk?.subtasks[p.i];
+      const sb = tk?.subtasks.find(s => s.id === p.sid);
       if (!sb) break;
       inner = popList(
         [
@@ -179,7 +180,7 @@ export function popHtml(p) {
       break;
     }
     case 'date': {
-      const val = p.field === 'subdue' ? t?.subtasks[p.i]?.due : t?.[p.field];
+      const val = p.field === 'subdue' ? t?.subtasks.find(s => s.id === p.sid)?.due : t?.[p.field];
       const q = [
         ['Today', 0],
         ['Tomorrow', 1],

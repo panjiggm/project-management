@@ -80,3 +80,13 @@ it('deletes a milestone, with Undo', async () => {
     { type: 'milestone.create', payload: { ...before[0], project: 'p1' } },
   ]);
 });
+
+it('leaves alone what changed elsewhere while the dialog was open', async () => {
+  A.milestone(el({ project: 'p1', id: 'm9' }));
+  list()[0].date = '2027-03-03';
+  fill('Beta 2', '2027-02-01');
+  A.saveMilestone();
+  await settle();
+  expect(sent).toEqual([{ type: 'milestone.update', payload: { id: 'm9', patch: { name: 'Beta 2' } } }]);
+  expect(list()[0]).toMatchObject({ name: 'Beta 2', date: '2027-03-03' });
+});

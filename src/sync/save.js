@@ -7,7 +7,7 @@ import { createQueue } from './queue.js';
 import { anyText, flushText, forgetText, keepTyped, notedText } from './text.js';
 
 /* What the page does about it. show: draw the new data. complain(message): a change was refused. expired: sign in again.
-   changed(changes, before): something from elsewhere is in S.data now. "before" has the descriptions by task id. */
+   changed(changes, before): something from elsewhere is in S.data now. "before" has the descriptions of tasks and projects by id. */
 const nothing = { show() {}, complain() {}, expired() {}, changed() {} };
 let page = nothing;
 export const onSaving = handlers => {
@@ -76,7 +76,7 @@ async function update() {
       }
       // The server has the last word, so a wrong number can't keep us asking.
       if (newest === known) newest = fresh.seq;
-      const before = new Map(data.tasks.map(t => [t.id, t.desc]));
+      const before = new Map([...data.tasks, ...data.projects].map(x => [x.id, x.desc]));
       if (all) {
         Object.assign(data, contentsOf(fresh));
         outdated = false;

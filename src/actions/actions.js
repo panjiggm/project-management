@@ -258,7 +258,7 @@ A.setPref = el => {
 A.pop = el => {
   const d = el.dataset;
   const p = S.ui.pop;
-  if (p && p.type === d.pop && p.id === d.id && p.key === d.key && p.i == (d.i != null ? +d.i : undefined) && p.field === d.field) {
+  if (p && p.type === d.pop && p.id === d.id && p.key === d.key && p.sid === d.sid && p.i == (d.i != null ? +d.i : undefined) && p.field === d.field) {
     closePop();
     return;
   }
@@ -279,7 +279,7 @@ A.popPick = el => {
   const p = S.ui.pop;
   let v = el.dataset.v;
   if (p.type === 'subassignee' || (p.type === 'date' && p.field === 'subdue')) {
-    const sub = task(p.id)?.subtasks[p.i];
+    const sub = task(p.id)?.subtasks.find(s => s.id === p.sid);
     if (!sub) return;
     S.ui.pop = null;
     updateSubtask(p.id, sub.id, { [p.type === 'subassignee' ? 'assignee' : 'due']: v || null });
@@ -543,7 +543,7 @@ A.editTask = el => {
     more: false,
   };
   S.ui.errors = {};
-  openModal({ type: 'task', edit: t.id });
+  openModal({ type: 'task', edit: t.id, was: { ...S.ui.form } });
 };
 A.newTask = el => {
   const d = el?.dataset || {};
@@ -636,7 +636,11 @@ A.submitTask = () => {
     const t = task(m.edit);
     S.ui.modals.pop();
     if (!t) return render();
-    updateTask(t.id, { ...base, ...(f.desc !== plainText(t.desc) && { desc }) });
+    // Only what was changed here: the rest may have changed elsewhere in the meantime.
+    const patch = { ...change(m.was, base), ...(f.desc !== m.was.desc && { desc }) };
+    const { start, due } = { ...t, ...patch };
+    if (start && due && start > due) patch.start = due;
+    updateTask(t.id, patch);
     for (const { id } of f.removed) if (t.subtasks.some(s => s.id === id)) removeSubtask(t.id, id);
     for (const { id, title, fresh } of f.subtasks) if (fresh) addSubtask(t.id, title, id);
     if (files.length) mutate(() => t.attachments.push(...files));
@@ -686,6 +690,11 @@ A.commitComposer = () => {
   f.project = f.project || projectFromKey(c.ctx) || curProjectId() || visibleProjects().find(canSee)?.id;
   if (!f.project) {
     toast('Create a project first', { kind: 'info' });
+    return;
+  }
+  if (!proj(f.project)) {
+    A.cancelComposer();
+    toast('That project was deleted or you no longer have access to it.', { kind: 'info' });
     return;
   }
   if (c.ctx === 'mytasks') f.assignee = D().me;
@@ -1203,7 +1212,7 @@ A.editProject = el => {
   S.ui.pop = null;
   S.ui.pform = { name: p.name, desc: p.desc, icon: p.icon, color: p.color, lead: p.lead, due: p.due, tmpl: 'blank' };
   S.ui.errors = {};
-  openModal({ type: 'project', edit: p.id });
+  openModal({ type: 'project', edit: p.id, was: { ...S.ui.pform } });
 };
 IN.pform = el => {
   S.ui.pform[el.dataset.f] = el.value;
@@ -1286,7 +1295,7 @@ A.submitProject = () => {
   S.ui.modals.pop();
   if (m.edit) {
     const { name, desc, icon, color, lead, due } = f;
-    updateProject(m.edit, { name, desc, icon, color, lead, ...(due && { due }) });
+    updateProject(m.edit, change(m.was, { name, desc, icon, color, lead, ...(due && { due }) }));
     toast('Project updated');
     return;
   }

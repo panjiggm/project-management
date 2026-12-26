@@ -144,3 +144,12 @@ it('saves a view with its filters, and a new name', async () => {
   ]);
   expect(D().savedViews.at(-1).name).toBe('Still open');
 });
+
+it('leaves alone what changed elsewhere while the dialog was open', async () => {
+  A.editProject(el({ id: 'p1' }));
+  Object.assign(proj('p1'), { color: 'rose', due: '2027-05-05', desc: 'Newer' });
+  form({ name: 'New name' });
+  await settle();
+  expect(sent).toEqual([{ type: 'project.update', payload: { id: 'p1', patch: { name: 'New name' } } }]);
+  expect(proj('p1')).toMatchObject({ color: 'rose', due: '2027-05-05', desc: 'Newer' });
+});

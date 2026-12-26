@@ -3,11 +3,11 @@ import { aSubtask, reset, said, toasts } from './page.js';
 
 vi.mock('../../src/core/icons.js', () => ({ ic: () => '' }));
 vi.mock('../../src/shell/render.js', () => ({ render: vi.fn() }));
-const { S, task } = await import('../../src/core/store.js');
+const { S, proj, task } = await import('../../src/core/store.js');
 const { render } = await import('../../src/shell/render.js');
 const { isGone, onElsewhere } = await import('../../src/shell/tidy.js');
 
-const before = () => new Map(S.data.tasks.map(t => [t.id, t.desc]));
+const before = () => new Map([...S.data.tasks, ...S.data.projects].map(x => [x.id, x.desc]));
 /* t1 disappears, as it would after applyChanges. */
 const remove = id => {
   const known = before();
@@ -16,7 +16,7 @@ const remove = id => {
 };
 beforeEach(() => {
   reset(S);
-  Object.assign(S.ui, { sel: new Set(['t1', 't2']), drawer: null, subOpen: null });
+  Object.assign(S.ui, { sel: new Set(['t1', 't2']), drawer: null, subOpen: null, pop: null, editCell: null, modals: [], form: null });
   render.mockClear();
 });
 
@@ -63,4 +63,79 @@ it.each([
   onElsewhere([{ entity: 'task', id: 't1', op: 'put', by, data: { ...task('t1'), desc: 'Theirs' } }], before());
   document.activeElement = null;
   expect(said()).toBe(message);
+});
+
+const removeProject = id => {
+  const known = before();
+  S.data.projects = S.data.projects.filter(p => p.id !== id);
+  S.data.tasks = S.data.tasks.filter(t => t.project !== id);
+  onElsewhere([{ entity: 'project', id, op: 'delete', by: 'm2' }], known);
+};
+const NO_TASK = 'That task was deleted or you no longer have access to it.';
+const NO_PROJECT = 'That project was deleted or you no longer have access to it.';
+
+it.each([
+  ['a menu of a task', { pop: { type: 'deps', id: 't1' } }, () => remove('t1'), NO_TASK],
+  ['a title that is being changed', { editCell: { id: 't1', f: 'title' } }, () => remove('t1'), NO_TASK],
+  ['the dialog of a task', { modals: [{ type: 'task', edit: 't1' }], form: { project: 'p1' } }, () => remove('t1'), NO_TASK],
+  ['a menu of a project', { pop: { type: 'pstatus', id: 'p1' } }, () => removeProject('p1'), NO_PROJECT],
+  ['the dialog of a project', { modals: [{ type: 'project', edit: 'p1' }] }, () => removeProject('p1'), NO_PROJECT],
+  ['the dialog of a new milestone', { modals: [{ type: 'milestone', project: 'p1' }] }, () => removeProject('p1'), NO_PROJECT],
+  ['the dialog of a new view', { modals: [{ type: 'saveView', pid: 'p1' }] }, () => removeProject('p1'), NO_PROJECT],
+])('closes %s when that is gone', (_, ui, act, message) => {
+  Object.assign(S.ui, ui);
+  onElsewhere([], before());
+  expect(S.ui).toMatchObject(ui);
+  act();
+  expect([S.ui.pop, S.ui.editCell, S.ui.modals]).toEqual([null, null, []]);
+  expect(toasts).toHaveLength(1);
+  expect(said()).toBe(message);
+  expect(render).toHaveBeenCalledOnce();
+});
+
+it('closes the menu of a subtask that is gone, but not of another one', () => {
+  task('t1').subtasks = [aSubtask('s1'), aSubtask('s2')];
+  S.ui.pop = { type: 'subassignee', id: 't1', sid: 's2' };
+  task('t1').subtasks.shift();
+  onElsewhere([], before());
+  expect(S.ui.pop).not.toBe(null);
+  task('t1').subtasks = [];
+  onElsewhere([], before());
+  expect(S.ui.pop).toBe(null);
+  expect(render).toHaveBeenCalledOnce();
+});
+
+it('closes the dialog of a milestone that is gone', () => {
+  proj('p1').milestones = [{ id: 'm8', name: 'A', date: '2027-01-01' }];
+  S.ui.modals = [{ type: 'milestone', project: 'p1', id: 'm8' }];
+  onElsewhere([], before());
+  expect(S.ui.modals).toHaveLength(1);
+  proj('p1').milestones = [];
+  onElsewhere([{ entity: 'milestone', id: 'm8', op: 'delete', by: 'm2' }], before());
+  expect(S.ui.modals).toEqual([]);
+  expect(said()).toBe('That milestone was deleted.');
+});
+
+it('moves a new task that is being written to another project when its project is gone', () => {
+  Object.assign(S.ui, { modals: [{ type: 'task' }], form: { title: 'Half written', project: 'p1' } });
+  removeProject('p1');
+  expect(S.ui.modals).toHaveLength(1);
+  expect(S.ui.form).toEqual({ title: 'Half written', project: 'p2' });
+  expect(said()).toBe('That project was deleted. Your new task goes to “Project MA” now.');
+});
+
+it('closes the dialog of a new task when no project is left', () => {
+  Object.assign(S.ui, { modals: [{ type: 'task' }], form: { title: '', project: 'p1' } });
+  S.data.projects = S.data.projects.filter(p => p.id === 'p1');
+  removeProject('p1');
+  expect(S.ui.modals).toEqual([]);
+});
+
+it('knows that a view or milestone came back', () => {
+  const view = S.data.savedViews.pop();
+  onElsewhere([{ entity: 'view', id: view.id, op: 'delete', by: 'm2' }], before());
+  expect(isGone(view.id)).toBe(true);
+  S.data.savedViews.push(view);
+  onElsewhere([{ entity: 'view', id: view.id, op: 'put', by: 'm2', data: view }], before());
+  expect(isGone(view.id)).toBe(false);
 });
