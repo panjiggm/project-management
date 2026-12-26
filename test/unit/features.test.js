@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { partReady, routeReady, settingReady } from '../../src/core/features.js';
+import { routeReady, settingReady } from '../../src/core/features.js';
 
 const PAGES = [
   'home',
@@ -42,4 +42,3 @@ it.each([
   'notifications',
 ])('the settings section %s is ready', s => expect(settingReady(s)).toBe(true));
 it.each(['plan', 'payment', 'invoices', '2fa', 'nope'])('the settings section %s is not ready', s => expect(settingReady(s)).toBe(false));
-it('files are not ready', () => expect(partReady('files')).toBe(false));

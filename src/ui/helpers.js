@@ -1,9 +1,10 @@
 /* ---------- small render helpers ---------- */
 import { TODAY, ago, diffD, esc, parse, relDate } from '../core/utils.js';
+import { previewType } from '../../shared/files.js';
 import { ic } from '../core/icons.js';
 import { splitAtNames } from '../core/mentions.js';
 import { LB, PR, PSTAT, ST } from '../core/constants.js';
-import { canAddTo, canCreateProject, isOnline, mem, pColor } from '../core/store.js';
+import { D, canAddTo, canCreateProject, isOnline, mem, pColor } from '../core/store.js';
 
 export const spokenName = m => m.name + (isOnline(m.id) ? ', online' : '');
 export const lastSeen = m => (isOnline(m.id) ? '<span style="color:var(--green)">Online</span>' : m.lastSeen ? ago(m.lastSeen) : 'Never signed in');
@@ -133,16 +134,26 @@ export function fsize(b) {
   if (b < 1048576) return Math.round(b / 1024) + ' KB';
   return (b / 1048576).toFixed(1) + ' MB';
 }
-export function filePrev(f) {
-  const t = FT[f.type] || FT.other;
+/* Only through the server, which checks every time whether this person may still see it. */
+export const fileUrl = (f, { download = false } = {}) => `/api/w/${D().ws.url}/files/${f.id}/content${download ? '?download' : ''}`;
+const isPicture = f => Boolean(previewType(f.name)?.startsWith('image/'));
+/* Pictures aren't made smaller, so a big one would be slow in a list. */
+const SMALL = 5 * 1024 * 1024;
+/* full: in a dialog of its own, where a picture may be big. */
+export function filePrev(f, { full = false } = {}) {
+  const type = fileType(f.name);
+  const t = FT[type];
+  if (isPicture(f) && full) return `<div class="fprev full"><img src="${fileUrl(f)}" alt="${esc(f.name)}"></div>`;
   let art;
-  if (f.type === 'img')
-    art = `<div class="art" style="padding:0;overflow:hidden;background:linear-gradient(135deg,color-mix(in srgb,${t.c} 35%,var(--surface)),color-mix(in srgb,${t.c} 10%,var(--surface)))"><svg viewBox="0 0 100 60" preserveAspectRatio="none" style="width:100%;height:100%"><path d="M0 60 L30 28 L52 46 L70 32 L100 58 L100 60Z" fill="color-mix(in srgb,${t.c} 45%,var(--surface))"/><circle cx="76" cy="16" r="7" fill="color-mix(in srgb,${t.c} 30%,var(--surface))"/></svg></div>`;
-  else if (f.type === 'sheet') art = `<div class="art" style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px">${'<i></i>'.repeat(20)}</div>`;
-  else if (f.type === 'fig')
-    art = `<div class="art" style="flex-direction:row;gap:6px"><div style="flex:1;display:flex;flex-direction:column;gap:5px"><i class="h"></i><i></i><i style="width:70%"></i><i style="height:18px;background:color-mix(in srgb,${t.c} 20%,var(--surface))"></i></div><div style="width:34%;border-radius:3px;background:color-mix(in srgb,${t.c} 14%,var(--surface))"></div></div>`;
-  else if (f.type === 'zip') art = `<div style="color:${t.c}">${ic('folder-archive', 30)}</div>`;
-  else art = `<div class="art"><i class="h"></i><i></i><i></i><i style="width:80%"></i><i></i><i style="width:60%"></i></div>`;
-  const ext = (f.name.split('.').pop() || '').slice(0, 4);
-  return `<div class="fprev">${art}<span class="ext" style="--c:${t.c}">${esc(ext)}</span></div>`;
+  if (isPicture(f) && f.size <= SMALL) art = `<img src="${fileUrl(f)}" loading="lazy" alt="">`;
+  else if (type === 'sheet') art = `<div class="art" style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px">${'<i></i>'.repeat(20)}</div>`;
+  else if (['doc', 'pdf', 'code'].includes(type))
+    art = `<div class="art"><i class="h"></i><i></i><i></i><i style="width:80%"></i><i></i><i style="width:60%"></i></div>`;
+  else art = `<div style="color:${t.c}">${ic(t.i, 30)}</div>`;
+  const ext = f.name.match(/\.([^.]+)$/)?.[1].slice(0, 4);
+  return `<div class="fprev">${art}${ext ? `<span class="ext" style="--c:${t.c}">${esc(ext)}</span>` : ''}</div>`;
+}
+export function fileIcon(name, size = 14) {
+  const { c, i } = FT[fileType(name)];
+  return `<span class="ftype" style="--c:${c}">${ic(i, size)}</span>`;
 }

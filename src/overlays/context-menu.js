@@ -1,7 +1,9 @@
 /* ---------------- CONTEXT MENUS ---------------- */
+import { previewType } from '../../shared/files.js';
 import { ic } from '../core/icons.js';
 import { ST } from '../core/constants.js';
 import { D, canAddTo, canCreateProject, canEditTask, isAdmin, may, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
+import { fileUrl } from '../ui/helpers.js';
 
 export function ctxMenu(p) {
   const I = (act, icon, label, extra = '', r = '') =>
@@ -80,14 +82,14 @@ export function ctxMenu(p) {
     );
   }
   if (p.ctx === 'file') {
-    return (
-      I('previewFile', 'eye', 'Preview') +
-      I('renameFile', 'pencil', 'Rename') +
-      I('copyLink', 'link', 'Copy link') +
-      I('dupFile', 'copy', 'Duplicate') +
-      sep +
-      I('delFile', 'trash-2', 'Delete', 'danger')
-    );
+    const f = D().files.find(f => f.id === p.id);
+    if (!f) return '';
+    const read =
+      (previewType(f.name) ? I('previewFile', 'eye', 'Open') : '') +
+      `<a class="mi" href="${fileUrl(f, { download: true })}" download data-a="downloadFile" data-id="${f.id}">${ic('download', 15)}Download</a>` +
+      I('copyLink', 'link', 'Copy link');
+    if (!may(proj(f.project), 'edit')) return read;
+    return read + sep + I('renameFile', 'pencil', 'Rename') + I('dupFile', 'copy', 'Duplicate') + sep + I('delFile', 'trash-2', 'Delete', 'danger');
   }
   if (p.ctx === 'savedview') {
     if (!may(proj(D().savedViews.find(v => v.id === p.vid)?.project), 'edit')) return '';

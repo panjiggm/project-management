@@ -26,12 +26,9 @@ const SETTINGS = new Set([
   'teams',
   'notifications',
 ]);
-/* Parts of pages that are ready themselves. Only 'files' isn't yet. */
-const PARTS = new Set();
 
 /* Pages about people. A guest only knows the people in their own projects. */
 export const notForGuests = ['members', 'teams', 'team', 'permissions', 'workspace'];
 
 export const routeReady = route => ROUTES.has(route);
 export const settingReady = sec => SETTINGS.has(sec);
-export const partReady = part => PARTS.has(part);

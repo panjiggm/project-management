@@ -185,3 +185,13 @@ it('offers the text that was replaced', () => {
   remove('t1');
   expect(() => clickToast()).not.toThrow();
 });
+
+it('closes the preview of a file that is gone, and says so', () => {
+  S.data.files = [{ id: 'f1', project: 'p1', task: 't1', name: 'photo.png', size: 5, by: 'm2', at: 1 }];
+  S.ui.modals = [{ type: 'filePreview', id: 'f1' }];
+  remove('t1');
+  expect(S.ui.modals).toHaveLength(1);
+  S.data.files = [];
+  onElsewhere([{ entity: 'file', id: 'f1', op: 'delete', by: 'm2' }], before());
+  expect([S.ui.modals, said(), isGone('f1')]).toEqual([[], 'That file was deleted or you no longer have access to it.', true]);
+});

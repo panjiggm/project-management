@@ -104,7 +104,6 @@ export const aTask = (id, more) => ({
   start: null,
   labels: [],
   subtasks: [],
-  attachments: [],
   deps: [],
   desc: '',
   estimate: null,

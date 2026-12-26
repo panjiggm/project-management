@@ -18,7 +18,7 @@ vi.mock('../../src/shell/render.js', () => ({
   showPage: () => {},
   ROUTE_ICONS: {},
 }));
-vi.mock('../../src/core/features.js', () => ({ PROTOTYPE: true, routeReady: () => true, settingReady: () => true, partReady: () => true }));
+vi.mock('../../src/core/features.js', () => ({ PROTOTYPE: true, routeReady: () => true, settingReady: () => true }));
 vi.stubGlobal('window', globalThis);
 const { D, S } = await import('../../src/core/store.js');
 for (const name of ['archive', 'milestones', 'subtasks', 'teams', 'people']) await import(`../../src/actions/${name}.js`);
@@ -32,6 +32,7 @@ const { av } = await import('../../src/ui/helpers.js');
 const { renderAuth } = await import('../../src/pages/auth.js');
 const { A } = await import('../../src/actions/actions.js');
 const { lockedProject } = await import('../../src/sync/data.js');
+const { uploads } = await import('../../src/sync/uploads.js');
 const { viewOf } = await import('../../src/shell/view-engine.js');
 
 /* Everything a person can type. Descriptions of tasks are HTML, which the server cleans. */
@@ -55,15 +56,14 @@ function evilData() {
     Object.assign(t, { deps: [d.tasks[(i + 1) % d.tasks.length].id], fav: true, desc: '' });
     if (!t.subtasks.length) t.subtasks = [{ id: `s${i}`, done: false, assignee: 'm1', due: null }];
     spoil(t.subtasks, 'title', 'note');
-    t.attachments = [{ id: `at${i}`, type: 'pdf', by: 'm2', at: now }];
-    spoil(t.attachments, 'name', 'size');
   });
   d.tasks[2].archived = true;
   spoil(d.comments, 'text');
   d.comments.forEach(c => Object.assign(c, { re: { '👍': ['m2'] }, mentions: ['m2'] }));
   spoil(d.activity, 'verb', 'extra');
   spoil(d.notifs, 'text', 'snippet');
-  spoil(d.files, 'name', 'size');
+  // One that shows a picture, and ones that don't.
+  d.files.forEach((f, i) => Object.assign(f, { name: EVIL + ['.png', '.pdf', ''][i % 3], size: 100, task: 't4' }));
   spoil(d.events, 'title', 'time');
   spoil(d.savedViews, 'name');
   spoil(d.sessions, 'dev', 'loc', 'at');
@@ -73,7 +73,11 @@ function evilData() {
 }
 const calm = structuredClone(S.ui);
 beforeEach(() => {
+  uploads.clear();
   S.data = evilData();
+  // Too big, so they fail at once, with their name on the page.
+  for (const task of ['t4', null]) uploads.add([{ name: EVIL, size: 1e9 }], { slug: S.data.ws.url, project: 'p1', task });
+  uploads.list().forEach(u => (u.error = EVIL));
   S.prefs.name = S.prefs.title = EVIL;
   S.views = {};
   S.recent = [EVIL];
@@ -127,6 +131,8 @@ it.each([
   ['the timeline by person', 'timeline', { tlGroup: 'assignee' }],
   ['the roles', 'members', { membersTab: 'roles' }],
   ['a title being edited', 'tasks', { editCell: { id: 't1', f: 'title' } }],
+  ['the files as a list', 'project', { params: { id: 'p1', tab: 'files' }, fileView: 'list' }],
+  ['a search for files', 'project', { params: { id: 'p1', tab: 'files' }, fileQ: EVIL }],
   ['a search that finds something', 'search', { searchQ: 'img' }],
 ])('%s escapes what people typed', (_, route, ui) => {
   Object.assign(S.ui, { route, params: {}, ...ui });
@@ -173,7 +179,6 @@ describe('on top of a page', () => {
     safe(popHtml(S.ui.pop) || html);
   });
 
-  const file = () => D().files[0];
   it.each([
     ['share', () => ({ id: 'p1', q: EVIL, err: EVIL, level: 'edit' })],
     ['share', () => ((D().projects[0].perm = 'view'), { id: 'p1', q: '', level: 'edit' })],
@@ -183,7 +188,7 @@ describe('on top of a page', () => {
     ['shortcuts', () => ({})],
     ['team', () => ({})],
     ['team', () => ({ edit: 'design' })],
-    ['filePreview', () => ({ file: file(), tid: 't4' })],
+    ...[0, 1, 2].map(i => ['filePreview', () => ({ id: D().files[i].id })]),
     ['milestone', () => ({ project: 'p1', id: 'ms0', name: EVIL, date: EVIL })],
     ['saveView', () => ({ pid: 'p1', nf: 1 })],
   ])('the dialog %s', (type, more) => {
@@ -204,7 +209,7 @@ describe('on top of a page', () => {
   ])('the dialog for %s', (_, open) => {
     open();
     if (S.ui.form && S.ui.modals.at(-1)?.type === 'task') {
-      Object.assign(S.ui.form, { title: EVIL, desc: EVIL, subtasks: [{ title: EVIL }], files: [{ name: EVIL, size: EVIL, type: 'pdf' }] });
+      Object.assign(S.ui.form, { title: EVIL, desc: EVIL, subtasks: [{ title: EVIL }], files: [{ name: EVIL, size: 5 }] });
     }
     expect(S.ui.modals).toHaveLength(1);
     safe(modalHtml(S.ui.modals[0]));
@@ -215,7 +220,6 @@ describe('on top of a page', () => {
       drawer: 't4',
       drawerTab,
       mention: { tid: 't4', q: '', field: 'd-cmt', end: 0 },
-      uploads: [{ id: 'u1', task: 't4', name: EVIL, pct: 5 }],
     });
     shown(renderLayer());
     S.ui.subOpen = { tid: 't4', sid: D().tasks.find(t => t.id === 't4').subtasks[0].id };

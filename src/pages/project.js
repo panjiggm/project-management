@@ -3,7 +3,6 @@
    ===================================================================== */
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, canSee, may, proj, tasksOf } from '../core/store.js';
 import { avStack, empty, pIcon, picker } from '../ui/helpers.js';
@@ -28,8 +27,6 @@ export const PTABS = [
   ['activity', 'Activity', 'activity'],
 ];
 
-const readyTabs = () => PTABS.filter(([k]) => k !== 'files' || partReady('files'));
-
 export function pageProject() {
   const p = proj(S.ui.params.id);
   if (!p) return page404();
@@ -52,7 +49,7 @@ export function pageProject() {
       body = taskViewBody(sv.type, applyView(ts, viewOf(k)), k, p);
     }
   } else if (tab === 'overview') body = projOverview(p);
-  else if (tab === 'files' && partReady('files')) body = filesHtml(p.id);
+  else if (tab === 'files') body = filesHtml(p);
   else if (tab === 'activity') body = projActivity(p);
   else body = taskViewBody(tab, applyView(ts, viewOf(key)), key, p);
 
@@ -77,12 +74,10 @@ export function pageProject() {
         </div>
       </div>
       <nav class="tabs" aria-label="Project views">
-        ${readyTabs()
-          .map(
-            ([k, n, i]) =>
-              `<button ${tab === k ? 'aria-current="page"' : ''} class="tab ${tab === k ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${k}">${ic(i, 14)}${n}</button>`,
-          )
-          .join('')}
+        ${PTABS.map(
+          ([k, n, i]) =>
+            `<button ${tab === k ? 'aria-current="page"' : ''} class="tab ${tab === k ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${k}">${ic(i, 14)}${n}</button>`,
+        ).join('')}
         ${views.map(v => `<button ${tab === 'v:' + v.id ? 'aria-current="page"' : ''} class="tab ${tab === 'v:' + v.id ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="v:${v.id}" ${may(p, 'edit') ? `data-ctx="savedview" data-vid="${v.id}"` : ''}>${ic('list-filter', 14)}${esc(v.name)}</button>`).join('')}
         ${may(p, 'edit') ? `<button class="tab" data-a="saveView" data-id="${p.id}" data-tip="Save current filters as a view" aria-label="Save view">${ic('plus', 14)}</button>` : ''}
       </nav>

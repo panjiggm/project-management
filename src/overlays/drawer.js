@@ -4,15 +4,15 @@
 import { LIMITS } from '../../shared/limits.js';
 import { MOD, TODAY, ago, diffD, esc, fmtDate, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
-import { D, S, assignable, canComment, canEditTask, commentsOf, isOver, may, mem, pColor, proj, task } from '../core/store.js';
-import { FT, av, filePrev, fileType, fmtComment, lbl, picker, privateTask, progBar, tick } from '../ui/helpers.js';
+import { D, S, assignable, canComment, canEditTask, commentsOf, filesOf, isOver, may, mem, pColor, proj, task } from '../core/store.js';
+import { FT, av, filePrev, fileType, fmtComment, fsize, lbl, picker, privateTask, progBar, tick } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 import { tooLongText } from '../sync/text.js';
 import { actText, cellAssignee, cellDate, cellDue, cellPrio, cellProject, cellStatus } from '../components/task-list.js';
 import { modalHtml } from './modals.js';
 import { popHtml } from './popovers.js';
 import { paletteHtml } from './palette.js';
+import { uploadsHtml } from '../views/files.js';
 import { subtaskHtml } from '../features/subtasks.js';
 
 export function renderLayer() {
@@ -46,7 +46,8 @@ export function drawerHtml(t) {
   /* A property with a menu. "none" is what it says while it is empty, "add" the same for someone who can fill it in. */
   const field = (pop, icon, html, add, none, style = '') =>
     picker(can, { pop, id: t.id }, html || `${ic(icon, 13)}${can ? add : none}`, { cls: html ? '' : 'empty', style });
-  const ups = (u.uploads || []).filter(x => x.task === t.id);
+  const files = filesOf(t.id);
+  const ups = uploadsHtml(x => x.task === t.id);
   const sub = u.subOpen && u.subOpen.tid === t.id ? t.subtasks.find(s => s.id === u.subOpen.sid) : null;
   return `<aside class="drawer ${u.drawerFull ? 'full' : ''} ${u.fx.drawer ? 'enter' : ''} ${u.fx.tabs ? 'fx-tabs' : ''}" role="dialog" aria-modal="${u.drawerFull}" aria-labelledby="d-h" tabindex="-1">
     <h2 class="sr" id="d-h">${sub ? 'Subtask: ' + esc(sub.title) : 'Task: ' + esc(t.title)}</h2>
@@ -104,14 +105,18 @@ export function drawerHtml(t) {
         ${can ? `<div class="subt" style="color:var(--text-3)">${ic('plus', 15)}<input class="inline-in" id="d-sub" maxlength="${LIMITS.title}" data-key-enter="addSub" data-id="${t.id}" placeholder="Add subtask" aria-label="Add subtask" style="font-size:13.5px"></div>` : t.subtasks.length ? '' : '<p class="faint" style="font-size:13px;margin:0">No subtasks.</p>'}
       </div>
 
-      ${
-        partReady('files')
-          ? `<div class="dsec"><div class="dsec-h"><h3>Attachments</h3><span class="cnt">${t.attachments.length}</span><div class="acts"><label class="btn btn-sm btn-ghost" style="cursor:pointer">${ic('upload', 13)}Upload<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label></div></div>
-        ${ups.map(x => `<div class="upl" style="margin-bottom:6px"><span class="ftype" style="--c:${FT[fileType(x.name)].c}">${ic(FT[fileType(x.name)].i, 14)}</span><div class="grow"><div class="row"><span class="trunc">${esc(x.name)}</span><span class="sp"></span><span class="faint num" id="upct-${x.id}" style="font-size:11px">${x.pct}%</span></div><div class="prog" style="margin-top:5px"><i id="upbar-${x.id}" style="width:${x.pct}%"></i></div></div></div>`).join('')}
-        ${t.attachments.length ? `<div class="att">${t.attachments.map(f => `<div class="attc" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}" role="button" tabindex="0">${filePrev(f)}<div class="fi"><div class="trunc" style="font-weight:500">${esc(f.name)}</div><div class="faint">${FT[f.type]?.n || 'File'} · ${esc(f.size)}</div></div><button class="ibtn ibtn-xs x" data-a="rmAttach" data-id="${t.id}" data-aid="${f.id}" aria-label="Remove attachment">${ic('x', 12)}</button></div>`).join('')}</div>` : !ups.length ? `<label class="dropzone" style="padding:12px" data-dropzone-task="${t.id}">${ic('paperclip', 15)}<span>Drop files or click to attach</span><input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label>` : ''}
-      </div>`
-          : ''
-      }
+      <div class="dsec"><div class="dsec-h"><h3>Attachments</h3><span class="cnt">${files.length}</span>${can ? `<div class="acts"><label class="btn btn-sm btn-ghost" style="cursor:pointer">${ic('upload', 13)}Upload${filePicker(t)}</label></div>` : ''}</div>
+        ${ups}
+        ${
+          files.length
+            ? `<div class="att">${files.map(f => `<div class="attc" data-a="previewFile" data-ctx="file" data-id="${f.id}" role="button" tabindex="0">${filePrev(f)}<div class="fi"><div class="trunc" style="font-weight:500">${esc(f.name)}</div><div class="faint">${FT[fileType(f.name)].n} · ${fsize(f.size)}</div></div>${can ? `<button class="ibtn ibtn-xs x" data-a="detachFile" data-id="${f.id}" aria-label="Remove ${esc(f.name)} from the task" data-tip="Remove from the task">${ic('x', 12)}</button>` : ''}</div>`).join('')}</div>`
+            : ups
+              ? ''
+              : can
+                ? `<label class="dropzone" style="padding:12px" data-dropzone-task="${t.id}">${ic('paperclip', 15)}<span>Drop files or click to attach</span>${filePicker(t)}</label>`
+                : '<p class="faint" style="font-size:13px;margin:0">No attachments.</p>'
+        }
+      </div>
 
       <div class="dsec">
         <div class="tabs" style="margin-bottom:6px">${[
@@ -137,6 +142,7 @@ export function drawerHtml(t) {
     </div>
   </aside>`;
 }
+const filePicker = t => `<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}" aria-label="Attach files">`;
 /* The menu above a box where someone is typing a name. */
 function mentionMenu(t, field) {
   const m = S.ui.mention;
@@ -169,8 +175,8 @@ export function commentBox(t, { field, label, hint }) {
       <div style="white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 8px">${esc(text)}</div>
       <div class="row" style="gap:8px"><button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${esc(text)}">${ic('copy', 13)}Copy text</button><button class="btn btn-ghost btn-sm" data-a="dropDraft" data-id="${t.id}">Discard</button></div></div></div>`;
   }
-  const attach = partReady('files')
-    ? `<label class="ibtn ibtn-xs" data-tip="Attach file" style="cursor:pointer">${ic('paperclip', 14)}<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label>`
+  const attach = canEditTask(t)
+    ? `<label class="ibtn ibtn-xs" data-tip="Attach file" style="cursor:pointer">${ic('paperclip', 14)}${filePicker(t)}</label>`
     : '';
   return `<div class="row" style="align-items:flex-start;gap:10px;margin-top:8px">${av(D().me, 'md', false)}<div class="grow" style="position:relative">
     <div class="cbox"><textarea id="${field}" data-in="draft" data-id="${t.id}" data-key-mod-enter="postComment" maxlength="${LIMITS.comment}" placeholder="${hint}" aria-label="${label}" rows="2" data-autosize>${esc(text)}</textarea>

@@ -4,7 +4,7 @@ import { LOGO, ic, wsLogo } from '../core/icons.js';
 import { routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, allTasks, canAddTo, canCreateProject, isAdmin, offered, pColor, proj, save, task } from '../core/store.js';
-import { FT, av, hl, stIcon } from '../ui/helpers.js';
+import { FT, av, fileType, fsize, hl, stIcon } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { go, render } from '../shell/render.js';
 import { sortTasks } from '../shell/view-engine.js';
@@ -148,11 +148,11 @@ export function paletteItems() {
     groups.push({
       name: 'Files',
       items: r.files.slice(0, lim).map(f => ({
-        icon: FT[f.type].i,
+        icon: FT[fileType(f.name)].i,
         name: f.name,
         sub: proj(f.project).name,
-        r: f.size,
-        run: () => openModal({ type: 'filePreview', file: f, tid: f.task }),
+        r: fsize(f.size),
+        run: () => openModal({ type: 'filePreview', id: f.id }),
       })),
     });
   if (sc === 'all' || sc === 'comments')

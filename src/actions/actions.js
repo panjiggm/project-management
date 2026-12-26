@@ -1,7 +1,7 @@
 /* =====================================================================
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
-import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
+import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { PR, PSTAT } from '../core/constants.js';
 import {
   D,
@@ -22,10 +22,10 @@ import {
   tasksOf,
   visibleProjects,
 } from '../core/store.js';
-import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { copy, mutate, refuse, toast, undoToast } from '../ui/toast.js';
 import { retryNow } from '../sync/save.js';
+import { sendFiles } from '../sync/uploads.js';
 import { TOO_LONG, flushText, typed } from '../sync/text.js';
 import { focusKey, fxSet, go, render } from '../shell/render.js';
 import { linkTo, pushAddress, replaceAddress } from '../shell/address.js';
@@ -73,7 +73,6 @@ export function addTask(values, command) {
     start: null,
     labels: [],
     subtasks: [],
-    attachments: [],
     deps: [],
     desc: '',
     estimate: null,
@@ -420,16 +419,17 @@ A.copyLink = el => {
   S.ui.pop = null;
   render();
   const d = el.dataset;
-  if (task(d.id)?.key === proj(task(d.id)?.project)?.key) {
+  const t = task(d.id);
+  if (t && t.key === proj(t.project)?.key) {
     toast('Still saving. Try again in a moment.', { kind: 'info' });
     return;
   }
-  const file = D().files.find(f => f.id === d.fid);
+  const file = D().files.find(f => f.id === d.id);
   const pid = d.pid || file?.project || d.id;
-  const path = task(d.id)
-    ? linkTo('task', { key: task(d.id).key })
+  const path = t
+    ? linkTo('task', { key: t.key })
     : proj(pid)
-      ? linkTo('project', { id: pid, tab: file ? 'files' : undefined })
+      ? linkTo('project', { id: pid, tab: file ? 'files' : undefined }) + (file ? `?file=${file.id}` : '')
       : linkTo('home');
   copy(location.origin + path);
 };
@@ -571,10 +571,6 @@ IN.form = el => {
 IN.formMore = el => {
   S.ui.form.more = el.checked;
 };
-IN.formFiles = el => {
-  [...el.files].forEach(f => S.ui.form.files.push({ name: f.name, size: fsize(f.size), type: fileType(f.name) }));
-  render();
-};
 KEY.formAddSub = el => {
   const v = el.value.trim();
   if (!v) return;
@@ -584,10 +580,6 @@ KEY.formAddSub = el => {
 };
 A.formRmSub = el => {
   S.ui.form.removed.push(...S.ui.form.subtasks.splice(+el.dataset.i, 1));
-  render();
-};
-A.formRmFile = el => {
-  S.ui.form.files.splice(+el.dataset.i, 1);
   render();
 };
 A.submitTask = () => {
@@ -603,7 +595,6 @@ A.submitTask = () => {
     return;
   }
   S.ui.errors = {};
-  const files = f.files.map(x => ({ id: uid('a'), name: x.name, type: x.type, size: x.size, by: D().me, at: Date.now() }));
   const base = {
     title,
     project: f.project,
@@ -631,16 +622,12 @@ A.submitTask = () => {
     updateTask(t.id, patch);
     for (const { id } of f.removed) if (t.subtasks.some(s => s.id === id)) removeSubtask(t.id, id);
     for (const { id, title, fresh } of f.subtasks) if (fresh) addSubtask(t.id, title, id);
-    if (files.length) mutate(() => t.attachments.push(...files));
+    sendFiles(f.files, { project: t.project, task: t.id });
     toast('Changes saved');
     return;
   }
   const t = createTask({ ...base, desc, subtasks: f.subtasks });
-  if (files.length)
-    mutate(() => {
-      t.attachments.push(...files);
-      files.forEach(x => D().files.unshift({ ...x, project: t.project, task: t.id }));
-    });
+  sendFiles(f.files, { project: t.project, task: t.id });
   if (f.more) {
     Object.assign(f, { title: '', desc: '', subtasks: [], removed: [], files: [] });
     render();
@@ -782,59 +769,6 @@ KEY.addSub = el => {
 A.expandRow = el => {
   S.ui.openTasks[el.dataset.id] = !S.ui.openTasks[el.dataset.id];
   render();
-};
-
-/* attachments */
-A.rmAttach = el => {
-  const t = task(el.dataset.id);
-  const f = t.attachments.find(a => a.id === el.dataset.aid);
-  mutate(() => {
-    t.attachments = t.attachments.filter(a => a.id !== el.dataset.aid);
-  });
-  toast(`Removed ${f.name}`);
-};
-A.filePreview = el => {
-  const t = task(el.dataset.tid);
-  const f = t.attachments.find(a => a.id === el.dataset.aid);
-  openModal({ type: 'filePreview', file: f, tid: t.id });
-};
-A.previewFile = el => {
-  const f = D().files.find(x => x.id === el.dataset.id);
-  S.ui.pop = null;
-  if (f) openModal({ type: 'filePreview', file: f, tid: f.task });
-};
-export function handleFiles(files, ctx) {
-  if (!files || !files.length) return;
-  S.ui.uploads = S.ui.uploads || [];
-  [...files].forEach(file => {
-    const up = { id: uid('u'), name: file.name, size: fsize(file.size), project: ctx.project, task: ctx.task, pct: 0 };
-    S.ui.uploads.push(up);
-    const iv = setInterval(() => {
-      up.pct = Math.min(100, up.pct + 9 + Math.round(Math.random() * 22));
-      const bar = document.getElementById('upbar-' + up.id),
-        pc = document.getElementById('upct-' + up.id);
-      if (bar) bar.style.setProperty('--p', up.pct / 100);
-      if (pc) pc.textContent = up.pct + '%';
-      if (up.pct >= 100) {
-        clearInterval(iv);
-        S.ui.uploads = S.ui.uploads.filter(x => x !== up);
-        const rec = { id: uid('f'), name: up.name, type: fileType(up.name), size: up.size, by: D().me, at: Date.now() };
-        D().files.unshift({ ...rec, project: up.project, task: up.task || null });
-        if (up.task) {
-          const t = task(up.task);
-          t.attachments.push(rec);
-        }
-        save();
-        render();
-        toast(`Uploaded ${up.name}`);
-      }
-    }, 220);
-  });
-  render();
-}
-IN.uploadFiles = el => {
-  handleFiles(el.files, { project: el.dataset.project, task: el.dataset.task });
-  el.value = '';
 };
 
 /* rich text description */
@@ -1323,55 +1257,6 @@ IN.fileSort = el => {
   S.ui.fileSort = el.value;
   render();
 };
-A.renameFile = el => {
-  const f = D().files.find(x => x.id === el.dataset.id);
-  S.ui.pop = null;
-  openModal({
-    type: 'prompt',
-    title: 'Rename file',
-    label: 'File name',
-    value: f.name,
-    run: v => {
-      if (v)
-        mutate(() => {
-          f.name = v;
-          f.type = fileType(v);
-        });
-    },
-  });
-};
-A.dupFile = el => {
-  const f = D().files.find(x => x.id === el.dataset.id);
-  S.ui.pop = null;
-  mutate(() => {
-    const i = D().files.indexOf(f);
-    D().files.splice(i + 1, 0, { ...f, id: uid('f'), name: f.name.replace(/(\.[^.]+)$/, ' copy$1'), at: Date.now(), by: D().me });
-  });
-  toast('File duplicated');
-};
-A.delFile = el => {
-  const f = D().files.find(x => x.id === el.dataset.id);
-  S.ui.pop = null;
-  confirmDlg({
-    title: 'Delete file?',
-    body: `<b>${esc(f.name)}</b> will be removed from the project${f.task ? ' and its task' : ''}.`,
-    ok: 'Delete file',
-    danger: true,
-    run: () => {
-      const t = f.task && task(f.task);
-      const attachments = t?.attachments;
-      mutate(() => {
-        D().files = D().files.filter(x => x !== f);
-        if (t) t.attachments = attachments.filter(a => a.name !== f.name);
-      });
-      undoToast(`Deleted ${f.name}`, () => {
-        D().files.unshift(f);
-        if (t) t.attachments = attachments;
-      });
-    },
-  });
-};
-
 /* search & palette */
 A.openPalette = () => {
   S.ui.palOpener = focusKey(document.activeElement);

@@ -1,5 +1,6 @@
 /* ---------- when data changes underneath the page ----------
    Another tab, device or person can delete what is open, selected or about to be clicked. */
+import { LOST_FILE } from '../core/constants.js';
 import { D, S, assignable, canSee, editableProjects, may, mem, proj, task, team } from '../core/store.js';
 import { editedElsewhere, forgetText } from '../sync/text.js';
 import { rescueDrafts } from '../ui/drafts.js';
@@ -9,16 +10,20 @@ import { render } from './render.js';
 
 const removed = new Set();
 const milestone = id => D().projects.some(p => p.milestones.some(m => m.id === id));
-const exists = id => Boolean(task(id) || proj(id) || D().savedViews.some(v => v.id === id) || milestone(id) || D().comments.some(c => c.id === id));
+const exists = id =>
+  Boolean(
+    task(id) || proj(id) || D().savedViews.some(v => v.id === id) || milestone(id) || D().comments.some(c => c.id === id) || D().files.some(f => f.id === id),
+  );
 /* Drawing can wait while someone types, so buttons of something deleted may still be on the page. */
 export const isGone = id => removed.has(id) && !exists(id);
 
-/* What a dialog is about, when that is gone: 'task', 'project', 'team' or 'milestone'. */
+/* What a dialog is about, when that is gone: 'task', 'project', 'file', 'team' or 'milestone'. */
 function goneFrom(m) {
   if (m.type === 'task') {
     if (m.edit) return !task(m.edit) && 'task';
     return !may(proj(S.ui.form.project), 'edit') && !editableProjects().length && 'project';
   }
+  if (m.type === 'filePreview') return !D().files.some(f => f.id === m.id) && 'file';
   if (m.type === 'team') return m.edit && !team(m.edit) && 'team';
   const project = { project: m.edit, milestone: m.project, saveView: m.pid, share: m.id }[m.type];
   if (project && !canSee(proj(project))) return 'project';
@@ -78,6 +83,7 @@ function moveForm() {
 const LOST = {
   task: 'That task was deleted or you no longer have access to it.',
   project: 'That project was deleted or you no longer have access to it.',
+  file: LOST_FILE,
   milestone: 'That milestone was deleted.',
   team: 'That team was deleted.',
 };

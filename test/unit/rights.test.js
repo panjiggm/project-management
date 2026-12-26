@@ -10,11 +10,12 @@ vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api
 vi.stubGlobal('window', globalThis);
 const { D, S, canComment, canEditTask, proj, task } = await import('../../src/core/store.js');
 const { A, BLUR, DBL, KEY, updateTasks } = await import('../../src/actions/actions.js');
-for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'sharing', 'comments', 'drag-drop', 'rights'])
+for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'sharing', 'comments', 'files', 'drag-drop', 'rights'])
   await import(`../../src/actions/${name}.js`);
 const { commands } = await import('../../src/overlays/palette.js');
 const { renderShell } = await import('../../src/shell/layout.js');
 const { drawerHtml } = await import('../../src/overlays/drawer.js');
+const { modalHtml } = await import('../../src/overlays/modals.js');
 const { popHtml } = await import('../../src/overlays/popovers.js');
 const { iso, TODAY } = await import('../../src/core/utils.js');
 
@@ -39,6 +40,8 @@ beforeEach(async () => {
   d.comments = [{ id: 'c1', task: 't1', by: 'm1', at: 1, text: 'Hi', mentions: [], re: { '👍': ['m2'] } }];
   d.notifs = [{ id: 'n1', type: 'comment', by: 'm2', task: 't1', project: 'p1', text: 'commented on', snippet: 'Hi', at: 1, read: false }];
   Object.assign(S.ui, { inboxCat: 'all', inboxUnread: false, notifFilter: 'all', mention: null });
+  d.files = ['t1', null].map((task, i) => ({ id: `f${i}`, project: 'p1', task, name: 'photo.png', size: 5, by: 'm2', at: 1 }));
+  Object.assign(S.ui, { fileView: 'grid' });
   S.views = {};
   S.prefs.name = 'Budi';
 });
@@ -64,6 +67,10 @@ const SCREENS = {
   'the overview of a project': () => tab('overview'),
   'an empty project': () => ((S.data.tasks = []), tab('list')),
   'an empty timeline': () => ((S.data.tasks = []), tab('timeline')),
+  'the files of a project': () => tab('files') + tab('files', { fileView: 'list' }),
+  'no files': () => ((S.data.files = []), tab('files') + drawerHtml(task('t1'))),
+  'the menu of a file': () => menu({ type: 'ctx', ctx: 'file', id: 'f0' }),
+  'a file': () => modalHtml({ type: 'filePreview', id: 'f0' }),
   'a saved view': () => tab('v:v1') + menu({ type: 'ctx', ctx: 'savedview', vid: 'v1' }),
   home: () => page('home'),
   'all tasks': () => page('tasks'),
@@ -86,6 +93,7 @@ const EDIT = [
   ...['bulk-status', 'bulk-assignee', 'bulk-priority'].map(p => `pop:${p}`),
   ...['toggleDone', 'editTask', 'dupTask', 'archiveTask', 'delTask', 'ctxStatus', 'ctxAssign', 'ctxPrio', 'ctxMove', 'bulkDelete', 'selRow', 'selAll'],
   ...['toggleSub', 'promoteSub', 'rmSub', 'startComposer', 'newTask', 'colAdd', 'colDoneAll', 'colArchive', 'colSortPrio', 'milestone'],
+  ...['in:uploadFiles', 'drop:files', 'renameFile', 'dupFile', 'delFile', 'detachFile'],
   ...['saveView', 'renameView', 'delView', 'restoreTask', 'purgeTask'],
   ...['drag:card', 'drag:row', 'drag:cal', 'bar', 'contenteditable', 'cmd', 'dbl:editTitle', 'dbl:editCell'],
   ...['blur:commitDrawerTitle', 'blur:commitSubTitle', 'enter:addSub', 'in:subNote'],
@@ -111,6 +119,7 @@ const READ = [
   ...['go', 'goTasks', 'goFilteredList', 'openProject', 'projUp', 'projDown', 'set', 'setViewMode', 'sortBy', 'toggleGroup', 'toggleCol', 'colCollapse'],
   ...['clearFilters', 'clearSel', 'calNav', 'tlToday', 'toggleSide', 'openMnav', 'toggleExpand', 'openPalette', 'skipToContent', 'closeMnav', 'back'],
   ...['ws', 'help', 'user', 'filter', 'sort', 'group', 'cols', 'daylist', 'create'].map(p => `pop:${p}`),
+  ...['previewFile', 'downloadFile', 'openFileTask', 'closeModal', 'in:fileQ', 'in:fileType', 'in:fileSort'],
   ...['delComment', 'selNotif', 'openNotif', 'toggleRead', 'markAllRead', 'toggleUnreadOnly'],
   ...['drag:proj', 'in:viewQ', 'in:tlGroup', 'in:projQ', 'in:projStatus', 'in:projSort', 'in:setPref', 'in:prefSel', 'in:prefToggle', 'noop'],
 ];
@@ -124,6 +133,7 @@ function offers(html) {
     if (a) found.add(a === 'pop' ? `pop:${at('data-pop')}` : a);
     for (const kind of ['card', 'row', 'cal', 'proj']) if (at(`data-drag-${kind}`) && at('draggable') === 'true') found.add(`drag:${kind}`);
     if (at('data-bar')) found.add('bar');
+    if (at('data-dropzone') || at('data-dropzone-task')) found.add('drop:files');
     if (at('contenteditable') === 'true') found.add('contenteditable');
     if (at('data-cmd')) found.add('cmd');
     for (const [attr, name] of Object.entries({ 'data-dbl': 'dbl', 'data-blur': 'blur', 'data-key-enter': 'enter', 'data-in': 'in' }))

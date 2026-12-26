@@ -2,10 +2,12 @@
 import { $, $$, addD, diffD, fmtDate, iso, parse } from '../core/utils.js';
 import { PR, ST } from '../core/constants.js';
 import { D, S, canEditTask, may, proj, save, task } from '../core/store.js';
+import { sendFiles } from '../sync/uploads.js';
 import { refuse, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
-import { handleFiles, orderProjects, updateTask } from './actions.js';
+import { orderProjects, updateTask } from './actions.js';
+import { addToForm } from './files.js';
 
 export let DRAG = null;
 export function clearDropMarks() {
@@ -48,12 +50,15 @@ document.addEventListener('dragend', () => {
   DRAG = null;
   clearDropMarks();
 });
+const FILE_ZONES = '[data-dropzone],[data-dropzone-task],[data-dropzone-form],.drawer';
 document.addEventListener('dragover', e => {
   const hasFiles = e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   if (hasFiles) {
-    const dz = e.target.closest?.('[data-dropzone],[data-dropzone-task],.drawer');
+    // Anywhere else the browser would leave the app to open the file.
+    e.preventDefault();
+    const dz = e.target.closest?.(FILE_ZONES);
+    e.dataTransfer.dropEffect = dz ? 'copy' : 'none';
     if (dz) {
-      e.preventDefault();
       $$('.dropzone.over').forEach(x => x !== dz && x.classList.remove('over'));
       dz.classList?.add('over');
     }
@@ -117,15 +122,15 @@ document.addEventListener('dragleave', e => {
 document.addEventListener('drop', e => {
   const files = e.dataTransfer?.files;
   if (files && files.length && !DRAG) {
-    const dz = e.target.closest?.('[data-dropzone],[data-dropzone-task],.drawer');
-    if (!dz) return;
     e.preventDefault();
     clearDropMarks();
-    if (dz.dataset.dropzone) handleFiles(files, { project: dz.dataset.dropzone });
-    else {
-      const t = task(dz.dataset.dropzoneTask || S.ui.drawer);
-      if (t) handleFiles(files, { project: t.project, task: t.id });
-    }
+    const dz = e.target.closest?.(FILE_ZONES);
+    if (!dz) return;
+    if (dz.dataset.dropzoneForm) return addToForm(files);
+    const t = !dz.dataset.dropzone && task(S.ui.drawer);
+    const project = dz.dataset.dropzone || t?.project;
+    if (!may(proj(project), 'edit')) return refuse();
+    sendFiles(files, { project, task: t?.id });
     return;
   }
   if (!DRAG) return;

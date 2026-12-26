@@ -102,7 +102,6 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
     await expect(page.locator('.side'), path).toBeVisible();
     await expect(page.getByText('Page not found'), path).toHaveCount(0);
     await expect(page.getByText('Something went wrong'), path).toHaveCount(0);
-    await expect(page.locator('[data-tab=files],[data-in=uploadFiles]'), path).toHaveCount(0);
   }
 });
 

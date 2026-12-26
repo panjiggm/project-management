@@ -38,6 +38,9 @@ guard(A, ['submitTask'], () => {
   return edit ? onTask(edit) : onProject(S.ui.form.project, 'edit');
 });
 
+guard(IN, ['uploadFiles'], el => onProject(el.dataset.project, 'edit'));
+guard(A, ['renameFile', 'detachFile', 'dupFile', 'delFile'], el => onProject(S.data.files.find(f => f.id === el.dataset.id)?.project, 'edit'));
+
 guard(A, ['milestone'], el => onProject(el.dataset.project, 'edit'));
 guard(A, ['saveMilestone', 'delMilestone'], () => onProject(S.ui.modals.at(-1).project, 'edit'));
 guard(A, ['saveView'], el => onProject(el.dataset.id, 'edit'));

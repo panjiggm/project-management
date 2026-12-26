@@ -204,7 +204,6 @@ export function shapeTasks(membership, order, visible, [rows, labels, deps, subt
       start: t.start,
       labels: labelsOf(t.id).map(l => l.label),
       subtasks: subtasksOf(t.id).map(s => ({ id: s.id, title: s.title, done: s.done, note: s.note, assignee: s.assigneeId, due: s.due })),
-      attachments: [],
       deps: depsOf(t.id).map(d => d.dependsOnId),
       desc: t.description,
       estimate: t.estimate,

@@ -140,7 +140,6 @@ it('returns a project and a task in the shape the pages use', async () => {
     due: '2026-12-30',
     start: null,
     labels: ['qa', 'bug'],
-    attachments: [],
     deps: [first],
     desc: '',
     estimate: null,

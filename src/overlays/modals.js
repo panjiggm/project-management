@@ -1,11 +1,12 @@
 /* ---------------- MODALS ---------------- */
-import { partReady, routeReady } from '../core/features.js';
+import { routeReady } from '../core/features.js';
 import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PICONS } from '../core/constants.js';
 import { D, S, canSee, may, mem, offered, pColor, proj, task, teamsList } from '../core/store.js';
-import { FT, av, filePrev, lbl, prPill, stPill } from '../ui/helpers.js';
+import { FT, av, fileIcon, filePrev, fileType, fileUrl, fsize, lbl, prPill, stPill } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
+import { cleanName, previewType } from '../../shared/files.js';
 import { LIMITS } from '../../shared/limits.js';
 import { LEVELS } from '../../shared/perms.js';
 import { TEMPLATES } from '../../shared/templates.js';
@@ -98,13 +99,9 @@ export function taskModal(m, H) {
     <div class="field"><span class="label">Subtasks</span>
       ${f.subtasks.map((s, i) => `<div class="subt" style="padding:0 4px">${ic('circle', 13)}<span class="s">${esc(s.title)}</span><button type="button" class="ibtn ibtn-xs x" style="opacity:1" data-a="formRmSub" data-i="${i}" aria-label="Remove">${ic('x', 12)}</button></div>`).join('')}
       <div class="inwrap">${ic('plus', 14)}<input class="input" id="f-sub" maxlength="${LIMITS.title}" data-key-enter="formAddSub" placeholder="Add a subtask and press Enter"></div></div>
-    ${
-      partReady('files')
-        ? `<div class="field"><span class="label">Attachments</span>
-      ${f.files.length ? `<div class="col" style="gap:4px">${f.files.map((x, i) => `<div class="upl" style="padding:6px 10px"><span class="ftype" style="--c:${FT[x.type].c};width:22px;height:22px">${ic(FT[x.type].i, 12)}</span><span class="grow trunc">${esc(x.name)}</span><span class="faint" style="font-size:11.5px">${esc(x.size)}</span><button type="button" class="ibtn ibtn-xs" data-a="formRmFile" data-i="${i}" aria-label="Remove">${ic('x', 12)}</button></div>`).join('')}</div>` : ''}
-      <label class="dropzone" style="padding:10px">${ic('paperclip', 14)}<span>Attach files</span><input type="file" multiple hidden data-in="formFiles"></label></div>`
-        : ''
-    }
+    <div class="field"><span class="label">Attachments</span>
+      ${f.files.length ? `<div class="col" style="gap:4px">${f.files.map((x, i) => `<div class="upl" style="padding:6px 10px">${fileIcon(cleanName(x.name), 12)}<span class="grow trunc">${esc(cleanName(x.name))}</span><span class="faint" style="font-size:11.5px">${fsize(x.size)}</span><button type="button" class="ibtn ibtn-xs" data-a="formRmFile" data-i="${i}" aria-label="Remove ${esc(cleanName(x.name))}">${ic('x', 12)}</button></div>`).join('')}</div>` : ''}
+      <label class="dropzone" data-dropzone-form="1" style="padding:10px">${ic('paperclip', 14)}<span>Attach files</span><input type="file" multiple hidden data-in="formFiles"></label></div>
   </form>
   <div class="modal-f">${m.edit ? '' : `<label class="row" style="gap:8px;font-size:12.5px;color:var(--text-2);cursor:pointer"><input type="checkbox" class="toggle" id="f-more" data-in="formMore" ${f.more ? 'checked' : ''}>Create more</label>`}<span class="sp"></span>
     <span class="faint hide-m" style="font-size:11.5px"><kbd>${MOD}</kbd> <kbd>↵</kbd></span>
@@ -275,7 +272,7 @@ const SHORTCUTS = [
   ],
 ];
 export const readyShortcuts = () =>
-  SHORTCUTS.map(([group, list]) => [group, list.filter(([, , needs]) => !needs || routeReady(needs) || partReady(needs))]).filter(([, list]) => list.length);
+  SHORTCUTS.map(([group, list]) => [group, list.filter(([, , needs]) => !needs || routeReady(needs))]).filter(([, list]) => list.length);
 export function shortcutsModal(H) {
   return `${H('Keyboard shortcuts')}<div class="modal-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px">${readyShortcuts()
     .map(
@@ -284,11 +281,16 @@ export function shortcutsModal(H) {
     )
     .join('')}</div>`;
 }
-export function filePreviewModal(m, H) {
-  const f = m.file;
-  const t = FT[f.type] || FT.other;
-  return `${H(esc(f.name), `${t.n} · ${esc(f.size)} · Uploaded by ${esc(mem(f.by)?.name || 'you')} ${ago(f.at)}`)}
-  <div class="modal-b"><div style="border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden">${filePrev(f).replace('class="fprev"', 'class="fprev" style="aspect-ratio:16/9"')}</div>
-  ${m.tid ? `<div class="row faint" style="font-size:12.5px">${ic('link', 13)}Attached to <button class="link" data-a="openTask" data-id="${m.tid}">${esc(task(m.tid)?.title)}</button></div>` : ''}</div>
-  <div class="modal-f"><button class="btn btn-secondary" data-a="copyLink" data-fid="${f.id}">${ic('link', 14)}Copy link</button><span class="sp"></span><button class="btn btn-primary" data-a="closeModal">Close</button></div>`;
+/* id: of the file. When it is gone, the dialog closes (src/shell/tidy.js). */
+export function filePreviewModal({ id }, H) {
+  const f = D().files.find(f => f.id === id);
+  if (!f) return H('File');
+  const on = task(f.task);
+  const link = (label, icon, href, more, cls = 'btn-secondary') => `<a class="btn ${cls}" href="${href}" ${more}>${ic(icon, 14)}${label}</a>`;
+  return `${H(esc(f.name), `${FT[fileType(f.name)].n} · ${fsize(f.size)} · Uploaded by ${esc(mem(f.by)?.name ?? 'someone')} ${ago(f.at)}`)}
+  <div class="modal-b"><div style="border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden">${filePrev(f, { full: true })}</div>
+  ${on ? `<div class="row faint" style="font-size:12.5px">${ic('link', 13)}Attached to <button class="link" data-a="openFileTask" data-id="${on.id}">${esc(on.title)}</button></div>` : ''}</div>
+  <div class="modal-f"><button class="btn btn-secondary" data-a="copyLink" data-id="${f.id}">${ic('link', 14)}Copy link</button><span class="sp"></span>
+    ${previewType(f.name) === 'application/pdf' ? link('Open in new tab', 'external-link', fileUrl(f), 'target="_blank" rel="noopener"') : ''}
+    ${link('Download', 'download', fileUrl(f, { download: true }), 'download', 'btn-primary')}</div>`;
 }

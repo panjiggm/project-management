@@ -1,5 +1,7 @@
 /* The sample workspace the prototype shipped with. Only tests use it, as the reference for the shape of S.data. */
-import { dOff, minsAgo, uid } from '../../src/core/utils.js';
+import { dOff, minsAgo } from '../../src/core/utils.js';
+
+const uid = p => p + Math.random().toString(36).slice(2, 8);
 
 export function seed() {
   const members = [
@@ -254,7 +256,6 @@ export function seed() {
           start: due == null ? null : dOff(due - (x.len || 4)),
           labels,
           subtasks: [],
-          attachments: [],
           deps: [],
           desc: '',
           estimate: x.est || null,
@@ -281,10 +282,6 @@ export function seed() {
       { id: 's2', title: 'Tablet layout', done: true },
       { id: 's3', title: 'Mobile layout', done: true },
       { id: 's4', title: 'Annotate interactions', done: false },
-    ],
-    attachments: [
-      { id: 'a1', name: 'homepage-wireframes-v3.fig', type: 'fig', size: '4.2 MB', by: 'm2', at: minsAgo(300) },
-      { id: 'a2', name: 'nav-audit-findings.pdf', type: 'pdf', size: '860 KB', by: 'm2', at: minsAgo(8000) },
     ],
   });
   t('p1', 'Finalize navigation', 'progress', 'm3', 'high', 0, ['design', 'frontend'], {
@@ -474,18 +471,18 @@ export function seed() {
     { id: 'n10', type: 'update', by: null, task: 't28', text: 'is due today', snippet: 'Triage beta tester feedback', at: minsAgo(20), read: false },
   ];
   const files = [
-    { id: 'f1', project: 'p1', name: 'homepage-wireframes-v3.fig', type: 'fig', size: '4.2 MB', by: 'm2', at: minsAgo(300), task: 't3' },
-    { id: 'f2', project: 'p1', name: 'nav-audit-findings.pdf', type: 'pdf', size: '860 KB', by: 'm2', at: minsAgo(8000), task: 't3' },
-    { id: 'f3', project: 'p1', name: 'brand-photography-set.zip', type: 'zip', size: '128 MB', by: 'm4', at: minsAgo(3000) },
-    { id: 'f4', project: 'p1', name: 'hero-exploration.png', type: 'img', size: '2.1 MB', by: 'm4', at: minsAgo(1400) },
-    { id: 'f5', project: 'p1', name: 'content-inventory.xlsx', type: 'sheet', size: '310 KB', by: 'm5', at: minsAgo(9000) },
-    { id: 'f6', project: 'p1', name: 'sitemap-v2.pdf', type: 'pdf', size: '540 KB', by: 'm1', at: minsAgo(12000) },
-    { id: 'f7', project: 'p1', name: 'interview-notes.docx', type: 'doc', size: '96 KB', by: 'm1', at: minsAgo(20000) },
-    { id: 'f8', project: 'p1', name: 'analytics-events.json', type: 'code', size: '12 KB', by: 'm6', at: minsAgo(700) },
-    { id: 'f9', project: 'p2', name: 'onboarding-flow.fig', type: 'fig', size: '6.8 MB', by: 'm4', at: minsAgo(500) },
-    { id: 'f10', project: 'p2', name: 'beta-feedback.xlsx', type: 'sheet', size: '220 KB', by: 'm1', at: minsAgo(900) },
-    { id: 'f11', project: 'p3', name: 'campaign-brief.pdf', type: 'pdf', size: '1.1 MB', by: 'm5', at: minsAgo(4000) },
-    { id: 'f12', project: 'p4', name: 'launch-plan.docx', type: 'doc', size: '180 KB', by: 'm1', at: minsAgo(6000) },
+    { id: 'f1', project: 'p1', name: 'homepage-wireframes-v3.fig', size: 4404019, by: 'm2', at: minsAgo(300), task: 't3' },
+    { id: 'f2', project: 'p1', name: 'nav-audit-findings.pdf', size: 880640, by: 'm2', at: minsAgo(8000), task: 't3' },
+    { id: 'f3', project: 'p1', name: 'brand-photography-set.zip', size: 134217728, by: 'm4', at: minsAgo(3000) },
+    { id: 'f4', project: 'p1', name: 'hero-exploration.png', size: 2202009, by: 'm4', at: minsAgo(1400) },
+    { id: 'f5', project: 'p1', name: 'content-inventory.xlsx', size: 317440, by: 'm5', at: minsAgo(9000) },
+    { id: 'f6', project: 'p1', name: 'sitemap-v2.pdf', size: 552960, by: 'm1', at: minsAgo(12000) },
+    { id: 'f7', project: 'p1', name: 'interview-notes.docx', size: 98304, by: 'm1', at: minsAgo(20000) },
+    { id: 'f8', project: 'p1', name: 'analytics-events.json', size: 12288, by: 'm6', at: minsAgo(700) },
+    { id: 'f9', project: 'p2', name: 'onboarding-flow.fig', size: 7130316, by: 'm4', at: minsAgo(500) },
+    { id: 'f10', project: 'p2', name: 'beta-feedback.xlsx', size: 225280, by: 'm1', at: minsAgo(900) },
+    { id: 'f11', project: 'p3', name: 'campaign-brief.pdf', size: 1153433, by: 'm5', at: minsAgo(4000) },
+    { id: 'f12', project: 'p4', name: 'launch-plan.docx', size: 184320, by: 'm1', at: minsAgo(6000) },
   ];
   const events = [
     { id: 'e1', title: 'Design review', date: dOff(1), time: '10:00', project: 'p1' },

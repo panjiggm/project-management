@@ -8,6 +8,8 @@ const api = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/api.js', async load => ({ ...(await load()), api }));
 const watch = vi.hoisted(() => vi.fn());
 vi.mock('../../src/sync/live.js', () => ({ live: { watch } }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('../../src/ui/toast.js', () => ({ toast }));
 const rescueDrafts = vi.hoisted(() => vi.fn());
 vi.mock('../../src/ui/drafts.js', () => ({ rescueDrafts }));
 vi.mock('../../src/shell/skeletons.js', () => ({ skeleton: () => '' }));
@@ -27,7 +29,12 @@ const address = () => location.pathname + location.search;
 const go = path => Object.assign(location, { pathname: path.split('?')[0], search: path.includes('?') ? path.slice(path.indexOf('?')) : '' });
 /* What loading a workspace leaves behind. */
 const signedIn = slug => {
-  S.data = { ws: { url: slug ?? 'kopi' }, projects: [{ id: 'p9', key: 'WEB' }], tasks: [{ id: 't1', key: 'WEB-3', oldKeys: ['APP-7'], project: 'p9' }] };
+  S.data = {
+    ws: { url: slug ?? 'kopi' },
+    projects: [{ id: 'p9', key: 'WEB' }],
+    tasks: [{ id: 't1', key: 'WEB-3', oldKeys: ['APP-7'], project: 'p9' }],
+    files: [{ id: 'f1', project: 'p9' }],
+  };
   return 'ready';
 };
 
@@ -37,7 +44,7 @@ beforeEach(() => {
   S.email = null;
   S.ui.af = { email: '', name: '' };
   Object.assign(S, { data: null });
-  Object.assign(S.ui, { auth: null, route: null, params: {}, boot: 'loading', errors: {}, notice: null, linkFailed: false });
+  Object.assign(S.ui, { modals: [], auth: null, route: null, params: {}, boot: 'loading', errors: {}, notice: null, linkFailed: false });
   S.prefs.home = 'home';
   vi.stubGlobal('history', {
     state: null,
@@ -302,4 +309,28 @@ it('loads an invitation again when someone goes back to it', () => {
   api.mockResolvedValue(PREVIEW);
   openAddress();
   expect(loadSession).toHaveBeenCalled();
+});
+
+it.each(['/kopi/project/WEB/files?file=f1', '/kopi/project/OLD/files?file=f1', '/login?next=%2Fkopi%2Fproject%2FWEB%2Ffiles%3Ffile%3Df1'])(
+  'opens the file in the link %s',
+  async path => {
+    visit(path);
+    loadSession.mockImplementation(async slug => signedIn(slug));
+    await start();
+    expect(S.ui).toMatchObject({ route: 'project', params: { id: 'p9', tab: 'files' }, modals: [{ type: 'filePreview', id: 'f1' }] });
+    expect(pages).toEqual(['/kopi/project/WEB/files']);
+  },
+);
+it('shows the project when the file in the link is gone, and says so', async () => {
+  visit('/kopi/project/WEB/files?file=f2');
+  loadSession.mockImplementation(async slug => signedIn(slug));
+  await start();
+  expect(S.ui).toMatchObject({ route: 'project', params: { id: 'p9', tab: 'files' }, modals: [] });
+  expect(toast).toHaveBeenCalledWith('That file was deleted or you no longer have access to it.', { kind: 'info' });
+});
+it('remembers the file in the link while someone signs in', async () => {
+  visit('/kopi/project/WEB/files?file=f1');
+  loadSession.mockResolvedValue('guest');
+  await start();
+  expect(address()).toBe('/login?next=%2Fkopi%2Fproject%2FWEB%2Ffiles%3Ffile%3Df1');
 });

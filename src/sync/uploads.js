@@ -2,6 +2,7 @@
    A few at a time, next to the queue of changes. Lives until the tab closes: the browser doesn't keep files for a page. */
 import { cleanName } from '../../shared/files.js';
 import { LIMITS } from '../../shared/limits.js';
+import { D } from '../core/store.js';
 import { ApiFailure, upload } from './api.js';
 import { heard, isUpTo, settled } from './save.js';
 
@@ -167,6 +168,8 @@ export const uploads = createUploads({
   onDone: ({ slug, seq }) => heard(seq, slug),
   onExpired: () => page.expired(),
 });
+/* To the open workspace. */
+export const sendFiles = (files, { project, task = null }) => uploads.add([...files], { slug: D().ws.url, project, task });
 export const dropArrived = () => uploads.dropArrived(({ slug, seq }) => isUpTo(seq, slug));
 
 /* Files belong to one person. When that person signs in again they are sent after all. */

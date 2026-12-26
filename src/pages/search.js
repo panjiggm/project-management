@@ -1,35 +1,32 @@
 /* ---------- SEARCH RESULTS ---------- */
 import { ago, esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
 import { D, S, allTasks, canSee, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
-import { FT, av, empty, hl, pIcon, pStatus, stIcon } from '../ui/helpers.js';
+import { av, empty, fileIcon, fsize, hl, pIcon, pStatus, stIcon } from '../ui/helpers.js';
 
 export function searchAll(q) {
   q = (q || '').trim().toLowerCase();
   if (!q) return { tasks: [], projects: [], people: [], files: [], comments: [] };
-  const only = (part, list) => (partReady(part) ? list() : []);
   const has = s => (s || '').toLowerCase().includes(q);
   return {
     tasks: allTasks()
       .filter(t => has(t.title) || has(t.key) || has(t.desc.replace(/<[^>]+>/g, '')))
       .slice(0, 30),
     projects: visibleProjects().filter(p => has(p.name) || has(p.desc)),
-    people: only('members', () => D().members.filter(m => has(m.name) || has(m.email) || has(m.title))),
-    files: only('files', () => D().files.filter(f => has(f.name) && canSee(proj(f.project)))),
-    comments: only('comments', () => D().comments.filter(c => has(c.text) && task(c.task) && canSee(proj(task(c.task).project)))),
+    people: D().members.filter(m => has(m.name) || has(m.email) || has(m.title)),
+    files: D().files.filter(f => has(f.name) && canSee(proj(f.project))),
+    comments: D().comments.filter(c => has(c.text) && task(c.task) && canSee(proj(task(c.task).project))),
   };
 }
 /* The categories to search in: name, label, icon. */
-export const searchCats = () =>
-  [
-    ['all', 'All', 'layers'],
-    ['tasks', 'Tasks', 'circle-check'],
-    ['projects', 'Projects', 'folder'],
-    ['people', 'People', 'users', 'members'],
-    ['files', 'Files', 'paperclip', 'files'],
-    ['comments', 'Comments', 'message-square', 'comments'],
-  ].filter(([, , , part]) => !part || partReady(part));
+export const searchCats = () => [
+  ['all', 'All', 'layers'],
+  ['tasks', 'Tasks', 'circle-check'],
+  ['projects', 'Projects', 'folder'],
+  ['people', 'People', 'users'],
+  ['files', 'Files', 'paperclip'],
+  ['comments', 'Comments', 'message-square'],
+];
 export function pageSearch() {
   const q = S.ui.searchQ;
   const r = searchAll(q);
@@ -89,7 +86,7 @@ export function pageSearch() {
               r.files
                 .map(
                   f =>
-                    `<div class="mini" data-a="go" data-r="project" data-id="${f.project}" data-tab="files"><span class="ftype" style="--c:${FT[f.type].c}">${ic(FT[f.type].i, 14)}</span><span class="tt">${hl(f.name, q)}</span><span class="faint" style="font-size:12px">${esc(f.size)} · ${esc(proj(f.project).name)}</span></div>`,
+                    `<div class="mini" data-a="previewFile" data-id="${f.id}">${fileIcon(f.name)}<span class="tt">${hl(f.name, q)}</span><span class="faint" style="font-size:12px">${fsize(f.size)} · ${esc(proj(f.project).name)}</span></div>`,
                 )
                 .join(''),
             ) +

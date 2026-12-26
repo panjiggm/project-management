@@ -1,6 +1,8 @@
 /* ---------- starting the app, and what shows until it has data ---------- */
+import { LOST_FILE } from '../core/constants.js';
 import { routeReady } from '../core/features.js';
-import { D, S } from '../core/store.js';
+import { D, S, canSee, proj } from '../core/store.js';
+import { toast } from '../ui/toast.js';
 import { page404, stateFailed } from '../pages/errors.js';
 import { acceptInvite, googleProblem, previewInvite } from '../sync/account.js';
 import { rescueDrafts } from '../ui/drafts.js';
@@ -22,6 +24,15 @@ async function loadInvite(token) {
   }
 }
 
+/* A link to a file opens it on top of the files of its project, also after it moved to another one. */
+function openLinkedFile(id) {
+  const f = D().files.find(f => f.id === id);
+  if (f) {
+    Object.assign(S.ui, { route: 'project', params: { id: f.project, tab: 'files' }, modals: [{ type: 'filePreview', id }] });
+    replaceAddress(linkTo('project', S.ui.params));
+  } else if (S.ui.route === 'project' && canSee(proj(S.ui.params.id))) toast(LOST_FILE, { kind: 'info' });
+}
+
 let newest = 0;
 /* Loads the session and shows what the address asks for: a page, onboarding, sign-in, or an error page. */
 export async function start() {
@@ -33,6 +44,7 @@ export async function start() {
   const next = here.auth && !['onboarding', 'invite'].includes(here.auth) ? nextPath() : null;
   const path = next?.split(/[?#]/)[0] ?? location.pathname;
   const target = next ? parsePath(path) : here;
+  const file = new URLSearchParams(next ? next.split('#')[0].split('?')[1] : location.search).get('file');
   const result = await loadSession(target.slug);
   if (result === 'stale') return result;
   live.watch(D()?.ws.url ?? null);
@@ -79,6 +91,7 @@ export async function start() {
     const { route, params, drawer = null } = pageAt(target.slug ? target : { route: routeReady(S.prefs.home) ? S.prefs.home : 'home', params: {} });
     Object.assign(S.ui, { route, params, drawer, drawerFull: !!drawer && S.prefs.openTasks === 'full' });
     replaceAddress(target.slug ? path : linkTo(route, params));
+    if (file) openLinkedFile(file);
   } else if (result === 'guest') {
     let screen = here.auth && here.auth !== 'onboarding' ? here.auth : 'login';
     if (screen === 'verify' && failed) S.ui.linkFailed = true;
@@ -87,7 +100,7 @@ export async function start() {
       S.ui.notice = 'verified';
     } else if (failed) S.ui.errors = { form: googleProblem(failed) };
     S.ui.auth = screen;
-    replaceAddress(loginPath(screen, here.slug ? path : next));
+    replaceAddress(loginPath(screen, here.slug ? path + (file ? `?file=${encodeURIComponent(file)}` : '') : next));
   }
   render();
   return result;

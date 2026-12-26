@@ -2,15 +2,14 @@
 import { LIMITS } from '../../shared/limits.js';
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { partReady } from '../core/features.js';
 import { PR, STATUSES } from '../core/constants.js';
-import { S, canAddTo, canEditTask, commentsOf, pColor, proj } from '../core/store.js';
+import { S, canAddTo, canEditTask, commentsOf, filesOf, pColor, proj } from '../core/store.js';
 import { av, dueHtml, lbl, prIcon, progBar, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 
 export function kcard(t, opt = {}) {
   const cc = commentsOf(t.id).length;
-  const ac = partReady('files') ? t.attachments.length : 0;
+  const ac = filesOf(t.id).length;
   const sd = t.subtasks.filter(s => s.done).length;
   const p = proj(t.project);
   const can = canEditTask(t);

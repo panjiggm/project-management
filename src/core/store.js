@@ -157,6 +157,10 @@ export const commentsOf = tid =>
   D()
     .comments.filter(c => c.task === tid)
     .sort((a, b) => a.at - b.at);
+export const filesOf = tid =>
+  D()
+    .files.filter(f => f.task === tid)
+    .sort((a, b) => a.at - b.at);
 /* Notifications, the newest first. The server sends everything that changed at once, but one about a task that isn't here has nothing to open. */
 export const inbox = () =>
   D()
