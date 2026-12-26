@@ -47,6 +47,7 @@ import './actions/actions.js';
 import './actions/events.js';
 import './actions/keyboard.js';
 import './actions/drag-drop.js';
+import './actions/milestones.js';
 import './shell/boot.js';
 import './features/teams.js';
 import './features/subtasks.js';

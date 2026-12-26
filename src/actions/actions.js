@@ -29,7 +29,7 @@ export const A = {},
 export const newId = () => crypto.randomUUID();
 
 /* The part of a patch that is different from what something has now. */
-const change = (item, patch) => Object.fromEntries(Object.entries(patch).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(item[k])));
+export const change = (item, patch) => Object.fromEntries(Object.entries(patch).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(item[k])));
 
 /* ---------- task mutations ---------- */
 /* One command holds a limited number of tasks, so a longer list becomes several. */

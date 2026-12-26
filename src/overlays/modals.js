@@ -54,6 +54,8 @@ export function modalHtml(m) {
       return wrap('', teamModal(m, H));
     case 'filePreview':
       return wrap('lg', filePreviewModal(m, H));
+    case 'milestone':
+      return wrap('sm', milestoneModal(m, H));
     case 'saveView':
       return wrap(
         'sm',
@@ -61,6 +63,15 @@ export function modalHtml(m) {
       );
   }
   return '';
+}
+function milestoneModal(m, H) {
+  const { msName, msDate } = S.ui.errors;
+  const field = (id, label, error, attrs) =>
+    `<div class="field"><label class="label" for="${id}">${label}</label><input class="input ${error ? 'is-error' : ''}" id="${id}" ${attrs} aria-invalid="${!!error}" aria-describedby="${id}-err">${error ? `<span class="err" id="${id}-err">${ic('circle-alert', 12)}${error}</span>` : ''}</div>`;
+  return `${H(m.id ? 'Edit milestone' : 'New milestone')}<form class="modal-b" data-submit="saveMilestone" novalidate>
+    ${field('ms-name', 'Name', msName, `value="${esc(m.name)}" maxlength="${LIMITS.name}" placeholder="e.g. Public beta" autofocus`)}
+    ${field('ms-date', 'Date', msDate, `type="date" value="${esc(m.date)}"`)}
+  </form><div class="modal-f">${m.id ? '<button class="btn btn-danger-ghost" data-a="delMilestone">Delete</button>' : ''}<span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="saveMilestone">${m.id ? 'Save changes' : 'Add milestone'}</button></div>`;
 }
 export function formChip(pop, html, label) {
   return `<button class="pillbtn bordered" data-a="pop" data-pop="${pop}" data-id="__form" ${pop === 'date' ? `data-field="${label}"` : ''} aria-label="${esc(label)}">${html}</button>`;

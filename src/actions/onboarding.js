@@ -1,20 +1,23 @@
 /* =====================================================================
    ACTIONS: creating a workspace, for new and existing people
    ===================================================================== */
+import { TEMPLATES } from '../../shared/templates.js';
 import { slugProblem, toSlug } from '../../shared/slug.js';
-import { $ } from '../core/utils.js';
+import { $, dOff } from '../core/utils.js';
 import { S, save } from '../core/store.js';
 import { pushAddress, setAuth } from '../shell/address.js';
 import { start } from '../shell/boot.js';
 import { go, render } from '../shell/render.js';
+import { api } from '../sync/api.js';
 import { flushPrefs } from '../sync/prefs.js';
 import { createWorkspace } from '../sync/session.js';
 import { toast } from '../ui/toast.js';
-import { A, IN } from './actions.js';
+import { A, IN, newId } from './actions.js';
 import { send, showErrors } from './auth.js';
 
 const COLORS = ['#5A67D8', '#23918A', '#C54B78', '#2F2E2A'];
 const VIEW_FOR = { marketing: 'timeline', personal: 'list' };
+const TEMPLATE_FOR = { product: 'product', design: 'design', marketing: 'mkt', engineering: 'software', personal: 'personal', other: 'blank' };
 const TAB_OF = { kanban: 'board', list: 'list', timeline: 'timeline', table: 'table' };
 
 function reset(step) {
@@ -70,12 +73,14 @@ A.onbCreate = async () => {
   const o = S.ui.onbData;
   const first = !S.data;
   const color = COLORS[(S.data?.workspaces.length ?? 0) % COLORS.length];
-  const created = await send('onb-next', () =>
-    createWorkspace({ name: o.ws.trim(), slug: o.url, color }).catch(err => {
+  const created = await send('onb-next', async () => {
+    try {
+      o.me = (await createWorkspace({ name: o.ws.trim(), slug: o.url, color })).workspace.memberId;
+    } catch (err) {
       if (err.code === 'SLUG_TAKEN') S.ui.onb = 1;
       throw err;
-    }),
-  );
+    }
+  });
   if (!created) return;
   if (first || o.teamPicked) {
     S.prefs.defaultTab = TAB_OF[o.team];
@@ -83,7 +88,30 @@ A.onbCreate = async () => {
   }
   // From here on a refresh opens the new workspace.
   pushAddress(`/${o.url}`);
+  // The ids stay the same when it is sent again, so there is never a second project.
+  Object.assign(o, { project: '', tmpl: TEMPLATE_FOR[o.use], projectId: newId(), commandId: newId() });
   showStep(3);
+};
+IN.onbProject = el => (S.ui.onbData.project = el.value);
+A.onbSkip = () => showStep(4);
+A.onbProject = async () => {
+  const o = S.ui.onbData;
+  const name = o.project.trim();
+  if (!name) return showErrors({ project: 'Give the project a name' });
+  const { id: template, icon } = TEMPLATES.find(t => t.id === o.tmpl);
+  const payload = {
+    id: o.projectId,
+    name,
+    desc: '',
+    icon: icon === 'file' ? 'folder' : icon,
+    color: 'indigo',
+    lead: o.me,
+    start: dOff(0),
+    due: dOff(30),
+    template,
+  };
+  const body = { id: o.commandId, type: 'project.create', payload };
+  if (await send('onb-next', () => api(`/api/w/${o.url}/commands`, { method: 'POST', body }))) showStep(4);
 };
 A.onbOpen = async () => {
   const name = S.ui.onbData.ws.trim();

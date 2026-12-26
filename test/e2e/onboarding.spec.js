@@ -2,6 +2,8 @@ import { createWorkspace, expect, signInThere, test, verifiedAccount } from './h
 
 const next = page => page.getByRole('button', { name: 'Continue' });
 const create = page => page.getByRole('button', { name: 'Create workspace' });
+const skip = page => page.getByRole('button', { name: 'Skip for now' });
+const firstProject = page => page.getByRole('heading', { name: "What's your first project?" });
 const workspaces = async page => (await (await page.request.get('/api/me')).json()).workspaces.map(w => w.slug);
 
 async function arrive(page, request, email) {
@@ -13,13 +15,15 @@ async function arrive(page, request, email) {
 
 test('creates the first workspace and stays in it', async ({ page, request }) => {
   await arrive(page, request, 'baru@e2e.test');
-  await expect(page.getByText('Step 1 of 4')).toBeVisible();
+  await expect(page.getByText('Step 1 of 5')).toBeVisible();
   await next(page).click();
   await page.getByLabel('Workspace name').fill('Kopi Susu');
   await expect(page.getByLabel('Workspace URL')).toHaveValue('kopi-susu');
   await next(page).click();
   await page.getByRole('radio', { name: /^Lists/ }).click();
   await create(page).click();
+  await expect(page.getByText('Step 4 of 5')).toBeVisible();
+  await skip(page).click();
   await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await expect(page).toHaveURL('/kopi-susu');
@@ -59,6 +63,8 @@ test('says a URL is taken and keeps the rest', async ({ page, request, browser }
   await page.getByLabel('Workspace URL').fill('nama-lain');
   await next(page).click();
   await create(page).click();
+  await expect(page.getByText('Step 4 of 5')).toBeVisible();
+  await skip(page).click();
   await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
   expect(await workspaces(page)).toEqual(['nama-lain']);
 });
@@ -75,6 +81,7 @@ test('creates one workspace on a double click, then another one from the menu', 
   await page.getByLabel('Workspace name').fill('Satu Saja');
   await next(page).click();
   await create(page).dblclick();
+  await skip(page).click();
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await expect(page).toHaveURL('/satu-saja');
   expect(calls).toBe(1);
@@ -86,6 +93,7 @@ test('creates one workspace on a double click, then another one from the menu', 
   await expect(page.getByLabel('Workspace URL')).toHaveValue('dua');
   await next(page).click();
   await create(page).click();
+  await skip(page).click();
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await expect(page).toHaveURL('/dua');
   expect((await workspaces(page)).sort()).toEqual(['dua', 'satu-saja']);
@@ -138,4 +146,48 @@ test('hides the pages that are not ready', async ({ page, request }) => {
     'Password',
     'Sessions',
   ]);
+});
+
+/* Answers the first three questions. */
+async function setUp(page, name, use) {
+  if (use) await page.getByRole('radio', { name: use }).click();
+  await next(page).click();
+  await page.getByLabel('Workspace name').fill(name);
+  await next(page).click();
+  await create(page).click();
+  await expect(firstProject(page)).toBeVisible();
+}
+const createProject = page => page.getByRole('button', { name: 'Create project' });
+
+test('creates the first project with a template that fits', async ({ page, request }) => {
+  await arrive(page, request, 'pertama@e2e.test');
+  await setUp(page, 'Studio Pertama', /^Marketing/);
+  await expect(page.getByRole('radio', { name: /^Marketing Campaign/ })).toBeChecked();
+  await createProject(page).click();
+  await expect(page.getByText('Give the project a name')).toBeVisible();
+  await page.getByLabel('Project name').fill('Ramadan Sale');
+  await createProject(page).click();
+  await page.getByRole('button', { name: 'Open workspace' }).click();
+  await expect(page).toHaveURL('/studio-pertama');
+  await expect(page.locator('.content')).toContainText('Ramadan Sale');
+  await page.goto('/studio-pertama/project/RS/list');
+  await expect(page.locator('.trow').first()).toBeVisible();
+});
+
+test('makes one project, also when the first answer got lost', async ({ page, request }) => {
+  await arrive(page, request, 'ulangi@e2e.test');
+  await setUp(page, 'Studio Ulang');
+  let lost = 0;
+  await page.route('**/commands', async route => {
+    if (lost++) return route.continue();
+    await route.fetch(); // the server did it, but the answer never arrives
+    await route.abort();
+  });
+  await page.getByLabel('Project name').fill('Satu Saja');
+  await createProject(page).click();
+  await expect(page.getByRole('alert')).toContainText("We couldn't reach the server");
+  await expect(page.getByLabel('Project name')).toHaveValue('Satu Saja');
+  await createProject(page).click();
+  await page.getByRole('button', { name: 'Open workspace' }).click();
+  await expect(page.locator('#side-projects .sproj')).toHaveText([/Satu Saja/]);
 });

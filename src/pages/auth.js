@@ -1,4 +1,6 @@
 /* ---------------- AUTH ---------------- */
+import { LIMITS } from '../../shared/limits.js';
+import { TEMPLATES } from '../../shared/templates.js';
 import { APP_NAME } from '../../shared/app-name.js';
 import { esc } from '../core/utils.js';
 import { LOGO, ic } from '../core/icons.js';
@@ -101,7 +103,7 @@ ${formError()}${S.ui.notice === 'verified' ? `<div class="alert ok" role="status
 export function renderOnboarding() {
   const st = S.ui.onb;
   const o = S.ui.onbData;
-  const N = 4;
+  const N = 5;
   const nav = (label = 'Continue', act = 'onbNext') =>
     `${formError()}<div class="row" style="margin-top:6px">${st > 0 ? `<button class="btn btn-ghost" data-a="onbBack">${ic('arrow-left', 14)}Back</button>` : ''}<span class="sp"></span><button class="btn btn-primary btn-lg" data-a="${act}" id="onb-next">${label}${ic('arrow-right', 15)}</button></div>`;
   const opt = (k, v, icon, n, s) =>
@@ -132,14 +134,19 @@ export function renderOnboarding() {
       .map(x => opt('team', ...x))
       .join('')}</div>${nav('Create workspace', 'onbCreate')}`;
   if (st === 3)
+    body = `<h1>What's your first project?</h1><p class="sub">Start with a few example tasks, or with an empty board.</p>
+    <div class="field"><label class="label" for="o-project">Project name</label><input class="input input-lg ${icls('project')}" id="o-project" data-in="onbProject" value="${esc(o.project)}" maxlength="${LIMITS.name}" placeholder="e.g. Website Redesign" aria-describedby="project-err">${ferr('project')}</div>
+    <div class="opts" role="radiogroup" aria-label="Template">${TEMPLATES.map(t => opt('tmpl', t.id, t.icon, t.name, t.desc)).join('')}</div>
+    ${formError()}<div class="row" style="margin-top:6px"><button class="btn btn-ghost" data-a="onbSkip">Skip for now</button><span class="sp"></span><button class="btn btn-primary btn-lg" data-a="onbProject" id="onb-next">Create project${ic('arrow-right', 15)}</button></div>`;
+  if (st === 4)
     body = `<div style="display:flex;justify-content:center"><span class="ftype ready-badge" style="--c:var(--green);width:48px;height:48px;border-radius:12px">${ic('circle-check', 22)}</span></div><h1>Your workspace is ready</h1><p class="sub">${esc(o.ws.trim())} lives at <b style="color:var(--text)">${location.host}/${esc(o.url)}</b>.</p>
     <button class="btn btn-primary btn-lg btn-block" data-a="onbOpen">Open workspace${ic('arrow-right', 15)}</button>`;
   return authShell(
-    `<div class="auth-card onb${S.ui.fx.step ? ' fx-step' : ''}" style="max-width:${st === 3 ? 440 : 560}px">
+    `<div class="auth-card onb${S.ui.fx.step ? ' fx-step' : ''}" style="max-width:${st === 4 ? 440 : 560}px">
     <div class="steps" aria-label="Step ${st + 1} of ${N}">${Array.from({ length: N }, (_, i) => `<i class="${i <= st ? 'on' : ''} ${i === st ? 'cur' : ''}"></i>`).join('')}</div>
     <div class="faint" style="text-align:center;font-size:12px">Step ${st + 1} of ${N}</div>
     ${body}</div>`,
-    st === 3
+    st >= 3
       ? ''
       : S.data
         ? `<button class="btn btn-ghost btn-sm" data-a="onbExit">Exit setup</button>`
