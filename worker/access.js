@@ -28,7 +28,7 @@ export async function requireMembership(c, next) {
 
 /* ---------- looking things up for a command ----------
    Something that doesn't exist, was deleted, or belongs to another workspace gives the same answer. */
-const missing = what => new ApiError(404, 'NOT_FOUND', `That ${what} was deleted or you no longer have access to it.`);
+export const missing = what => new ApiError(404, 'NOT_FOUND', `That ${what} was deleted or you no longer have access to it.`);
 const forbidden = () => new ApiError(403, 'FORBIDDEN', "You don't have permission to do that.");
 
 export function requireCanCreate({ membership: { role }, permCreate }) {

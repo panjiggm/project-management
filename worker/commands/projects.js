@@ -1,15 +1,16 @@
-import { eq, max, min } from 'drizzle-orm';
+import { and, asc, eq, isNull, max, min } from 'drizzle-orm';
 import { z } from 'zod';
 import { addDays } from '../../shared/dates.js';
 import { LIMITS } from '../../shared/limits.js';
 import { makeKey } from '../../shared/project-key.js';
 import { TEMPLATES } from '../../shared/templates.js';
-import { PCOLORS, PICONS } from '../../shared/vocab.js';
-import { findMember, requireCanCreate } from '../access.js';
+import { PCOLORS, PICONS, PSTAT } from '../../shared/vocab.js';
+import { findMember, findProject, missing, requireCanCreate } from '../access.js';
 import { insertMany } from '../db/index.js';
-import { project, projectMember, projectOrder, task } from '../db/schema.js';
+import { project, projectMember, projectOrder, subtask, task, taskDep, taskLabel } from '../db/schema.js';
 import { ApiError } from '../http.js';
-import { date, id, idsOf, keysOf, longText, name, oneOf } from './fields.js';
+import { orderQuery, shapeOrder } from '../read/entities.js';
+import { date, id, idsOf, keysOf, longText, name, oneOf, patchOf } from './fields.js';
 
 const fields = {
   name: name('Name your project'),
@@ -66,6 +67,26 @@ async function addProject(ctx, values) {
   ctx.log('created project', { projectId: values.id });
 }
 
+export function setProject(ctx, id, values) {
+  ctx.write(
+    ctx.db
+      .update(project)
+      .set({ ...values, updatedAt: ctx.now })
+      .where(eq(project.id, id)),
+  );
+  ctx.changed('project', id, { projectId: id });
+}
+/* For changes that bring so much with them that loading everything again is simpler. */
+const reload = (ctx, id) => ctx.changed('project', id, { projectId: id, op: 'resync' });
+
+const onProject = (change, opt) => ({
+  payload: z.strictObject({ id }),
+  async run(ctx, payload) {
+    await findProject(ctx, payload.id, 'full', opt);
+    change(ctx, payload.id);
+  },
+});
+
 export const projectCommands = {
   'project.create': {
     payload: z.strictObject({ id, ...fields, template: oneOf(idsOf(TEMPLATES), 'Choose a template') }),
@@ -109,6 +130,126 @@ export const projectCommands = {
         ctx.changed('task', t.id, { projectId: p.id });
         ctx.log('created', { taskId: t.id, projectId: p.id });
       }
+    },
+  },
+
+  'project.update': {
+    payload: z.strictObject({ id, patch: patchOf({ ...fields, status: oneOf(keysOf(PSTAT), 'Choose a status') }) }),
+    async run(ctx, { id, patch: { desc, lead, ...rest } }) {
+      await findProject(ctx, id, 'full');
+      const values = { ...rest };
+      if (desc !== undefined) values.description = desc;
+      if (lead !== undefined) {
+        values.leadId = (await findLead(ctx, lead)).id;
+        const row = { projectId: id, memberId: lead, workspaceId: ctx.membership.id, perm: 'full' };
+        ctx.write(
+          ctx.db
+            .insert(projectMember)
+            .values(row)
+            .onConflictDoUpdate({ target: [projectMember.projectId, projectMember.memberId], set: { perm: 'full' } }),
+        );
+      }
+      setProject(ctx, id, values);
+    },
+  },
+
+  /* The copy starts over: open tasks only, all of them to do, numbered from 1. */
+  'project.duplicate': {
+    payload: z.strictObject({ id, newId: id, start: date }),
+    async run(ctx, { id, newId, start }) {
+      const from = await findProject(ctx, id, 'view');
+      requireCanCreate(ctx);
+      const suffix = ' copy';
+      const copyName = from.name.slice(0, LIMITS.name - suffix.length) + suffix;
+      const key = await freeKey(ctx, copyName);
+      const open = and(eq(task.projectId, id), isNull(task.deletedAt), isNull(task.archivedAt));
+      const [tasks, labels, deps, subtasks] = await ctx.db.batch([
+        ctx.db.select().from(task).where(open).orderBy(asc(task.position), asc(task.id)),
+        ctx.db.select({ row: taskLabel }).from(taskLabel).innerJoin(task, eq(task.id, taskLabel.taskId)).where(open),
+        ctx.db.select({ row: taskDep }).from(taskDep).innerJoin(task, eq(task.id, taskDep.taskId)).where(open),
+        ctx.db
+          .select({ row: subtask })
+          .from(subtask)
+          .innerJoin(task, eq(task.id, subtask.taskId))
+          .where(and(open, isNull(subtask.deletedAt))),
+      ]);
+      const last = await lastPosition(ctx);
+      const copyOf = new Map(tasks.map(t => [t.id, crypto.randomUUID()]));
+      const { description, icon, color, leadId, due } = from;
+      await addProject(ctx, { id: newId, key, name: copyName, description, icon, color, leadId, start, due, taskSeq: tasks.length });
+      ctx.write(
+        ...insertMany(
+          ctx.db,
+          task,
+          tasks.map((t, i) => ({
+            ...t,
+            id: copyOf.get(t.id),
+            projectId: newId,
+            key: `${key}-${i + 1}`,
+            status: 'todo',
+            prevStatus: null,
+            nextTaskId: null,
+            completedAt: null,
+            position: last + 1 + i,
+            createdBy: ctx.membership.memberId,
+            createdAt: ctx.now,
+            updatedAt: ctx.now,
+          })),
+        ),
+        ...insertMany(
+          ctx.db,
+          taskLabel,
+          labels.map(({ row }) => ({ ...row, taskId: copyOf.get(row.taskId) })),
+        ),
+        ...insertMany(
+          ctx.db,
+          taskDep,
+          deps
+            .filter(({ row }) => copyOf.has(row.dependsOnId))
+            .map(({ row }) => ({ ...row, taskId: copyOf.get(row.taskId), dependsOnId: copyOf.get(row.dependsOnId) })),
+        ),
+        ...insertMany(
+          ctx.db,
+          subtask,
+          subtasks.map(({ row }) => ({ ...row, id: crypto.randomUUID(), taskId: copyOf.get(row.taskId) })),
+        ),
+      );
+      reload(ctx, newId);
+    },
+  },
+
+  'project.archive': onProject((ctx, id) => setProject(ctx, id, { archivedAt: ctx.now })),
+  'project.unarchive': onProject((ctx, id) => setProject(ctx, id, { archivedAt: null })),
+  'project.delete': onProject((ctx, id) => setProject(ctx, id, { deletedAt: ctx.now })),
+  'project.restore': onProject(
+    (ctx, id) => {
+      setProject(ctx, id, { deletedAt: null });
+      reload(ctx, id);
+    },
+    { deleted: true },
+  ),
+
+  'project.reorder': {
+    payload: z.strictObject({
+      order: z
+        .array(id)
+        .min(1)
+        .max(LIMITS.order)
+        .refine(list => new Set(list).size === list.length, 'A project can only be in the list once.'),
+    }),
+    async run(ctx, { order }) {
+      const { id: workspaceId, memberId } = ctx.membership;
+      const visible = new Set(shapeOrder(ctx.membership, await orderQuery(ctx.db, ctx.membership)));
+      if (!order.every(id => visible.has(id))) throw missing('project');
+      ctx.write(
+        ctx.db.delete(projectOrder).where(and(eq(projectOrder.workspaceId, workspaceId), eq(projectOrder.memberId, memberId))),
+        ...insertMany(
+          ctx.db,
+          projectOrder,
+          order.map((projectId, position) => ({ projectId, position, memberId, workspaceId })),
+        ),
+      );
+      ctx.changed('order', memberId, { onlyMe: true });
     },
   },
 };
