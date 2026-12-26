@@ -27,14 +27,17 @@ export function requireOwnOrigin(c) {
 export async function sameOrigin(c, next) {
   if (!isRead(c.req.method)) {
     requireOwnOrigin(c);
-    if (!/^application\/json\s*(;|$)/i.test(c.req.header('content-type') ?? '')) throw new ApiError(415, 'NOT_JSON', 'Send the request as JSON.');
+    // Only files are sent with PUT. Browsers ask first before another site may do that, so the type doesn't matter there.
+    if (c.req.method !== 'PUT' && !/^application\/json\s*(;|$)/i.test(c.req.header('content-type') ?? ''))
+      throw new ApiError(415, 'NOT_JSON', 'Send the request as JSON.');
   }
   await next();
 }
 
 /* The request body checked against a Zod schema. The message is the first problem, so schemas write theirs for people. */
-export async function readBody(c, zodSchema) {
-  const result = zodSchema.safeParse(await c.req.json().catch(() => undefined));
+export const readBody = async (c, zodSchema) => parse(zodSchema, await c.req.json().catch(() => undefined));
+export function parse(zodSchema, value) {
+  const result = zodSchema.safeParse(value);
   if (!result.success) throw new ApiError(400, 'INVALID', result.error.issues[0].message);
   return result.data;
 }

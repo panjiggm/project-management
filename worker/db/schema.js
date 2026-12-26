@@ -289,6 +289,35 @@ export const comment = sqliteTable(
   },
   t => [index('comment_workspace').on(t.workspaceId), index('comment_task').on(t.taskId)],
 );
+
+/* The contents are in the bucket FILES. Without "cascade" the database refuses to delete a workspace, project or task that
+   still has files, so that nothing stays behind in the bucket without a row here. */
+export const file = sqliteTable(
+  'file',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspace.id),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => project.id),
+    taskId: text('task_id').references(() => task.id),
+    name: text('name').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    uploadedBy: text('uploaded_by')
+      .notNull()
+      .references(() => member.id),
+    // "pending" until all of it has arrived.
+    status: text('status', { enum: ['pending', 'ready'] })
+      .notNull()
+      .default('pending'),
+    createdAt: integer('created_at').notNull().default(now),
+    deletedAt: integer('deleted_at'),
+  },
+  t => [index('file_workspace').on(t.workspaceId), index('file_project').on(t.projectId), index('file_task').on(t.taskId)],
+);
+
 const ofComment = () => text('comment_id').references(() => comment.id, { onDelete: 'cascade' });
 
 export const reaction = sqliteTable(

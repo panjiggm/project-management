@@ -10,6 +10,10 @@ export const LIMITS = {
   batch: 500,
   order: 1000,
   invites: 20,
+  fileName: 200,
+  // In bytes. Everything in the bucket counts for a workspace, also files that were deleted less than a week ago.
+  file: 50 * 1024 ** 2,
+  workspaceFiles: 2 * 1024 ** 3,
 };
 
 /* A name for a copy that still fits. */

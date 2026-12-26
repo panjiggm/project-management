@@ -19,7 +19,8 @@ export async function api(path, { method = 'GET', body, cookie, headers = {}, bi
     redirect: 'manual',
   });
   const r = await (bindings ? worker.fetch(request, { ...env, ...bindings }) : exports.default.fetch(request));
-  const text = await r.text();
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  const text = new TextDecoder().decode(bytes);
   let json = null;
   try {
     json = JSON.parse(text);
@@ -27,7 +28,7 @@ export async function api(path, { method = 'GET', body, cookie, headers = {}, bi
     /* not a JSON response */
   }
   const setCookie = r.headers.getSetCookie();
-  return { status: r.status, json, text, headers: r.headers, setCookie, cookie: setCookie.map(c => c.split(';')[0]).join('; ') };
+  return { status: r.status, json, text, bytes, headers: r.headers, setCookie, cookie: setCookie.map(c => c.split(';')[0]).join('; ') };
 }
 
 export const signUp = (email, extra = {}) =>

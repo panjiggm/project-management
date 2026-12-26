@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { atLeast } from '../shared/perms.js';
 import { inList } from './db/index.js';
-import { member, project, projectMember, task, team, workspace } from './db/schema.js';
+import { file, member, project, projectMember, task, team, workspace } from './db/schema.js';
 import { ApiError } from './http.js';
 import { membershipsOf } from './memberships.js';
 
@@ -104,3 +104,20 @@ export async function findTasks(ctx, ids, needed, { deleted = false } = {}) {
   });
 }
 export const findTask = async (ctx, id, needed, opt) => (await findTasks(ctx, [id], needed, opt))[0];
+
+/* A complete file, if this person may open its project and its task isn't deleted. */
+export async function findFile(ctx, id, needed, { deleted = false } = {}) {
+  const { db, membership } = ctx;
+  const [found] = await db
+    .select()
+    .from(file)
+    .where(and(eq(file.workspaceId, membership.id), eq(file.id, id), eq(file.status, 'ready'), deleted ? isNotNull(file.deletedAt) : isNull(file.deletedAt)));
+  if (!found) throw missing('file');
+  try {
+    if (found.taskId) await findTask(ctx, found.taskId, needed);
+    else await findProject(ctx, found.projectId, needed);
+  } catch (err) {
+    throw err.status === 404 ? missing('file') : err;
+  }
+  return found;
+}

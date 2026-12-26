@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { getDb } from '../../worker/db/index.js';
-import { changeLog, comment, member, notification, project, reaction, task, taskKeyAlias, team, workspace } from '../../worker/db/schema.js';
+import { changeLog, comment, file, member, notification, project, reaction, task, taskKeyAlias, team, workspace } from '../../worker/db/schema.js';
 
 const ws = { id: 'w1', name: 'Kopi', slug: 'kopi', color: '#5A67D8' };
 
@@ -82,4 +83,22 @@ it('keeps what teams need, and lets a person react once with the same emoji', as
   await expect(db.insert(reaction).values(like)).rejects.toThrow();
   await db.insert(notification).values({ id: 'n1', workspaceId: 'w1', memberId: 'm1', type: 'mention', text: 'mentioned you in' });
   expect(await db.select().from(notification)).toMatchObject([{ readAt: null, snippet: '', taskId: null }]);
+});
+
+it('does not let anything with files be deleted from the database', async () => {
+  const db = await twoWorkspaces();
+  await db.insert(member).values({ id: 'm1', workspaceId: 'w1', email: 'a@mail.com', name: 'A', role: 'member', status: 'active' });
+  await db.insert(project).values(p1);
+  await db.insert(task).values(t1);
+  await db.insert(file).values({ id: 'f1', workspaceId: 'w1', projectId: 'p1', taskId: 't1', name: 'a.pdf', sizeBytes: 1, uploadedBy: 'm1' });
+  expect(await db.select().from(file)).toMatchObject([{ status: 'pending', deletedAt: null }]);
+  for (const [table, id] of [
+    [task, 't1'],
+    [project, 'p1'],
+    [workspace, 'w1'],
+  ])
+    await expect(db.delete(table).where(eq(table.id, id))).rejects.toThrow();
+  await db.delete(file);
+  await db.delete(project).where(eq(project.id, 'p1'));
+  expect(await db.select().from(task)).toEqual([]);
 });

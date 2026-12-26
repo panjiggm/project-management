@@ -57,6 +57,13 @@
       "when": 1798272871980,
       "tag": "0007_before_guest",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798275057978,
+      "tag": "0008_files",
+      "breakpoints": true
     }
   ]
 }

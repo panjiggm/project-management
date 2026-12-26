@@ -4,6 +4,7 @@ import { pruneChanges, pruneInviteEmails, pruneNotifications } from './cleanup.j
 import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
 import { data } from './routes/data.js';
+import { files } from './routes/files.js';
 import { invites } from './routes/invites.js';
 import { me } from './routes/me.js';
 import { workspaces } from './routes/workspaces.js';
@@ -24,6 +25,7 @@ app.route('/api/me', me);
 app.route('/api/invites', invites);
 app.route('/api', workspaces);
 app.route('/api/w/:slug', data);
+app.route('/api/w/:slug/files', files);
 
 export { WorkspaceRoom } from './room.js';
 export default {
