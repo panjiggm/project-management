@@ -97,8 +97,9 @@ async function update() {
   }
 }
 
-/* There is a change with this number. */
-export function heard(seq) {
+/* There is a change with this number in the open workspace, or in "slug". */
+export function heard(seq, slug) {
+  if (slug && !isOpen(slug)) return;
   newest = Math.max(newest, seq);
   return update();
 }
@@ -152,6 +153,14 @@ export async function ask(type, payload) {
     unanswered = err.status === 0 || err.status >= 500 ? { key, id } : null;
     throw err;
   }
+}
+
+/* Is the change with this number in S.data? Also true when another workspace is open, where it will never be. */
+export const isUpTo = (seq, slug) => !isOpen(slug) || seen >= seq;
+/* Resolves when nothing is waiting to be saved, however long that takes. */
+export async function settled() {
+  flushText();
+  while (queue.size) await pause(100);
 }
 
 export const retryNow = () => queue.retryNow();

@@ -74,6 +74,8 @@ import { onElsewhere, onReplaced } from './shell/tidy.js';
 import { watchLive } from './sync/live.js';
 import { flushPrefs, onPrefsFailed } from './sync/prefs.js';
 import { onSaving, retryNow, unsaved } from './sync/save.js';
+import { dropArrived, onUploading, uploads } from './sync/uploads.js';
+import { showProgress } from './views/files.js';
 import { toast } from './ui/toast.js';
 
 (function init() {
@@ -86,11 +88,19 @@ import { toast } from './ui/toast.js';
     document.body.appendChild(l);
   }
   onPrefsFailed(() => toast("Your preference couldn't be saved. We'll try again with your next change.", { kind: 'err' }));
-  onSaving({ show: renderWhenIdle, complain: message => toast(message, { kind: 'err' }), expired: start, changed: onElsewhere, replaced: onReplaced });
+  const show = () => {
+    dropArrived();
+    renderWhenIdle();
+  };
+  onUploading({ change: show, progress: showProgress, expired: start });
+  onSaving({ show, complain: message => toast(message, { kind: 'err' }), expired: start, changed: onElsewhere, replaced: onReplaced });
   watchIdle();
   watchLive({ online: showOnline });
-  addEventListener('online', retryNow);
-  addEventListener('beforeunload', e => unsaved() && e.preventDefault());
+  addEventListener('online', () => {
+    retryNow();
+    uploads.online();
+  });
+  addEventListener('beforeunload', e => (unsaved() || uploads.busy) && e.preventDefault());
   addEventListener('pagehide', flushPrefs);
   addEventListener('popstate', openAddress);
   start();

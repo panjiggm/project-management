@@ -4,6 +4,14 @@ import { ic } from '../core/icons.js';
 import { D, S, mem, task } from '../core/store.js';
 import { FT, av, empty, filePrev, fileType } from '../ui/helpers.js';
 
+/* Moves only the bar, because this happens many times a second. Everything has been sent a moment before the server is done. */
+const percent = ({ sent, size }) => Math.min(99, Math.floor((sent / (size || 1)) * 100));
+export function showProgress(item) {
+  const [bar, text] = ['upbar', 'upct'].map(part => document.getElementById(`${part}-${item.id}`));
+  bar?.style.setProperty('--p', percent(item) / 100);
+  if (text) text.textContent = `${percent(item)}%`;
+}
+
 export function filesHtml(pid) {
   const u = S.ui;
   const q = (u.fileQ || '').toLowerCase();

@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { workspaceData } from './data.js';
 import { trackPrefs } from './prefs.js';
 import { opened as openedAt, takeOver } from './save.js';
+import { takeUploads } from './uploads.js';
 
 function setPerson(me) {
   S.data = null;
@@ -22,6 +23,7 @@ let newest = 0;
 export function clearSession() {
   newest++;
   takeOver(null);
+  takeUploads(null);
   setPerson(null);
 }
 
@@ -42,6 +44,7 @@ export async function loadSession(slug) {
     S.prefs.title = S.data.members.find(m => m.id === S.data.me)?.title ?? '';
     openViews(`${me.user.id}:${chosen.id}`);
     takeOver(me.user.id);
+    takeUploads(me.user.id);
     return 'ready';
   } catch (err) {
     if (call !== newest) return 'stale';

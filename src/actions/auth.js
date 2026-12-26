@@ -12,6 +12,7 @@ import { flushPrefs } from '../sync/prefs.js';
 import { flushAll, unsaved } from '../sync/save.js';
 import { live } from '../sync/live.js';
 import { clearSession } from '../sync/session.js';
+import { uploads } from '../sync/uploads.js';
 import { toast } from '../ui/toast.js';
 import { A, EMAIL_RE, confirmDlg } from './actions.js';
 
@@ -170,10 +171,11 @@ A.doReset = async () => {
 A.signOut = async () => {
   Object.assign(S.ui, { pop: null, palette: null, drawer: null, modals: [] });
   render();
-  if (unsaved() && !(await flushAll()))
+  const late = unsaved() && !(await flushAll());
+  if (late || uploads.busy)
     return confirmDlg({
-      title: "Some changes aren't saved yet",
-      body: "If you sign out now, they'll be lost. Check your connection to keep them.",
+      title: late ? "Some changes aren't saved yet" : 'Files are still uploading',
+      body: `If you sign out now, they'll be lost.${late ? ' Check your connection to keep them.' : ''}`,
       ok: 'Sign out anyway',
       danger: true,
       icon: 'log-out',
