@@ -2,7 +2,7 @@
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
-import { PR, PSTAT, ST } from '../core/constants.js';
+import { PR, PSTAT, RECUR_DAYS, ST } from '../core/constants.js';
 import { D, S, allTasks, canSee, commentsOf, logAct, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
@@ -11,7 +11,9 @@ import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
 import { linkTo, pushAddress } from '../shell/address.js';
 import { start } from '../shell/boot.js';
 import { viewOf } from '../shell/view-engine.js';
-import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
+import { makeKey } from '../../shared/project-key.js';
+import { TEMPLATES } from '../../shared/templates.js';
+import { closeModal, openModal } from '../overlays/modals.js';
 import { closePop, openPop, tgt } from '../overlays/popovers.js';
 import { strengthMeter } from '../pages/settings.js';
 
@@ -60,7 +62,6 @@ export function createTask(f) {
   logAct('created', t);
   return t;
 }
-export const RECUR_DAYS = { Daily: 1, Weekly: 7, 'Every 2 weeks': 14, Monthly: 30 };
 export function applyPatch(t, patch) {
   const msgs = [];
   for (const k of Object.keys(patch)) {
@@ -1244,27 +1245,13 @@ A.pformSet = el => {
   }
   render();
 };
-export function makeKey(name) {
-  let k = name
-    .split(/\s+/)
-    .map(w => w[0] || '')
-    .join('')
-    .toUpperCase()
-    .replace(/[^A-Z]/g, '')
-    .slice(0, 3);
-  if (k.length < 2)
-    k =
-      name
-        .replace(/[^A-Za-z]/g, '')
-        .slice(0, 3)
-        .toUpperCase() || 'PRJ';
-  while (D().projects.some(p => p.key === k)) k += 'X';
-  return k;
-}
 export function createProject(f, tmplId) {
   const p = {
     id: uid('p'),
-    key: makeKey(f.name),
+    key: makeKey(
+      f.name,
+      D().projects.map(x => x.key),
+    ),
     name: f.name,
     icon: f.icon,
     color: f.color,

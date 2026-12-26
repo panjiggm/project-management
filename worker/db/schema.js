@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { PRIOS, PSTAT, STATUSES, VIEW_TYPES } from '../../shared/vocab.js';
 import { user } from './auth-schema.ts';
 
 /* App tables. Times are epoch milliseconds. Account tables live in auth-schema.ts, which is generated. */
@@ -27,6 +28,12 @@ export const workspace = sqliteTable('workspace', {
   deletedAt: integer('deleted_at'),
 });
 
+const ids = list => list.map(x => x.id);
+const inWorkspace = () =>
+  text('workspace_id')
+    .notNull()
+    .references(() => workspace.id, { onDelete: 'cascade' });
+
 /* A person in a workspace. userId stays empty until an invited person signs up. */
 export const member = sqliteTable(
   'member',
@@ -50,4 +57,203 @@ export const member = sqliteTable(
     createdAt: integer('created_at').notNull().default(now),
   },
   t => [uniqueIndex('member_workspace_email').on(t.workspaceId, t.email), index('member_user').on(t.userId), index('member_email').on(t.email)],
+);
+
+export const project = sqliteTable(
+  'project',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    icon: text('icon').notNull(),
+    color: text('color').notNull(),
+    status: text('status', { enum: Object.keys(PSTAT) })
+      .notNull()
+      .default('planning'),
+    teamId: text('team_id'),
+    leadId: text('lead_id').references(() => member.id),
+    start: text('start'),
+    due: text('due'),
+    access: text('access', { enum: ['workspace', 'private'] })
+      .notNull()
+      .default('workspace'),
+    taskSeq: integer('task_seq').notNull().default(0),
+    archivedAt: integer('archived_at'),
+    deletedAt: integer('deleted_at'),
+    createdAt: integer('created_at').notNull().default(now),
+    updatedAt: integer('updated_at').notNull().default(now),
+  },
+  t => [uniqueIndex('project_workspace_key').on(t.workspaceId, t.key)],
+);
+const inProject = () =>
+  text('project_id')
+    .notNull()
+    .references(() => project.id, { onDelete: 'cascade' });
+
+export const projectMember = sqliteTable(
+  'project_member',
+  {
+    projectId: inProject(),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    workspaceId: inWorkspace(),
+    perm: text('perm', { enum: ['view', 'comment', 'edit', 'full'] }).notNull(),
+  },
+  t => [primaryKey({ columns: [t.projectId, t.memberId] }), index('project_member_workspace').on(t.workspaceId)],
+);
+
+export const milestone = sqliteTable(
+  'milestone',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    projectId: inProject(),
+    name: text('name').notNull(),
+    date: text('date').notNull(),
+  },
+  t => [index('milestone_workspace').on(t.workspaceId), index('milestone_project').on(t.projectId)],
+);
+
+export const task = sqliteTable(
+  'task',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    projectId: inProject(),
+    key: text('key').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    status: text('status', { enum: ids(STATUSES) })
+      .notNull()
+      .default('todo'),
+    prevStatus: text('prev_status', { enum: ids(STATUSES) }),
+    priority: text('priority', { enum: ids(PRIOS) })
+      .notNull()
+      .default('none'),
+    assigneeId: text('assignee_id').references(() => member.id),
+    start: text('start'),
+    due: text('due'),
+    estimate: text('estimate'),
+    recur: text('recur'),
+    // The task that followed this repeating one, so completing it twice doesn't make two.
+    nextTaskId: text('next_task_id'),
+    position: real('position').notNull(),
+    createdBy: text('created_by').references(() => member.id),
+    createdAt: integer('created_at').notNull().default(now),
+    updatedAt: integer('updated_at').notNull().default(now),
+    completedAt: integer('completed_at'),
+    archivedAt: integer('archived_at'),
+    deletedAt: integer('deleted_at'),
+  },
+  t => [
+    uniqueIndex('task_workspace_key').on(t.workspaceId, t.key),
+    index('task_workspace_deleted').on(t.workspaceId, t.deletedAt),
+    index('task_project').on(t.projectId),
+  ],
+);
+const ofTask = (name = 'task_id') =>
+  text(name)
+    .notNull()
+    .references(() => task.id, { onDelete: 'cascade' });
+
+/* The numbers a task had in other projects. Old links keep working, and nobody else gets the number. */
+export const taskKeyAlias = sqliteTable('task_key_alias', { workspaceId: inWorkspace(), key: text('key').notNull(), taskId: ofTask() }, t => [
+  primaryKey({ columns: [t.workspaceId, t.key] }),
+  index('task_key_alias_task').on(t.taskId),
+]);
+
+export const taskLabel = sqliteTable('task_label', { taskId: ofTask(), label: text('label').notNull(), workspaceId: inWorkspace() }, t => [
+  primaryKey({ columns: [t.taskId, t.label] }),
+  index('task_label_workspace').on(t.workspaceId),
+]);
+
+export const taskDep = sqliteTable('task_dep', { taskId: ofTask(), dependsOnId: ofTask('depends_on_id'), workspaceId: inWorkspace() }, t => [
+  primaryKey({ columns: [t.taskId, t.dependsOnId] }),
+  index('task_dep_workspace').on(t.workspaceId),
+  index('task_dep_depends_on').on(t.dependsOnId),
+]);
+
+export const subtask = sqliteTable(
+  'subtask',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    taskId: ofTask(),
+    title: text('title').notNull(),
+    done: bool('done').notNull().default(false),
+    note: text('note').notNull().default(''),
+    assigneeId: text('assignee_id').references(() => member.id),
+    due: text('due'),
+    position: real('position').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  t => [index('subtask_workspace').on(t.workspaceId), index('subtask_task').on(t.taskId)],
+);
+
+export const savedView = sqliteTable(
+  'saved_view',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    projectId: inProject(),
+    name: text('name').notNull(),
+    type: text('type', { enum: VIEW_TYPES }).notNull(),
+    filters: json('filters').notNull(),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  t => [index('saved_view_workspace').on(t.workspaceId)],
+);
+
+/* Favorites and the order of the sidebar belong to one person. */
+const ofMember = () =>
+  text('member_id')
+    .notNull()
+    .references(() => member.id, { onDelete: 'cascade' });
+
+export const favorite = sqliteTable(
+  'favorite',
+  { memberId: ofMember(), kind: text('kind', { enum: ['task', 'project'] }).notNull(), targetId: text('target_id').notNull(), workspaceId: inWorkspace() },
+  t => [primaryKey({ columns: [t.memberId, t.kind, t.targetId] })],
+);
+
+export const projectOrder = sqliteTable(
+  'project_order',
+  { memberId: ofMember(), projectId: inProject(), position: real('position').notNull(), workspaceId: inWorkspace() },
+  t => [primaryKey({ columns: [t.memberId, t.projectId] })],
+);
+
+export const activity = sqliteTable(
+  'activity',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: inWorkspace(),
+    actorId: text('actor_id').notNull(),
+    verb: text('verb').notNull(),
+    taskId: text('task_id'),
+    projectId: text('project_id'),
+    extra: text('extra').notNull().default(''),
+    createdAt: integer('created_at').notNull(),
+  },
+  t => [index('activity_workspace_time').on(t.workspaceId, t.createdAt)],
+);
+
+/* Which things a command touched, never their contents. The primary key also stops two commands from taking the same number. */
+export const changeLog = sqliteTable(
+  'change_log',
+  {
+    workspaceId: inWorkspace(),
+    seq: integer('seq').notNull(),
+    ordinal: integer('ordinal').notNull(),
+    commandId: text('command_id').notNull(),
+    entity: text('entity').notNull(),
+    entityId: text('entity_id').notNull(),
+    op: text('op', { enum: ['put', 'delete', 'resync'] }).notNull(),
+    projectId: text('project_id'),
+    onlyMemberId: text('only_member_id'),
+    createdAt: integer('created_at').notNull().default(now),
+  },
+  t => [primaryKey({ columns: [t.workspaceId, t.seq, t.ordinal] }), index('change_log_command').on(t.workspaceId, t.commandId)],
 );

@@ -15,6 +15,13 @@
       "when": 1798181705854,
       "tag": "0001_rate_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798244494076,
+      "tag": "0002_projects_and_tasks",
+      "breakpoints": true
     }
   ]
 }
