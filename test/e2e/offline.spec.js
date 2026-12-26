@@ -62,8 +62,11 @@ test('explains a refused change and shows what the server has', async ({ page, r
 
 test('keeps a change while someone has to sign in again', async ({ page, request }) => {
   await workspaceWith(page, request, 'cabut', { tasks: TASKS });
+  // Once it is connected it asks for news. After that, the click is the first to find out.
+  const connected = page.waitForResponse('**/changes?*');
   await page.goto('/cabut/project/WR/list');
   await expect(page.locator('.trow')).toHaveCount(3);
+  await connected;
   await page.request.post('/api/auth/sign-out', { data: {}, headers: { origin: 'http://localhost:5183' } });
   await complete(page, 'Two');
   await expect(page).toHaveURL(/\/login\?next=/);

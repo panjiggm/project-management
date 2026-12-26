@@ -134,7 +134,15 @@ test('keeps a dropdown open while something changes elsewhere', async ({ page, r
   await heard;
   await page.waitForTimeout(300);
   await expect(menu).toBeVisible();
+  // The browser reports scrolling a moment later, so it can still come in when the menu is already open.
+  const body = page.locator('.modal-b');
+  await body.evaluate(el => el.dispatchEvent(new Event('scroll')));
+  await expect(menu).toBeVisible({ timeout: 500 });
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(page.locator('.trow')).toContainText('Novel');
+  await page.locator('.modal .select-btn').first().click();
+  await expect(menu).toBeVisible();
+  await body.evaluate(el => (el.scrollTop = el.scrollTop ? 0 : 40));
+  await expect(menu).toHaveCount(0);
 });

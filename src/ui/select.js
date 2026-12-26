@@ -47,6 +47,7 @@ export const selectMenu = {
   el: null,
   sel: null,
   btn: null,
+  at: null,
   toggle(sel, btn) {
     this.sel === sel && this.el ? this.close() : this.open(sel, btn);
   },
@@ -91,9 +92,15 @@ export const selectMenu = {
         this.close(true);
       } else if (e.key === 'Tab') this.close();
     });
-    Object.assign(this, { el: menu, sel, btn });
+    Object.assign(this, { el: menu, sel, btn, at: r });
     btn.setAttribute('aria-expanded', 'true');
     (menu.querySelector('[aria-selected="true"]') || menu.querySelector('.mi'))?.focus({ preventScroll: true });
+  },
+  /* Whether the button is somewhere else than when the menu opened next to it. A scroll from just before that is
+     reported afterwards, and doesn't count. */
+  moved() {
+    const { left, top } = this.btn.getBoundingClientRect();
+    return Math.abs(left - this.at.left) > 1 || Math.abs(top - this.at.top) > 1;
   },
   pick(i) {
     const { sel, btn } = this;
@@ -124,7 +131,7 @@ addEventListener('resize', () => selectMenu.close());
 document.addEventListener(
   'scroll',
   e => {
-    if (selectMenu.el && !selectMenu.el.contains(e.target)) selectMenu.close();
+    if (selectMenu.el && !selectMenu.el.contains(e.target) && selectMenu.moved()) selectMenu.close();
   },
   true,
 );
