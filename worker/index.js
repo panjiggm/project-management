@@ -4,6 +4,7 @@ import { pruneChanges } from './cleanup.js';
 import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
 import { data } from './routes/data.js';
+import { invites } from './routes/invites.js';
 import { me } from './routes/me.js';
 import { workspaces } from './routes/workspaces.js';
 
@@ -20,6 +21,7 @@ app.get('/api/config', c => c.json({ providers: Object.keys(socialProviders(c.en
 /* Emails that would have been sent. Nothing fills this list on staging or production, and there the address doesn't exist. */
 app.get('/api/dev/outbox', (c, next) => (c.env.APP_ENV === 'development' ? c.json(outbox) : next()));
 app.route('/api/me', me);
+app.route('/api/invites', invites);
 app.route('/api', workspaces);
 app.route('/api/w/:slug', data);
 

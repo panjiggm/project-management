@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { requireMembership } from '../access.js';
-import { Command, runCommand } from '../commands/engine.js';
+import { Command, runCommand, saveChange } from '../commands/engine.js';
+import { findInvite } from '../commands/members.js';
 import { ApiError, readBody, requireOwnOrigin } from '../http.js';
+import { inviteUrl, renewInvite } from '../invites.js';
 import { connectLive } from '../live.js';
 import { loadBootstrap } from '../read/bootstrap.js';
 import { loadChanges } from '../read/changes.js';
@@ -34,4 +36,15 @@ const oneMegabyte = bodyLimit({
 });
 data.post('/commands', requireUser, requireMembership, oneMegabyte, async c => {
   return c.json(await runCommand(c.env, c.get('membership'), await readBody(c, Command)));
+});
+
+/* A new link for an invitation, to send in another way. The link in the email stops working, because there is only one. */
+data.post('/invites/:memberId/link', requireUser, requireMembership, async c => {
+  const { id: workspaceId, memberId } = c.get('membership');
+  let token;
+  await saveChange(c.env, { workspaceId, memberId }, async ctx => {
+    const { id } = await findInvite(ctx, c.req.param('memberId'));
+    token = await renewInvite(ctx, id);
+  });
+  return c.json({ url: inviteUrl(c.env, token) });
 });

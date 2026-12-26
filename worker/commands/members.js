@@ -115,6 +115,7 @@ export const memberCommands = {
       if (sent + people.length > PER_DAY) throw invalid("That's a lot of invitations. Try again tomorrow.");
 
       const inviter = await nameOf(ctx);
+      // A millisecond apart, so that the list keeps the order they were typed in.
       for (const p of people) {
         const { token, hash, expiresAt } = await newInvite(ctx.now);
         const name = p.email.split('@')[0].slice(0, 80);
@@ -128,7 +129,7 @@ export const memberCommands = {
                 .update(member)
                 .set({ ...values, userId: null, title: null, color: null, tz: null, lastSeenAt: null })
                 .where(eq(member.id, memberId))
-            : ctx.db.insert(member).values({ ...values, id: memberId, workspaceId: ctx.membership.id, email: p.email, createdAt: ctx.now }),
+            : ctx.db.insert(member).values({ ...values, id: memberId, workspaceId: ctx.membership.id, email: p.email, createdAt: ctx.now + people.indexOf(p) }),
         );
         if (projectId) addToProject(ctx, projectId, memberId, perm);
         mailInvite(ctx, { name, email: p.email, inviter, token });

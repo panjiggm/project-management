@@ -9,6 +9,12 @@ async function signedIn(c, query) {
   return headers;
 }
 
+/* The signed-in person, or null. For pages that also work without an account. */
+export async function currentUser(c) {
+  const found = await createAuth(c.env).api.getSession({ headers: c.req.raw.headers, query: { disableRefresh: true } });
+  return found?.user ?? null;
+}
+
 /* Puts the signed-in person in c.get('user'), and the session they use in c.get('session'). */
 export async function requireUser(c, next) {
   const headers = await signedIn(c);
