@@ -1,16 +1,17 @@
-import { and, asc, eq, isNull, max, min } from 'drizzle-orm';
+import { and, asc, eq, isNull, min } from 'drizzle-orm';
 import { z } from 'zod';
 import { addDays } from '../../shared/dates.js';
 import { LIMITS } from '../../shared/limits.js';
 import { makeKey } from '../../shared/project-key.js';
 import { TEMPLATES } from '../../shared/templates.js';
 import { PCOLORS, PICONS, PSTAT } from '../../shared/vocab.js';
-import { findMember, findProject, missing, requireCanCreate } from '../access.js';
+import { findMembers, findProject, missing, requireCanCreate } from '../access.js';
 import { insertMany } from '../db/index.js';
 import { project, projectMember, projectOrder, subtask, task, taskDep, taskLabel } from '../db/schema.js';
 import { ApiError } from '../http.js';
 import { orderQuery, shapeOrder } from '../read/entities.js';
 import { date, id, idsOf, keysOf, longText, name, oneOf, patchOf } from './fields.js';
+import { lastPosition } from './tasks.js';
 
 const fields = {
   name: name('Name your project'),
@@ -23,7 +24,7 @@ const fields = {
 };
 
 async function findLead(ctx, memberId) {
-  const lead = await findMember(ctx, memberId);
+  const [lead] = await findMembers(ctx, [memberId]);
   if (lead.role === 'guest') throw new ApiError(400, 'INVALID', "A guest can't lead a project.");
   return lead;
 }
@@ -35,15 +36,6 @@ async function freeKey(ctx, projectName) {
     projectName,
     rows.map(p => p.key),
   );
-}
-
-/* The place after every other task in the workspace. */
-export async function lastPosition(ctx) {
-  const [{ last }] = await ctx.db
-    .select({ last: max(task.position) })
-    .from(task)
-    .where(eq(task.workspaceId, ctx.membership.id));
-  return Math.max(0, last ?? 0);
 }
 
 /* A new project, its first members, and its place on top of the creator's sidebar. */

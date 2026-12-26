@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { COMMANDS } from '../../../worker/commands/index.js';
-import { aProject, bootstrap, cmd, everything, workspaceFor } from '../data-helpers.js';
+import { aProject, aTask, bootstrap, cmd, everything, workspaceFor } from '../data-helpers.js';
 
 const uuid = () => crypto.randomUUID();
 
@@ -27,6 +27,30 @@ const CASES = {
     { kind: 'project', id: theirs.project, on: true },
     { kind: 'task', id: theirs.task, on: true },
   ],
+  'task.create': (mine, theirs) => [aTask(theirs.project), aTask(mine.project, { assignee: theirs.memberId }), aTask(mine.project, { deps: [theirs.task] })],
+  'task.update': (mine, theirs) => [
+    { id: theirs.task, patch: { status: 'done' } },
+    { id: mine.task, patch: { assignee: theirs.memberId } },
+    { id: mine.task, patch: { deps: [theirs.task] } },
+  ],
+  'task.bulkUpdate': (mine, theirs) => [{ items: [mine.task, theirs.task].map(id => ({ id, patch: { status: 'done' } })) }],
+  'task.move': (mine, theirs) => [
+    { id: theirs.task, project: mine.project },
+    { id: mine.task, project: theirs.project },
+  ],
+  'task.duplicate': (_, theirs) => [{ id: theirs.task, newId: uuid(), subtaskIds: [uuid()] }],
+  'task.archive': (mine, theirs) => [{ ids: [mine.task, theirs.task] }],
+  'task.unarchive': (mine, theirs) => [{ ids: [mine.task, theirs.task] }],
+  'task.delete': (mine, theirs) => [{ ids: [mine.task, theirs.task] }],
+  'task.restore': (mine, theirs) => [{ ids: [mine.deletedTask, theirs.deletedTask] }],
+  'subtask.create': (_, theirs) => [{ id: uuid(), task: theirs.task, title: 'x' }],
+  'subtask.update': (mine, theirs) => [
+    { id: theirs.subtask, patch: { done: true } },
+    { id: mine.subtask, patch: { assignee: theirs.memberId } },
+  ],
+  'subtask.delete': (_, theirs) => [{ id: theirs.subtask }],
+  'subtask.restore': (_, theirs) => [{ id: theirs.deletedSubtask }],
+  'subtask.promote': (_, theirs) => [{ id: theirs.subtask, newId: uuid() }],
 };
 
 async function fullWorkspace(email) {
@@ -38,8 +62,12 @@ async function fullWorkspace(email) {
   const [milestone, view] = [uuid(), uuid()];
   await cmd(ws, 'milestone.create', { id: milestone, project: p.id, name: 'Beta', date: '2026-12-30' });
   await cmd(ws, 'view.create', { id: view, project: p.id, name: 'Mine', type: 'list', filters: [] });
-  const [task, task2] = (await bootstrap(ws)).json.tasks.map(t => t.id);
-  return { ...ws, project: p.id, deletedProject: gone.id, milestone, view, task, task2 };
+  const [task, deletedTask] = (await bootstrap(ws)).json.tasks.map(t => t.id);
+  await cmd(ws, 'task.delete', { ids: [deletedTask] });
+  const [subtask, deletedSubtask] = [uuid(), uuid()];
+  for (const id of [subtask, deletedSubtask]) await cmd(ws, 'subtask.create', { id, task, title: 'Sub' });
+  await cmd(ws, 'subtask.delete', { id: deletedSubtask });
+  return { ...ws, project: p.id, deletedProject: gone.id, milestone, view, task, deletedTask, subtask, deletedSubtask };
 }
 
 it('has a case for every command', () => expect(Object.keys(CASES).sort()).toEqual(Object.keys(COMMANDS).sort()));

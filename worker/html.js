@@ -10,3 +10,6 @@ const OPTIONS = {
 
 /* Every piece of user-written HTML passes through here before it is stored. */
 export const cleanHtml = html => sanitizeHtml(html, OPTIONS);
+
+/* Plain text as a piece of HTML, in the same form as cleanHtml would store it. */
+export const escapeHtml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');

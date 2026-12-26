@@ -65,3 +65,20 @@ export async function everything() {
   const rows = await env.DB.batch(results.map(t => env.DB.prepare(`select * from "${t.name}"`)));
   return Object.fromEntries(results.map((t, i) => [t.name, rows[i].results]));
 }
+
+export const aTask = (project, values = {}) => ({ id: crypto.randomUUID(), project, title: 'A task', ...values });
+/* A workspace with one project (WR), and then one with a task in it (WR-1). */
+export async function withProject() {
+  const ws = await workspaceFor('budi@mail.com');
+  const p = aProject(ws);
+  await cmd(ws, 'project.create', p);
+  return { ws, project: p.id };
+}
+export async function withTask(values) {
+  const { ws, project } = await withProject();
+  const t = aTask(project, values);
+  const r = await cmd(ws, 'task.create', t);
+  if (r.status !== 200) throw new Error(JSON.stringify(r.json));
+  return { ws, project, task: t.id };
+}
+export const readTask = async (ws, id) => (await bootstrap(ws)).json.tasks.find(t => t.id === id);

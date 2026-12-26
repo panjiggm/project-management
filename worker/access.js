@@ -35,13 +35,15 @@ export function requireCanCreate({ membership: { role }, permCreate }) {
   if (role === 'guest' || (role === 'member' && !permCreate)) throw forbidden();
 }
 
-export async function findMember({ db, membership }, id) {
-  const [found] = await db
+/* The active members with these ids. One that can't be found stops the whole command. */
+export async function findMembers({ db, membership }, ids) {
+  if (!ids.length) return [];
+  const rows = await db
     .select()
     .from(member)
-    .where(and(eq(member.workspaceId, membership.id), eq(member.id, id), eq(member.status, 'active')));
-  if (!found) throw missing('person');
-  return found;
+    .where(and(eq(member.workspaceId, membership.id), inList(member.id, ids), eq(member.status, 'active')));
+  if (rows.length < ids.length) throw missing('person');
+  return rows;
 }
 
 const withPerm = (membership, rows) => rows.map(row => ({ ...row, may: effectivePerm(membership, row.project, row.perm) })).filter(row => row.may);
