@@ -5,6 +5,7 @@ import { member } from './db/schema.js';
 
 const OPEN = 1;
 export const SESSION_ENDED = 4401;
+export const CONNECT_AGAIN = 4000;
 
 /* One room per workspace. It says "something changed up to seq", and who is online. Browsers then ask the API,
    which checks what each person may see. The room itself checks nobody: only worker/live.js may forward a request here,
@@ -21,7 +22,7 @@ export class WorkspaceRoom extends DurableObject {
     const memberId = request.headers.get('x-member-id');
     const wasOnline = this.#online().includes(memberId);
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server, [`s:${request.headers.get('x-session-id')}`]);
+    this.ctx.acceptWebSocket(server, [`s:${request.headers.get('x-session-id')}`, `m:${memberId}`]);
     const guest = request.headers.get('x-role') === 'guest';
     server.serializeAttachment({ memberId, guest });
     // Guests don't get to know who else is here.
@@ -37,8 +38,16 @@ export class WorkspaceRoom extends DurableObject {
 
   /* Closes the connections of a session that has ended. */
   async disconnect(sessionId) {
-    const sockets = this.ctx.getWebSockets(`s:${sessionId}`).filter(ws => ws.readyState === OPEN);
-    for (const ws of sockets) ws.close(SESSION_ENDED, 'Session ended');
+    return this.#close(`s:${sessionId}`, SESSION_ENDED);
+  }
+  /* The same for everything one member has open. */
+  async disconnectMember(memberId, code) {
+    return this.#close(`m:${memberId}`, code);
+  }
+
+  async #close(tag, code) {
+    const sockets = this.ctx.getWebSockets(tag).filter(ws => ws.readyState === OPEN);
+    for (const ws of sockets) ws.close(code, code === SESSION_ENDED ? 'Session ended' : 'Connect again');
     for (const ws of sockets) await this.#left(ws);
     return sockets.length;
   }

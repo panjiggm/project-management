@@ -100,3 +100,14 @@ it('a guest sees only their own connection', async () => {
   expect(await guest.next('seq')).toBe(7);
   expect(guest.all('online')).toEqual([['g']]);
 });
+
+it('closes only the connections of one member', async () => {
+  const room = env.ROOMS.getByName('w12');
+  const a = await connect(room, { member: 'a' });
+  const phone = await connect(room, { member: 'b', session: 's2' });
+  const laptop = await connect(room, { member: 'b', session: 's3' });
+  expect(await room.disconnectMember('b', 4000)).toBe(2);
+  expect([(await phone.closed).code, (await laptop.closed).code]).toEqual([4000, 4000]);
+  expect(await room.notify(3)).toBe(1);
+  await expect.poll(() => a.all('online').at(-1)).toEqual(['a']);
+});

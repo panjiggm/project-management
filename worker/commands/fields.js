@@ -18,3 +18,4 @@ export const patchOf = shape =>
     .strictObject(shape)
     .partial()
     .refine(patch => Object.keys(patch).length > 0, 'There is nothing to change.');
+export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a color');

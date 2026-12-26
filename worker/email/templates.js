@@ -40,3 +40,16 @@ export const resetEmail = ({ name, url }) => ({
     note: "This link works for 1 hour. If you didn't ask for it, you can ignore this email. Your password stays the same.",
   }),
 });
+
+/* The names come from other people, and a subject has to stay on one line. */
+const oneLine = s => String(s).replace(/\s+/g, ' ');
+export const inviteEmail = ({ name, inviter, workspace, url }) => ({
+  subject: oneLine(`${inviter} invited you to ${workspace} on ${APP_NAME}`),
+  ...layout({
+    name,
+    url,
+    intro: oneLine(`${inviter} invited you to work together in ${workspace} on ${APP_NAME}.`),
+    action: 'Join workspace',
+    note: "This link works for 7 days, and only for this email address. If you don't know who sent it, you can ignore this email.",
+  }),
+});

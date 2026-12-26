@@ -1,4 +1,7 @@
+import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
+import { getDb } from '../../../worker/db/index.js';
+import { team as teams } from '../../../worker/db/schema.js';
 import { COMMANDS } from '../../../worker/commands/index.js';
 import { aProject, aTask, bootstrap, cmd, everything, workspaceFor } from '../data-helpers.js';
 
@@ -10,7 +13,19 @@ const CASES = {
   'project.update': (mine, theirs) => [
     { id: theirs.project, patch: { status: 'active' } },
     { id: mine.project, patch: { lead: theirs.memberId } },
+    { id: mine.project, patch: { team: theirs.team } },
   ],
+  'member.invite': (mine, theirs) => {
+    const people = () => [{ id: uuid(), email: `x${uuid()}@mail.com` }];
+    return [
+      { people: people(), role: 'member', team: theirs.team },
+      { people: people(), role: 'member', project: theirs.project, perm: 'view' },
+    ];
+  },
+  'member.resendInvite': (_, theirs) => [{ id: theirs.memberId }],
+  'member.setRole': (_, theirs) => [{ id: theirs.memberId, role: 'admin' }],
+  'member.updateProfile': () => [],
+  'member.remove': (_, theirs) => [{ id: theirs.memberId }],
   'project.addMember': (mine, theirs) => [
     { id: theirs.project, member: mine.memberId, perm: 'view' },
     { id: mine.project, member: theirs.memberId, perm: 'view' },
@@ -81,7 +96,9 @@ async function fullWorkspace(email) {
   const [subtask, deletedSubtask] = [uuid(), uuid()];
   for (const id of [subtask, deletedSubtask]) await cmd(ws, 'subtask.create', { id, task, title: 'Sub' });
   await cmd(ws, 'subtask.delete', { id: deletedSubtask });
-  return { ...ws, project: p.id, deletedProject: gone.id, milestone, view, task, deletedTask, subtask, deletedSubtask };
+  const team = uuid();
+  await getDb(env).insert(teams).values({ id: team, workspaceId: ws.id, name: 'Growth', icon: 'users', color: 'teal' });
+  return { ...ws, team, project: p.id, deletedProject: gone.id, milestone, view, task, deletedTask, subtask, deletedSubtask };
 }
 
 it('has a case for every command', () => expect(Object.keys(CASES).sort()).toEqual(Object.keys(COMMANDS).sort()));

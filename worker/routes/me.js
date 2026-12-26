@@ -1,6 +1,7 @@
 import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { saveChange } from '../commands/engine.js';
 import { getDb } from '../db/index.js';
 import { session, user } from '../db/auth-schema.ts';
 import { member, userPref } from '../db/schema.js';
@@ -61,11 +62,16 @@ me.patch('/prefs', async c => {
 me.patch('/profile', async c => {
   const { name } = await readBody(c, Profile);
   const { id } = c.get('user');
-  const db = getDb(c.env);
-  const [[saved]] = await db.batch([
-    db.update(user).set({ name }).where(eq(user.id, id)).returning(),
-    db.update(member).set({ name }).where(eq(member.userId, id)),
-  ]);
+  const [saved] = await getDb(c.env).update(user).set({ name }).where(eq(user.id, id)).returning();
+  // Every workspace shows the name to other people, so each one gets it as a change of its own.
+  await Promise.all(
+    (await membershipsOf(c.env, id)).map(({ id: workspaceId, memberId }) =>
+      saveChange(c.env, { workspaceId, memberId }, async ctx => {
+        ctx.write(ctx.db.update(member).set({ name }).where(eq(member.id, memberId)));
+        ctx.changed('people', workspaceId);
+      }),
+    ),
+  );
   return c.json({ user: publicUser(saved) });
 });
 
