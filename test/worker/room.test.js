@@ -4,8 +4,8 @@ import { getDb } from '../../worker/db/index.js';
 import { member, workspace } from '../../worker/db/schema.js';
 import { listen } from './live-helpers.js';
 
-const connect = async (room, { member = 'a', session = 's1' } = {}) =>
-  listen(await room.fetch('https://room/', { headers: { upgrade: 'websocket', 'x-member-id': member, 'x-session-id': session } }));
+const connect = async (room, { member = 'a', session = 's1', role = 'member' } = {}) =>
+  listen(await room.fetch('https://room/', { headers: { upgrade: 'websocket', 'x-member-id': member, 'x-session-id': session, 'x-role': role } }));
 
 it('tells every connected browser the new sequence number', async () => {
   const room = env.ROOMS.getByName('w1');
@@ -84,4 +84,19 @@ it('answers a ping', async () => {
   const a = await connect(env.ROOMS.getByName('w10'));
   a.ws.send('ping');
   await expect.poll(() => a.pongs).toBe(1);
+});
+
+it('a guest sees only their own connection', async () => {
+  const room = env.ROOMS.getByName('w11');
+  const a = await connect(room, { member: 'a' });
+  const guest = await connect(room, { member: 'g', role: 'guest' });
+  expect(await guest.next('online')).toEqual(['g']);
+  await expect.poll(() => a.all('online')).toEqual([['a'], ['a', 'g']]);
+  const b = await connect(room, { member: 'b' });
+  expect(await b.next('online')).toEqual(['a', 'b', 'g']);
+  b.ws.close(1000);
+  await expect.poll(() => a.all('online').at(-1)).toEqual(['a', 'g']);
+  await room.notify(7);
+  expect(await guest.next('seq')).toBe(7);
+  expect(guest.all('online')).toEqual([['g']]);
 });

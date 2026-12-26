@@ -1,14 +1,17 @@
-import { and, asc, desc, eq, getTableColumns, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { effectivePerm } from '../access.js';
 import { getDb, inList } from '../db/index.js';
 import {
   activity,
+  comment,
   favorite,
   milestone,
+  notification,
   project,
   projectMember,
   projectOrder,
+  reaction,
   savedView,
   subtask,
   task,
@@ -16,6 +19,7 @@ import {
   taskKeyAlias,
   taskLabel,
 } from '../db/schema.js';
+import { peopleQuery, shapePeople, shapeTeams, shapeWorkspace, teamQuery, workspaceQuery } from './people.js';
 
 export const ACTIVITY_LIMIT = 200;
 const asInserted = asc(sql`rowid`);
@@ -115,7 +119,7 @@ function groupBy(rows, key) {
   return id => groups.get(id) ?? [];
 }
 
-/* Only the projects this person may open. */
+/* The projects this person may open. Of a private one, everyone but a guest gets to know that it exists and who to ask. */
 export function shapeProjects(membership, [rows, members, milestones, favorites]) {
   const membersOf = groupBy(members, 'projectId');
   const milestonesOf = groupBy(milestones, 'projectId');
@@ -123,7 +127,10 @@ export function shapeProjects(membership, [rows, members, milestones, favorites]
   return rows.flatMap(p => {
     const people = membersOf(p.id);
     const perm = effectivePerm(membership, p, people.find(m => m.memberId === membership.memberId)?.perm);
-    if (!perm) return [];
+    if (!perm) {
+      if (membership.role === 'guest' || p.archivedAt != null) return [];
+      return { id: p.id, key: p.key, name: p.name, icon: p.icon, color: p.color, lead: p.leadId, locked: true };
+    }
     return {
       id: p.id,
       key: p.key,
@@ -131,7 +138,7 @@ export function shapeProjects(membership, [rows, members, milestones, favorites]
       icon: p.icon,
       color: p.color,
       status: p.status,
-      team: p.teamId ?? '',
+      team: membership.role === 'guest' ? '' : (p.teamId ?? ''),
       lead: p.leadId,
       start: p.start,
       due: p.due,
@@ -188,12 +195,71 @@ export function shapeTasks(visible, [rows, labels, deps, subtasks, aliases, favo
 export const shapeViews = (visible, rows) =>
   rows.filter(v => visible.has(v.projectId)).map(({ id, projectId, name, type, filters }) => ({ id, project: projectId, name, type, filters }));
 
-export const shapeActivity = (visible, rows) =>
+export const shapeActivity = ({ role }, visible, rows) =>
   rows
-    .filter(a => !a.projectId || visible.has(a.projectId))
+    .filter(a => (a.projectId ? visible.has(a.projectId) : role !== 'guest'))
     .map(a => ({ id: a.id, by: a.actorId, verb: a.verb, task: a.taskId, project: a.projectId, at: a.createdAt, extra: a.extra }));
 
 export const shapeOrder = (membership, rows) => rows.filter(p => effectivePerm(membership, p, p.perm)).map(p => p.id);
+
+export const commentQueries = (db, { id: ws }, list) => [
+  db
+    .select({ ...getTableColumns(comment), projectId: task.projectId })
+    .from(comment)
+    .innerJoin(task, eq(task.id, comment.taskId))
+    .where(and(scope(comment, comment.id, ws, list), isNull(comment.deletedAt), isNull(task.deletedAt)))
+    .orderBy(asc(comment.createdAt), asc(sql`${comment}.rowid`)),
+  db
+    .select()
+    .from(reaction)
+    .where(scope(reaction, reaction.commentId, ws, list))
+    .orderBy(asInserted),
+];
+export function shapeComments(visible, [rows, reactions]) {
+  const reactionsOf = groupBy(reactions, 'commentId');
+  return rows
+    .filter(c => visible.has(c.projectId))
+    .map(c => {
+      const re = {};
+      for (const { emoji, memberId } of reactionsOf(c.id)) (re[emoji] ??= []).push(memberId);
+      return { id: c.id, task: c.taskId, by: c.authorId, at: c.createdAt, text: c.body, mentions: c.mentions, re };
+    });
+}
+
+/* The newest notifications of this person. A few more than are sent, because some may be about things they can't open now. */
+export const INBOX_LIMIT = 100;
+const about = alias(project, 'about');
+export const inboxQuery = (db, { id: ws, memberId }) =>
+  db
+    .select({
+      ...getTableColumns(notification),
+      // In a batch, D1 loses one of two columns with the same name.
+      projectId: sql`${about.id}`.as('about_id'),
+      leadId: sql`${about.leadId}`.as('about_lead'),
+    })
+    .from(notification)
+    .leftJoin(task, eq(task.id, notification.taskId))
+    .leftJoin(comment, eq(comment.id, notification.commentId))
+    .leftJoin(about, eq(about.id, sql`coalesce(${task.projectId}, ${notification.projectId})`))
+    .where(and(eq(notification.workspaceId, ws), eq(notification.memberId, memberId), isNull(task.deletedAt), isNull(comment.deletedAt)))
+    .orderBy(desc(notification.createdAt), desc(sql`${notification}.rowid`))
+    .limit(INBOX_LIMIT * 5);
+/* Only the lead can answer a request for access, so it goes away with the lead. */
+export const shapeInbox = ({ memberId }, visible, rows) =>
+  rows
+    .filter(n => (n.projectId ? visible.has(n.projectId) : n.type !== 'access') && (n.type !== 'access' || n.leadId === memberId))
+    .slice(0, INBOX_LIMIT)
+    .map(n => ({
+      id: n.id,
+      type: n.type,
+      by: n.actorId,
+      task: n.taskId,
+      project: n.projectId,
+      text: n.text,
+      snippet: n.snippet,
+      at: n.createdAt,
+      read: n.readAt != null,
+    }));
 
 /* The current state of the things a command touched, for this person. What they can't see is reported as deleted.
    refs: [{ entity, id, op }], from change_log. */
@@ -202,45 +268,43 @@ export async function readEntities(env, membership, refs) {
   if (!refs.length) return [];
   const db = getDb(env);
   const idsOf = entity => [...new Set(refs.filter(r => r.entity === entity).map(r => r.id))];
-  const wanted = { project: idsOf('project'), task: idsOf('task'), view: idsOf('view'), activity: idsOf('activity') };
-  // Access is decided by project, so read the projects of everything else too.
-  const needed = db
-    .select({ id: project.id })
-    .from(project)
-    .where(
-      and(
-        eq(project.workspaceId, membership.id),
-        or(
-          inList(project.id, wanted.project),
-          sql`${project.id} in (select project_id from task where ${inList(sql`id`, wanted.task)})`,
-          sql`${project.id} in (select project_id from saved_view where ${inList(sql`id`, wanted.view)})`,
-          sql`${project.id} in (select project_id from activity where ${inList(sql`id`, wanted.activity)})`,
-        ),
-      ),
-    );
-  const projectIds = (await needed).map(p => p.id);
-  const results = await db.batch([
-    ...projectQueries(db, membership, projectIds),
-    ...taskQueries(db, membership, wanted.task),
-    viewQuery(db, membership, wanted.view),
-    activityQuery(db, membership, wanted.activity),
+  const [order, views, activities, inbox, people, teams, space, ...rest] = await db.batch([
     orderQuery(db, membership),
+    viewQuery(db, membership, idsOf('view')),
+    activityQuery(db, membership, idsOf('activity')),
+    inboxQuery(db, membership),
+    peopleQuery(db, membership),
+    teamQuery(db, membership),
+    workspaceQuery(db, membership),
+    ...projectQueries(db, membership, idsOf('project')),
+    ...taskQueries(db, membership, idsOf('task')),
+    ...commentQueries(db, membership, idsOf('comment')),
   ]);
-  const projects = shapeProjects(membership, results.slice(0, 4));
-  const visible = new Set(projects.map(p => p.id));
+  const projOrder = shapeOrder(membership, order);
+  const visible = new Set(projOrder);
   const found = {
-    project: projects,
-    task: shapeTasks(visible, results.slice(4, 10)),
-    view: shapeViews(visible, results[10]),
-    activity: shapeActivity(visible, results[11]),
+    project: shapeProjects(membership, rest.slice(0, 4)),
+    task: shapeTasks(visible, rest.slice(4, 10)),
+    comment: shapeComments(visible, rest.slice(10)),
+    view: shapeViews(visible, views),
+    activity: shapeActivity(membership, visible, activities),
   };
   const byId = Object.fromEntries(Object.entries(found).map(([entity, list]) => [entity, new Map(list.map(x => [x.id, x]))]));
+  // There is one of each of these, so they are sent whole.
+  const whole = {
+    order: () => projOrder,
+    inbox: () => shapeInbox(membership, visible, inbox),
+    people: () => shapePeople(membership, people),
+    teams: () => shapeTeams(membership, teams),
+    workspace: () => shapeWorkspace(membership, space),
+  };
+  // Any change can show a guest someone new, or hide someone.
+  const all = membership.role === 'guest' ? [...refs, { entity: 'people', id: membership.id }] : refs;
   const seen = new Set();
-  return refs.flatMap(({ entity, id }) => {
+  return all.flatMap(({ entity, id }) => {
     if (seen.has(entity + id)) return [];
     seen.add(entity + id);
-    if (entity === 'order') return { entity, id, op: 'put', data: shapeOrder(membership, results[12]) };
-    const data = byId[entity].get(id);
+    const data = whole[entity] ? whole[entity]() : byId[entity].get(id);
     return data ? { entity, id, op: 'put', data } : { entity, id, op: 'delete' };
   });
 }

@@ -83,8 +83,8 @@ it('opens for active members only', async () => {
   await run("update member set user_id = ?, status = 'active' where id = 'm2'", userId);
   const r = await open(cookie);
   expect(r.json.workspace).toMatchObject({ memberId: 'm2', role: 'guest' });
-  expect(r.json.members.map(m => m.name)).toEqual(['Budi', 'Sari']);
-  expect(r.text).not.toMatch(/secret-hash|invite|userId/);
+  expect(r.json.members.map(m => m.name)).toEqual(['Sari']);
+  expect(r.text).not.toMatch(/secret-hash|token|userId/i);
 
   await run("update member set status = 'removed' where id = 'm2'");
   expect((await open(cookie)).status).toBe(404);

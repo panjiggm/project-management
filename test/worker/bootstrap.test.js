@@ -1,9 +1,25 @@
 import { env } from 'cloudflare:workers';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { getDb } from '../../worker/db/index.js';
-import { activity, favorite, milestone, projectMember, projectOrder, savedView, subtask, taskDep, taskKeyAlias, taskLabel } from '../../worker/db/schema.js';
+import {
+  activity,
+  comment,
+  favorite,
+  milestone,
+  projectMember,
+  project,
+  projectOrder,
+  reaction,
+  savedView,
+  subtask,
+  taskDep,
+  taskKeyAlias,
+  taskLabel,
+  team,
+} from '../../worker/db/schema.js';
 import { api } from './helpers.js';
-import { bootstrap, insertProject, insertTask, workspaceFor } from './data-helpers.js';
+import { bootstrap, insertComment, insertNotification, insertProject, insertTask, letIn, memberOf, workspaceFor } from './data-helpers.js';
 
 const BUDI = 'budi@mail.com';
 const db = () => getDb(env);
@@ -13,10 +29,22 @@ it('returns nothing but the workspace when it is new', async () => {
   const ws = await workspaceFor(BUDI);
   const { status, json } = await bootstrap(ws);
   expect(status).toBe(200);
-  expect(json).toMatchObject({ projects: [], tasks: [], savedViews: [], activity: [], projOrder: [], seq: 0 });
-  expect(json.workspace).toMatchObject({ id: ws.id, slug: ws.slug, memberId: ws.memberId, role: 'owner' });
+  expect(json).toMatchObject({ projects: [], tasks: [], savedViews: [], activity: [], projOrder: [], teams: [], comments: [], notifications: [], seq: 0 });
+  expect(json.workspace).toMatchObject({ id: ws.id, slug: ws.slug, memberId: ws.memberId, role: 'owner', permCreate: true, permGuests: true });
   expect(json.members).toEqual([
-    { id: ws.memberId, name: 'Budi', email: BUDI, role: 'owner', title: null, color: null, tz: null, status: 'active', lastSeenAt: null },
+    {
+      id: ws.memberId,
+      name: 'Budi',
+      email: BUDI,
+      role: 'owner',
+      team: '',
+      title: null,
+      color: null,
+      tz: null,
+      status: 'active',
+      lastSeenAt: null,
+      inviteExpiresAt: null,
+    },
   ]);
 });
 
@@ -144,7 +172,9 @@ it('leaves out a private project the person is not in', async () => {
   await db().insert(activity).values({ id: uuid(), workspaceId: ws.id, actorId: ws.memberId, verb: 'created project', projectId: p, createdAt: 1 });
   expect((await bootstrap(ws)).json.projects).toHaveLength(1);
   await db().delete(projectMember);
-  expect((await bootstrap(ws)).json).toMatchObject({ projects: [], tasks: [], savedViews: [], activity: [], projOrder: [] });
+  const { json } = await bootstrap(ws);
+  expect(json).toMatchObject({ tasks: [], savedViews: [], activity: [], projOrder: [] });
+  expect(json.projects.map(p => p.locked)).toEqual([true]);
 });
 
 it('sends the 200 newest activities, newest first', async () => {
@@ -199,4 +229,165 @@ it('returns 5,000 tasks with labels and subtasks in one call', async () => {
   const { json } = await bootstrap(ws);
   expect(json.tasks).toHaveLength(5000);
   expect(json.tasks.every(t => t.labels[0] === 'bug' && t.subtasks.length === 1)).toBe(true);
+});
+
+/* ---------- what each person gets ---------- */
+const teamIn = async (ws, name) => {
+  const id = uuid();
+  await db().insert(team).values({ id, workspaceId: ws.id, name, icon: 'users', color: 'teal', description: 'All of us' });
+  return id;
+};
+/* Budi's workspace with two projects. Sari is a guest in the first, and Ani works in the second. */
+async function guestIn(perm = 'comment') {
+  const ws = await workspaceFor(BUDI);
+  const teamId = await teamIn(ws, 'Growth');
+  const shared = await insertProject(ws, { name: 'Shared', teamId });
+  const other = await insertProject(ws, { name: 'Other plan' });
+  const hidden = await insertProject(ws, { name: 'Hidden plan', access: 'private' });
+  const sari = await memberOf(ws, 'sari@mail.com', 'guest', 'Sari');
+  const ani = await memberOf(ws, 'ani@mail.com', 'member', 'Ani');
+  await env.DB.prepare("update member set title = 'Director', tz = 'Asia/Jakarta', last_seen_at = 1234, color = '#111111', team_id = ?").bind(teamId).run();
+  await letIn(sari, shared, perm);
+  await letIn(ani, other, 'edit');
+  return { ws, sari, ani, shared, other, hidden };
+}
+
+it('a guest gets only names and colors', async () => {
+  const { ws, sari, shared } = await guestIn();
+  await db().insert(activity).values({ id: uuid(), workspaceId: ws.id, actorId: ws.memberId, verb: 'changed roles', createdAt: 1 });
+  const { json, text } = await bootstrap(sari);
+  expect(json.members).toEqual([
+    { id: ws.memberId, name: 'Budi', color: '#111111', status: 'active' },
+    expect.objectContaining({ id: sari.memberId, email: 'sari@mail.com', role: 'guest', title: 'Director' }),
+  ]);
+  expect(json).toMatchObject({ teams: [], activity: [], projOrder: [shared], projects: [{ id: shared, team: '', perm: 'comment' }] });
+  for (const secret of [BUDI, 'ani@mail.com', 'Ani', 'Growth', 'Other plan', 'Hidden plan']) expect(text).not.toContain(secret);
+  expect(text.match(/Director|Asia\/Jakarta|1234\b/g)).toHaveLength(3); // their own
+});
+
+it('a guest still sees who wrote an old comment, was given a task or reacted', async () => {
+  const { ws, sari, ani, shared } = await guestIn();
+  const names = async () => (await bootstrap(sari)).json.members.map(m => m.name).sort();
+  expect(await names()).toEqual(['Budi', 'Sari']);
+  const t = await insertTask(ws, shared);
+  const c = await insertComment(ws, t);
+  await db().insert(reaction).values({ commentId: c, memberId: ani.memberId, emoji: '👍', workspaceId: ws.id });
+  expect(await names()).toEqual(['Ani', 'Budi', 'Sari']);
+  await db().delete(reaction);
+  await insertComment(ani, t);
+  expect(await names()).toEqual(['Ani', 'Budi', 'Sari']);
+  await db().delete(comment);
+  await db().insert(subtask).values({ id: uuid(), workspaceId: ws.id, taskId: t, title: 'x', position: 1, assigneeId: ani.memberId });
+  expect(await names()).toEqual(['Ani', 'Budi', 'Sari']);
+  await env.DB.prepare('update task set deleted_at = 1').run();
+  expect(await names()).toEqual(['Budi', 'Sari']);
+});
+
+it('shows a private project as locked', async () => {
+  const { ws, ani, hidden } = await guestIn();
+  await insertTask(ws, hidden, { title: 'Hidden task' });
+  const { json, text } = await bootstrap(ani);
+  const [{ key }] = await db().select().from(project).where(eq(project.id, hidden));
+  expect(json.projects.find(p => p.id === hidden)).toEqual({
+    id: hidden,
+    key,
+    name: 'Hidden plan',
+    icon: 'globe',
+    color: 'blue',
+    lead: ws.memberId,
+    locked: true,
+  });
+  expect(json.projOrder).not.toContain(hidden);
+  expect(text).not.toContain('Hidden task');
+  await env.DB.prepare('update project set archived_at = 1').run();
+  expect((await bootstrap(ani)).text).not.toContain('Hidden plan');
+});
+
+it('keeps the name of someone who was removed', async () => {
+  const { ws, ani } = await guestIn();
+  await env.DB.prepare("update member set status = 'removed' where id = ?").bind(ani.memberId).run();
+  const { json, text } = await bootstrap(ws);
+  expect(json.members.find(m => m.id === ani.memberId)).toEqual({ id: ani.memberId, name: 'Ani', color: '#111111', status: 'removed' });
+  expect(text).not.toContain('ani@mail.com');
+});
+
+it('returns teams, comments and notifications in the shape the pages use', async () => {
+  const { ws, sari, shared } = await guestIn();
+  const t = await insertTask(ws, shared);
+  const c = await insertComment(sari, t, { body: '@Budi hi', mentions: [ws.memberId], createdAt: 5 });
+  await db()
+    .insert(reaction)
+    .values(['👍', '🎉'].map(emoji => ({ commentId: c, memberId: ws.memberId, emoji, workspaceId: ws.id })));
+  const notif = await insertNotification(ws, {
+    type: 'mention',
+    actorId: sari.memberId,
+    taskId: t,
+    commentId: c,
+    text: 'mentioned you in',
+    snippet: '@Budi hi',
+  });
+  const { json } = await bootstrap(ws);
+  expect(json.teams).toEqual([{ id: expect.any(String), name: 'Growth', icon: 'users', color: 'teal', desc: 'All of us' }]);
+  expect(json.comments).toEqual([
+    { id: c, task: t, by: sari.memberId, at: 5, text: '@Budi hi', mentions: [ws.memberId], re: { '👍': [ws.memberId], '🎉': [ws.memberId] } },
+  ]);
+  expect(json.notifications).toEqual([
+    {
+      id: notif,
+      type: 'mention',
+      by: sari.memberId,
+      task: t,
+      project: shared,
+      text: 'mentioned you in',
+      snippet: '@Budi hi',
+      at: expect.any(Number),
+      read: false,
+    },
+  ]);
+  expect((await bootstrap(sari)).json.notifications).toEqual([]);
+});
+
+it('hides comments and notifications with their project, task or comment', async () => {
+  const { ws, ani, other } = await guestIn();
+  const t = await insertTask(ws, other);
+  const c = await insertComment(ws, t);
+  await insertNotification(ani, { taskId: t });
+  await insertNotification(ani, { taskId: t, commentId: c });
+  const counts = async () => {
+    const { comments, notifications } = (await bootstrap(ani)).json;
+    return [comments.length, notifications.length];
+  };
+  const set = (sql, value) => env.DB.prepare(sql).bind(value).run();
+  expect(await counts()).toEqual([1, 2]);
+  await set('update comment set deleted_at = ?', 1);
+  expect(await counts()).toEqual([0, 1]);
+  await set('update comment set deleted_at = ?', null);
+  await set('update task set deleted_at = ?', 1);
+  expect(await counts()).toEqual([0, 0]);
+  await set('update task set deleted_at = ?', null);
+  await set("update project set access = 'private' where id = ?", other);
+  expect(await counts()).toEqual([1, 2]);
+  await db().delete(projectMember).where(eq(projectMember.memberId, ani.memberId));
+  expect(await counts()).toEqual([0, 0]);
+});
+
+it('shows a request for access only to the lead', async () => {
+  const { ws, ani, other } = await guestIn();
+  await insertNotification(ws, { type: 'access', projectId: other, actorId: ani.memberId, text: 'asked for access to' });
+  expect((await bootstrap(ws)).json.notifications).toMatchObject([{ type: 'access', project: other, task: null }]);
+  await db().update(project).set({ leadId: ani.memberId }).where(eq(project.id, other));
+  expect((await bootstrap(ws)).json.notifications).toEqual([]);
+});
+
+it('sends at most 100 notifications, newest first', async () => {
+  const ws = await workspaceFor(BUDI);
+  const p = await insertProject(ws);
+  await env.DB.prepare(
+    `with recursive n(i) as (select 1 union all select i + 1 from n where i < 105)
+     insert into notification (id, workspace_id, member_id, type, project_id, text, created_at) select 'n' || i, ?, ?, 'assign', ?, 'x', i from n`,
+  )
+    .bind(ws.id, ws.memberId, p)
+    .run();
+  const { notifications } = (await bootstrap(ws)).json;
+  expect([notifications.length, notifications[0].at, notifications.at(-1).at]).toEqual([100, 105, 6]);
 });

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { getDb } from '../../worker/db/index.js';
-import { member, project, projectMember, task } from '../../worker/db/schema.js';
+import { comment, member, notification, project, projectMember, task } from '../../worker/db/schema.js';
 import { api, signedIn } from './helpers.js';
 
 /* Someone with an empty workspace of their own: { cookie, slug, id, memberId }. */
@@ -92,3 +92,18 @@ export async function memberOf(ws, email, role = 'member', name = 'Sari Dewi') {
 }
 /* Gives someone a permission in a project, straight in the database. */
 export const letIn = (who, projectId, perm) => getDb(env).insert(projectMember).values({ projectId, memberId: who.memberId, workspaceId: who.id, perm });
+/* A comment and a notification, put straight into the database. */
+export async function insertComment(who, taskId, values = {}) {
+  const id = crypto.randomUUID();
+  await getDb(env)
+    .insert(comment)
+    .values({ id, workspaceId: who.id, taskId, authorId: who.memberId, body: 'Looks good', createdAt: ++n, ...values });
+  return id;
+}
+export async function insertNotification(who, values = {}) {
+  const id = crypto.randomUUID();
+  await getDb(env)
+    .insert(notification)
+    .values({ id, workspaceId: who.id, memberId: who.memberId, type: 'comment', text: 'commented on', createdAt: ++n, ...values });
+  return id;
+}

@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
 import { getDb, insertMany } from '../../worker/db/index.js';
-import { changeLog, member, project } from '../../worker/db/schema.js';
+import { changeLog, member, project, team } from '../../worker/db/schema.js';
 import { api } from './helpers.js';
-import { aTask, cmd, withProject, withTask, workspaceFor } from './data-helpers.js';
+import { aTask, bootstrap, cmd, insertComment, insertNotification, letIn, memberOf, withProject, withTask, workspaceFor } from './data-helpers.js';
 
 const changes = (ws, since, slug = ws.slug) => api(`/api/w/${slug}/changes?since=${since}`, { cookie: ws.cookie });
 const tasksIn = r => r.json.changes.filter(c => c.entity === 'task');
@@ -67,8 +67,10 @@ it('hides a private project of someone else', async () => {
     .values({ id: 'secret', workspaceId: ws.id, key: 'SE', name: 'Hidden plan', icon: 'globe', color: 'blue', leadId: 'm2', access: 'private' });
   await logged(ws, 2, 1, { entity: 'project', entityId: 'secret', projectId: 'secret', actorId: 'm2' });
   const r = await changes(ws, 1);
-  expect(r.json.changes).toEqual([{ entity: 'project', id: 'secret', op: 'delete', by: 'm2' }]);
-  expect(r.text).not.toContain('Hidden');
+  const data = { id: 'secret', key: 'SE', name: 'Hidden plan', icon: 'globe', color: 'blue', lead: 'm2', locked: true };
+  expect(r.json.changes).toEqual([{ entity: 'project', id: 'secret', op: 'put', by: 'm2', data }]);
+  await env.DB.prepare("update member set role = 'guest' where id = ?").bind(ws.memberId).run();
+  expect((await changes(ws, 1)).text).not.toContain('Hidden');
   expect((await changes(ws, 0)).text).toContain(id);
 });
 
@@ -98,4 +100,30 @@ it('needs a member', async () => {
   const other = await workspaceFor('sari@mail.com');
   expect((await changes({ slug: ws.slug }, 0)).status).toBe(401);
   expect((await changes(other, 0, ws.slug)).status).toBe(404);
+});
+
+it('sends teams, people, the workspace, the inbox and comments as they are when everything is loaded', async () => {
+  const { ws, task } = await withTask();
+  await getDb(env).insert(team).values({ id: 'tm', workspaceId: ws.id, name: 'Growth', icon: 'users', color: 'teal' });
+  const c = await insertComment(ws, task);
+  await insertNotification(ws, { taskId: task, commentId: c });
+  const refs = { people: ws.id, teams: ws.id, workspace: ws.id, inbox: ws.memberId, comment: c };
+  let seq = 3;
+  for (const [entity, entityId] of Object.entries(refs)) await logged(ws, seq++, 1, { entity, entityId, actorId: ws.memberId });
+  const found = Object.fromEntries((await changes(ws, 2)).json.changes.map(x => [x.entity, x.data]));
+  const { json } = await bootstrap(ws);
+  expect(found).toEqual({ people: json.members, teams: json.teams, workspace: json.workspace, inbox: json.notifications, comment: json.comments[0] });
+  expect(json.comments).toHaveLength(1);
+});
+
+it('sends new people to a guest with the change that shows them', async () => {
+  const { ws, project: p, task } = await withTask();
+  const sari = await memberOf(ws, 'sari@mail.com', 'guest', 'Sari');
+  const ani = await memberOf(ws, 'ani@mail.com', 'admin', 'Ani');
+  await letIn(sari, p, 'comment');
+  await cmd(ani, 'task.update', { id: task, patch: { title: 'New' } });
+  const people = r => r.json.changes.find(x => x.entity === 'people')?.data.map(m => m.name);
+  expect(people(await changes(sari, 2))).toEqual(['Budi', 'Sari', 'Ani']);
+  expect(people(await changes(ws, 2))).toBeUndefined();
+  expect((await changes(sari, 3)).json.changes).toEqual([]);
 });

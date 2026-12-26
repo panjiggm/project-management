@@ -9,7 +9,7 @@ const quietly = work => waitUntil(work().catch(err => console.error('Live update
 /* The browser's own headers stay out, so nobody can say they are someone else. */
 export const connectLive = (env, { membership, session }) =>
   roomOf(env, membership.id).fetch('https://room/', {
-    headers: { upgrade: 'websocket', 'x-member-id': membership.memberId, 'x-session-id': session.id },
+    headers: { upgrade: 'websocket', 'x-member-id': membership.memberId, 'x-session-id': session.id, 'x-role': membership.role },
   });
 
 export const announce = (env, workspaceId, seq) => quietly(async () => roomOf(env, workspaceId).notify(seq));

@@ -8,7 +8,7 @@ export const SESSION_ENDED = 4401;
 
 /* One room per workspace. It says "something changed up to seq", and who is online. Browsers then ask the API,
    which checks what each person may see. The room itself checks nobody: only worker/live.js may forward a request here,
-   and it says who it is in x-member-id and x-session-id.
+   and it says who it is in x-member-id, x-session-id and x-role.
    No timers here. They would keep the room awake, and that time is paid for. */
 export class WorkspaceRoom extends DurableObject {
   constructor(ctx, env) {
@@ -22,9 +22,12 @@ export class WorkspaceRoom extends DurableObject {
     const wasOnline = this.#online().includes(memberId);
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [`s:${request.headers.get('x-session-id')}`]);
-    server.serializeAttachment({ memberId });
-    if (wasOnline) this.#send([server], { online: this.#online() });
-    else this.#send(this.#open(), { online: this.#online() });
+    const guest = request.headers.get('x-role') === 'guest';
+    server.serializeAttachment({ memberId, guest });
+    // Guests don't get to know who else is here.
+    if (guest) this.#send([server], { online: [memberId] });
+    if (!wasOnline) this.#send(this.#colleagues(), { online: this.#online() });
+    else if (!guest) this.#send([server], { online: this.#online() });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -50,6 +53,9 @@ export class WorkspaceRoom extends DurableObject {
   #open(except) {
     return this.ctx.getWebSockets().filter(ws => ws !== except && ws.readyState === OPEN);
   }
+  #colleagues(except) {
+    return this.#open(except).filter(ws => !ws.deserializeAttachment()?.guest);
+  }
   #online(except) {
     return [...new Set(this.#open(except).map(ws => ws.deserializeAttachment()?.memberId))].filter(Boolean).sort();
   }
@@ -70,7 +76,7 @@ export class WorkspaceRoom extends DurableObject {
     const memberId = ws.deserializeAttachment()?.memberId;
     const online = this.#online(ws);
     if (!memberId || online.includes(memberId)) return;
-    this.#send(this.#open(ws), { online });
+    this.#send(this.#colleagues(ws), { online });
     await getDb(this.env).update(member).set({ lastSeenAt: Date.now() }).where(eq(member.id, memberId));
   }
 }

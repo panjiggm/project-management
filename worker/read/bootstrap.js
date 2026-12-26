@@ -1,11 +1,13 @@
-import { asc, eq } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
-import { member, workspace } from '../db/schema.js';
 import {
   activityQuery,
+  commentQueries,
+  inboxQuery,
   orderQuery,
   projectQueries,
   shapeActivity,
+  shapeComments,
+  shapeInbox,
   shapeOrder,
   shapeProjects,
   shapeTasks,
@@ -13,34 +15,36 @@ import {
   taskQueries,
   viewQuery,
 } from './entities.js';
+import { peopleQuery, shapePeople, shapeTeams, shapeWorkspace, teamQuery, workspaceQuery } from './people.js';
 
 /* Everything this person may see in the workspace. One batch, so all of it is from the same moment as "seq". */
 export async function loadBootstrap(env, membership) {
   const db = getDb(env);
-  const { id, name, email, role, title, color, tz, status, lastSeenAt } = member;
-  const [[{ seq }], members, order, views, activities, ...rest] = await db.batch([
-    db.select({ seq: workspace.seq }).from(workspace).where(eq(workspace.id, membership.id)),
-    db
-      .select({ id, name, email, role, title, color, tz, status, lastSeenAt })
-      .from(member)
-      .where(eq(member.workspaceId, membership.id))
-      .orderBy(asc(member.createdAt), asc(member.id)),
+  const [space, people, teams, order, views, activities, inbox, ...rest] = await db.batch([
+    workspaceQuery(db, membership),
+    peopleQuery(db, membership),
+    teamQuery(db, membership),
     orderQuery(db, membership),
     viewQuery(db, membership),
     activityQuery(db, membership),
+    inboxQuery(db, membership),
     ...projectQueries(db, membership),
     ...taskQueries(db, membership),
+    ...commentQueries(db, membership),
   ]);
-  const projects = shapeProjects(membership, rest.slice(0, 4));
-  const visible = new Set(projects.map(p => p.id));
+  const projOrder = shapeOrder(membership, order);
+  const visible = new Set(projOrder);
   return {
-    workspace: membership,
-    members,
-    projects,
-    tasks: shapeTasks(visible, rest.slice(4)),
+    workspace: shapeWorkspace(membership, space),
+    members: shapePeople(membership, people),
+    teams: shapeTeams(membership, teams),
+    projects: shapeProjects(membership, rest.slice(0, 4)),
+    tasks: shapeTasks(visible, rest.slice(4, 10)),
+    comments: shapeComments(visible, rest.slice(10)),
     savedViews: shapeViews(visible, views),
-    activity: shapeActivity(visible, activities),
-    projOrder: shapeOrder(membership, order),
-    seq,
+    activity: shapeActivity(membership, visible, activities),
+    notifications: shapeInbox(membership, visible, inbox),
+    projOrder,
+    seq: space[0].seq,
   };
 }
