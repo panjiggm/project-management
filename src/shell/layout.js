@@ -186,7 +186,7 @@ export function renderSidebar() {
           : ''
       }
       ${
-        routeReady('teams') && offered('teams')
+        routeReady('teams') && offered('teams') && (teamsList().length || isAdmin())
           ? `<div class="sgroup">
         <div class="sgroup-h"><span>Teams</span><span class="sp"></span>${isAdmin() ? `<button class="ibtn ibtn-xs" data-a="newTeam" data-tip="New team" aria-label="New team">${ic('plus', 14)}</button>` : ''}</div>
         ${teamsList()

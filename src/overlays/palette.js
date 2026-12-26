@@ -34,6 +34,7 @@ export function commands() {
     { id: 'c-cal', needs: 'calendar', name: 'Go to Calendar', icon: 'calendar', kbd: 'G C', run: () => go('calendar') },
     { id: 'c-tl', needs: 'timeline', name: 'Go to Timeline', icon: 'chart-gantt', run: () => go('timeline') },
     { id: 'c-mem', needs: 'members', may: offered('members'), name: 'Go to Members', icon: 'users', run: () => go('members') },
+    { id: 'c-teams', needs: 'teams', may: offered('teams'), name: 'Go to Teams', icon: 'users-round', run: () => go('teams') },
     { id: 'c-set', name: 'Open settings', icon: 'settings', kbd: 'G S', run: () => go('settings') },
     { id: 'c-app', name: 'Appearance settings', icon: 'palette', run: () => go('settings', { sec: 'appearance' }) },
     {

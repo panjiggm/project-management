@@ -1,5 +1,5 @@
 /* ---------- S.data, made from what the server sends ---------- */
-import { ROLES } from '../core/constants.js';
+import { PCOLORS, ROLES } from '../core/constants.js';
 
 const NOTIF_DEFAULTS = {
   email_mention: true,
@@ -32,7 +32,7 @@ export const toPeople = list => {
   }));
   return { people, members: people.filter(m => m.status !== 'removed') };
 };
-export const toTeams = list => list.map(({ color, ...team }) => ({ ...team, c: color }));
+export const toTeams = list => list.map(team => ({ ...team, c: PCOLORS[team.color] ?? PCOLORS.slate }));
 /* Of a project that this person may not open the server only sends the name, the looks and the lead. */
 const LOCKED = { status: 'planning', team: '', start: null, due: null, fav: false, desc: '', archived: false, archivedAt: null, access: 'private', perm: null };
 export const lockedProject = p => ({ ...LOCKED, members: [], perms: {}, milestones: [], updatedAt: 0, ...p });

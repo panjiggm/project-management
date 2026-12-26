@@ -7,7 +7,7 @@ import { deviceName } from '../core/device.js';
 import { ic, wsLogo } from '../core/icons.js';
 import { D, S, isAdmin, may, me, offered } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
-import { inviteBtn, permsTable, roleHtml, statusHtml, teamsGrid } from './members.js';
+import { inviteBtn, newTeamBtn, permsTable, roleHtml, statusHtml, teamsGrid } from './members.js';
 import { ferr, formError, icls } from './auth.js';
 import { page404 } from './errors.js';
 import { skRows } from '../shell/skeletons.js';
@@ -231,7 +231,11 @@ export function settingsBody(sec, title) {
       <div class="panel" style="overflow:hidden">${d.members.map(m => `<div class="mini" style="min-height:52px;cursor:default" data-ctx="member" data-id="${m.id}">${av(m.id, 'md', false)}<div class="grow" style="min-width:0"><div class="trunc" style="font-weight:500">${esc(m.name)}</div><div class="faint trunc" style="font-size:12px">${esc(m.email)}</div></div>${m.status === 'invited' ? statusHtml(m) : ''}${roleHtml(m)}<button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="Options">${ic('ellipsis', 14)}</button></div>`).join('')}</div>`
       );
     case 'teams':
-      return H('Teams group people and projects.') + teamsGrid();
+      return (
+        H('Teams group people and projects.') +
+        (d.teams.length && isAdmin() ? `<div class="row" style="margin-bottom:12px">${newTeamBtn('btn-primary')}</div>` : '') +
+        teamsGrid()
+      );
     case 'projects': {
       const arch = d.projects.filter(p => p.archived);
       return (

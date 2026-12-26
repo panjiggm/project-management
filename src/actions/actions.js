@@ -1212,7 +1212,7 @@ A.clearProjFilters = () => {
   render();
 };
 A.newProject = () => {
-  S.ui.pform = { name: '', desc: '', icon: 'folder', color: 'indigo', lead: D().me, due: dOff(30), tmpl: 'blank' };
+  S.ui.pform = { name: '', desc: '', icon: 'folder', color: 'indigo', team: '', lead: D().me, due: dOff(30), tmpl: 'blank' };
   S.ui.errors = {};
   S.ui.pop = null;
   openModal({ type: 'project' });
@@ -1220,7 +1220,7 @@ A.newProject = () => {
 A.editProject = el => {
   const p = proj(el.dataset.id);
   S.ui.pop = null;
-  S.ui.pform = { name: p.name, desc: p.desc, icon: p.icon, color: p.color, lead: p.lead, due: p.due, tmpl: 'blank' };
+  S.ui.pform = { name: p.name, desc: p.desc, icon: p.icon, color: p.color, team: p.team, lead: p.lead, due: p.due, tmpl: 'blank' };
   S.ui.errors = {};
   openModal({ type: 'project', edit: p.id, was: { ...S.ui.pform } });
 };
@@ -1273,10 +1273,10 @@ function addProject(values, command) {
   });
   return { project: p, done };
 }
-export function createProject({ name, desc, icon, color, lead, due, tmpl }) {
-  return addProject({ name, desc, icon, color, lead, due: due || dOff(30) }, ({ id, start, due }) => ({
+export function createProject({ name, desc, icon, color, team, lead, due, tmpl }) {
+  return addProject({ name, desc, icon, color, team, lead, due: due || dOff(30) }, ({ id, start, due }) => ({
     type: 'project.create',
-    payload: { id, name, desc, icon, color, lead, start, due, template: tmpl },
+    payload: { id, name, desc, icon, color, ...(team && { team }), lead, start, due, template: tmpl },
   }));
 }
 export function updateProject(id, values) {
@@ -1288,7 +1288,7 @@ export function updateProject(id, values) {
       Object.assign(p, patch, { updatedAt: Date.now() });
       if (!p.members.includes(p.lead)) p.members.push(p.lead);
     },
-    { type: 'project.update', payload: { id, patch } },
+    { type: 'project.update', payload: { id, patch: 'team' in patch ? { ...patch, team: patch.team || null } : patch } },
   );
 }
 A.submitProject = () => {
@@ -1304,8 +1304,8 @@ A.submitProject = () => {
   }
   S.ui.modals.pop();
   if (m.edit) {
-    const { name, desc, icon, color, lead, due } = f;
-    updateProject(m.edit, change(m.was, { name, desc, icon, color, lead, ...(due && { due }) }));
+    const { name, desc, icon, color, team, lead, due } = f;
+    updateProject(m.edit, change(m.was, { name, desc, icon, color, team, lead, ...(due && { due }) }));
     toast('Project updated');
     return;
   }
@@ -1315,9 +1315,9 @@ A.submitProject = () => {
   toast(`Created ${p.name}${starters ? ` with ${starters} starter tasks` : ''}`);
 };
 A.dupProject = el => {
-  const { id, name, desc, icon, color, lead, due } = proj(el.dataset.id);
+  const { id, name, desc, icon, color, team, lead, due } = proj(el.dataset.id);
   S.ui.pop = null;
-  const { project: copy } = addProject({ name: withSuffix(name, ' copy', LIMITS.name), desc, icon, color, lead, due }, p => ({
+  const { project: copy } = addProject({ name: withSuffix(name, ' copy', LIMITS.name), desc, icon, color, team, lead, due }, p => ({
     type: 'project.duplicate',
     payload: { id, newId: p.id, start: p.start },
   }));

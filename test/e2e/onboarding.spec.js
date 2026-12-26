@@ -117,7 +117,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
   await expect(side.getByRole('button', { name: 'Home' })).toBeVisible();
   await expect(side.getByRole('button')).toHaveText([
     ...[/Sepi/, '', 'Home', 'My Tasks', 'Favorites', 'Overview', 'Projects', 'Tasks', 'Calendar', 'Timeline', 'Members', 'Activity'],
-    ...['', 'Archive', 'Help & resources', 'Settings', /Budi Santoso/],
+    ...['', 'Archive', '', 'Help & resources', 'Settings', /Budi Santoso/],
   ]);
   await expect(page.locator('.content').getByRole('button')).toHaveText(['Create project']);
 
@@ -140,7 +140,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
   ]);
   await page.keyboard.press('Escape');
 
-  for (const path of ['/sepi/inbox', '/sepi/settings/plan', '/sepi/teams']) {
+  for (const path of ['/sepi/inbox', '/sepi/settings/plan']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   }
@@ -151,6 +151,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
     'Language',
     'Date & time',
     'Members',
+    'Teams',
     'Projects',
     'Permissions',
     'Profile',

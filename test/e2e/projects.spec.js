@@ -1,6 +1,6 @@
 import { expect, reload, test, toast, workspaceWith } from './helpers.js';
 
-const HIDDEN = ['inbox', 'notifications', 'teams', 'team'];
+const HIDDEN = ['inbox', 'notifications'];
 const side = page => page.locator('#side-projects .sproj .sitem[data-drag-proj]');
 const menu = async (page, name, item) => {
   await page.locator('#side-projects').getByText(name, { exact: true }).click({ button: 'right' });
@@ -87,6 +87,7 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
     '/timeline',
     '/activity',
     '/members',
+    '/teams',
     '/archive',
     '/settings/projects',
     '/settings/members',
@@ -103,7 +104,7 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
       routes.filter(r => HIDDEN.includes(r)),
       path,
     ).toEqual([]);
-    await expect(page.locator('[data-a=newTeam],[data-tab=files],[data-k=drawerTab],[data-in=uploadFiles]'), path).toHaveCount(0);
+    await expect(page.locator('[data-tab=files],[data-k=drawerTab],[data-in=uploadFiles]'), path).toHaveCount(0);
   }
 });
 

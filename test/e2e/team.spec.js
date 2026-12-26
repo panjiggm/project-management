@@ -234,3 +234,43 @@ test('a guest sees only their project', async ({ page, request, browser }) => {
   await expect(guest.page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   guest.check();
 });
+
+test('makes, changes and deletes a team', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'regu', { projects: [{ name: 'Website' }] });
+  const sari = await joined(browser, request, owner, { email: 'sari-regu@e2e.test' });
+  await sari.page.goto('/regu');
+  await page.goto('/regu/teams');
+  await page.locator('.content').getByRole('button', { name: 'New team' }).first().click();
+  const dialog = page.locator('.modal');
+  await dialog.getByLabel('Team name').fill('Design');
+  await dialog.getByText('Sari Dewi').click();
+  await dialog.getByRole('button', { name: 'Create team' }).click();
+  await expect(page.getByRole('heading', { name: 'Design' })).toBeVisible();
+  await expect(page.locator('.content')).toContainText('Sari Dewi');
+  await expect(sari.page.getByRole('navigation', { name: 'Main' })).toContainText('Design');
+
+  await page.getByRole('button', { name: 'Edit team' }).click();
+  await dialog.getByLabel('Team name').fill('Looks');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(sari.page.getByRole('navigation', { name: 'Main' })).toContainText('Looks');
+
+  await page.goto('/regu/project/WEB/overview');
+  await page.getByRole('button', { name: 'Project settings' }).click();
+  await dialog.getByRole('button', { name: 'Team' }).click();
+  await page.getByRole('option', { name: 'Looks' }).click();
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await reload(page);
+  await page.locator('.content').getByRole('button', { name: 'Looks' }).click();
+  await expect(page.locator('.content')).toContainText('Website');
+
+  await page.getByRole('button', { name: 'Edit team' }).click();
+  await dialog.getByRole('button', { name: 'Delete team' }).click();
+  await dialog.getByRole('button', { name: 'Delete team' }).click();
+  await expect(toast(page, 'Deleted Looks')).toBeVisible();
+  await expect(sari.page.getByRole('navigation', { name: 'Main' })).not.toContainText('Looks');
+  await page.goto('/regu/project/WEB/overview');
+  await expect(page.locator('.kv')).toContainText('No team');
+  await page.goto('/regu/members');
+  await expect(row(page, 'Sari Dewi')).toContainText('No team');
+  sari.check();
+});

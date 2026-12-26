@@ -1,6 +1,6 @@
 /* ---------- when data changes underneath the page ----------
    Another tab, device or person can delete what is open, selected or about to be clicked. */
-import { D, S, assignable, canSee, editableProjects, may, mem, proj, task } from '../core/store.js';
+import { D, S, assignable, canSee, editableProjects, may, mem, proj, task, team } from '../core/store.js';
 import { editedElsewhere, forgetText } from '../sync/text.js';
 import { mutate, toast } from '../ui/toast.js';
 import { keepFields } from './idle.js';
@@ -12,12 +12,13 @@ const exists = id => Boolean(task(id) || proj(id) || D().savedViews.some(v => v.
 /* Drawing can wait while someone types, so buttons of something deleted may still be on the page. */
 export const isGone = id => removed.has(id) && !exists(id);
 
-/* What a dialog is about, when that is gone: 'task', 'project' or 'milestone'. */
+/* What a dialog is about, when that is gone: 'task', 'project', 'team' or 'milestone'. */
 function goneFrom(m) {
   if (m.type === 'task') {
     if (m.edit) return !task(m.edit) && 'task';
     return !may(proj(S.ui.form.project), 'edit') && !editableProjects().length && 'project';
   }
+  if (m.type === 'team') return m.edit && !team(m.edit) && 'team';
   const project = { project: m.edit, milestone: m.project, saveView: m.pid, share: m.id }[m.type];
   if (project && !canSee(proj(project))) return 'project';
   return m.type === 'milestone' && m.id && !milestone(m.id) && 'milestone';
@@ -76,6 +77,7 @@ const LOST = {
   task: 'That task was deleted or you no longer have access to it.',
   project: 'That project was deleted or you no longer have access to it.',
   milestone: 'That milestone was deleted.',
+  team: 'That team was deleted.',
 };
 
 /* changes: what is new in S.data. before: the descriptions of tasks and projects from before it, by id. */

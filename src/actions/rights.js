@@ -56,6 +56,23 @@ guard(A, ['shareAdd', 'shareInvite'], () => onProject(S.ui.modals.at(-1).id, 'fu
 guard(IN, ['sharePerm', 'shareAccess'], el => onProject(el.dataset.id, 'full') || (render(), false));
 
 const ADMINS = 'Only admins can do that.';
-guard(A, ['invite', 'submitInvite', 'resendInvite', 'copyInviteLink', 'setRole', 'removeMember', 'wsColor', 'saveWorkspace'], () => isAdmin() || ADMINS);
+guard(
+  A,
+  [
+    'invite',
+    'submitInvite',
+    'resendInvite',
+    'copyInviteLink',
+    'setRole',
+    'removeMember',
+    'wsColor',
+    'saveWorkspace',
+    'newTeam',
+    'editTeam',
+    'submitTeam',
+    'delTeam',
+  ],
+  () => isAdmin() || ADMINS,
+);
 // The switch has already moved, so it has to be drawn again.
 guard(IN, ['wsToggle'], () => isAdmin() || (render(), ADMINS));

@@ -19,6 +19,7 @@ beforeEach(() => {
     projOrder: ['p1', 'p2'],
   };
 });
+import { PCOLORS } from '../../shared/vocab.js';
 const put = (entity, id, more) => ({ entity, id, op: 'put', data: { id, ...more } });
 const del = (entity, id) => ({ entity, id, op: 'delete' });
 const ids = list => list.map(x => x.id);
@@ -82,9 +83,9 @@ it('replaces the people, the teams and the inbox', () => {
     { id: 'm2', name: 'Sari', color: '#23918A', status: 'removed' },
   ];
   const whole = (entity, value) => ({ entity, id: 'w1', op: 'put', data: value });
-  applyChanges(data, [whole('people', people), whole('teams', [{ id: 'e1', name: 'Design', color: '#C54B78' }]), whole('inbox', [{ id: 'n1' }])]);
+  applyChanges(data, [whole('people', people), whole('teams', [{ id: 'e1', name: 'Design', color: 'rose' }]), whole('inbox', [{ id: 'n1' }])]);
   expect([ids(data.people), ids(data.members), data.members[0].role]).toEqual([['m1', 'm2'], ['m1'], 'Admin']);
-  expect([data.teams, data.notifs]).toEqual([[{ id: 'e1', name: 'Design', c: '#C54B78' }], [{ id: 'n1' }]]);
+  expect([data.teams, data.notifs]).toEqual([[{ id: 'e1', name: 'Design', color: 'rose', c: PCOLORS.rose }], [{ id: 'n1' }]]);
 });
 
 it('shows a new name of the workspace everywhere', () => {

@@ -41,7 +41,7 @@ export function pageMembers() {
       .join('')}</div>
     ${
       tab === 'teams'
-        ? `<div class="row" style="margin-bottom:12px"><span class="muted" style="font-size:13px">${teamsList().length} teams</span><span class="sp"></span><button class="btn btn-secondary btn-sm" data-a="newTeam">${ic('plus', 13)}New team</button></div>${teamsGrid()}`
+        ? `<div class="row" style="margin-bottom:12px"><span class="muted" style="font-size:13px">${plural(teamsList().length, 'team')}</span><span class="sp"></span>${newTeamBtn('btn-secondary btn-sm')}</div>${teamsGrid()}`
         : tab === 'roles'
           ? permsTable()
           : `
@@ -49,14 +49,14 @@ export function pageMembers() {
       <div class="seg">${['all', ...ROLES].map(r => `<button class="${role === r ? 'on' : ''}" data-a="set" data-k="memRole" data-v="${r}">${r === 'all' ? 'All' : r}</button>`).join('')}</div></div>
     <div class="panel" style="overflow-x:auto">${
       ms.length
-        ? `<table class="perm-t" style="min-width:880px"><thead><tr><th style="padding-left:14px">Member</th><th style="text-align:left">Role</th>${partReady('teams') ? '<th style="text-align:left">Team</th>' : ''}<th>Active projects</th><th>Tasks</th><th style="text-align:left">Last active</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>
+        ? `<table class="perm-t" style="min-width:880px"><thead><tr><th style="padding-left:14px">Member</th><th style="text-align:left">Role</th>${partReady('teams') && !guest ? '<th style="text-align:left">Team</th>' : ''}<th>Active projects</th><th>Tasks</th><th style="text-align:left">Last active</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>
     ${ms
       .map(m => {
         const ap = visibleProjects().filter(p => p.members.includes(m.id) && p.status !== 'complete').length;
         const ot = allTasks().filter(t => t.assignee === m.id && t.status !== 'done').length;
         return `<tr data-ctx="member" data-id="${m.id}"><td style="padding-left:14px"><button class="row" data-a="go" data-r="member" data-id="${m.id}" style="gap:10px;text-align:left">${av(m.id, 'md', false)}<span class="col"><b style="font-weight:500">${esc(m.name)}${m.id === D().me ? ' <span class="faint" style="font-weight:400">(you)</span>' : ''}</b><span class="faint" style="font-size:12px">${esc(m.email)}</span></span></button></td>
       <td style="text-align:left">${roleHtml(m)}</td>
-      ${partReady('teams') ? `<td style="text-align:left"><span class="row">${ic(TM[m.team].icon, 13)}${esc(TM[m.team].name)}</span></td>` : ''}<td class="num">${ap}</td><td class="num">${ot}</td>
+      ${partReady('teams') && !guest ? `<td style="text-align:left">${m.team ? `<span class="row">${ic(TM[m.team].icon, 13)}${esc(TM[m.team].name)}</span>` : '<span class="faint">No team</span>'}</td>` : ''}<td class="num">${ap}</td><td class="num">${ot}</td>
       <td style="text-align:left" class="muted">${guest ? '—' : lastSeenHtml(m)}</td>
       <td style="text-align:left">${statusHtml(m)}</td>
       <td><button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="Member options">${ic('ellipsis', 14)}</button></td></tr>`;
@@ -90,12 +90,18 @@ export function permsTable() {
     .map(r => `<tr><td style="padding-left:14px">${r.name}</td>${r.may.map(v => `<td>${v ? yes : no}</td>`).join('')}</tr>`)
     .join('')}</tbody></table></div>`;
 }
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+export const newTeamBtn = cls => (isAdmin() ? `<button class="btn ${cls}" data-a="newTeam">${ic('plus', 14)}New team</button>` : '');
 export function teamsGrid() {
+  if (!teamsList().length) {
+    const why = isAdmin() ? 'Create a team to group people and projects.' : 'An admin can create teams to group people and projects.';
+    return `<div class="panel">${empty('users', 'No teams yet', why, newTeamBtn('btn-primary btn-sm'))}</div>`;
+  }
   return `<div class="pgrid">${teamsList()
     .map(t => {
       const ms = D().members.filter(m => m.team === t.id);
       const ps = visibleProjects().filter(p => p.team === t.id);
-      return `<div class="pcard" data-a="go" data-r="team" data-id="${t.id}" role="link" tabindex="0"><div class="row"><span class="picon" style="--c:${t.c}">${ic(t.icon, 15)}</span><b style="font-weight:600;font-size:14px">${esc(t.name)}</b></div><div class="desc">${esc(t.desc)}</div><div class="foot"><span class="row" style="gap:4px">${ic('users', 12)}${ms.length} members</span><span class="row" style="gap:4px">${ic('folder', 12)}${ps.length} projects</span><span class="sp"></span>${avStack(
+      return `<div class="pcard" data-a="go" data-r="team" data-id="${t.id}" role="link" tabindex="0"><div class="row"><span class="picon" style="--c:${t.c}">${ic(t.icon, 15)}</span><b style="font-weight:600;font-size:14px">${esc(t.name)}</b></div><div class="desc">${esc(t.desc)}</div><div class="foot"><span class="row" style="gap:4px">${ic('users', 12)}${plural(ms.length, 'member')}</span><span class="row" style="gap:4px">${ic('folder', 12)}${plural(ps.length, 'project')}</span><span class="sp"></span>${avStack(
         ms.map(m => m.id),
         4,
       )}</div></div>`;
@@ -103,7 +109,8 @@ export function teamsGrid() {
     .join('')}</div>`;
 }
 export function pageTeams() {
-  return `<div class="page"><div class="ph"><div><h1>Teams</h1><p>Groups of people who work on projects together.</p></div><div class="acts"><button class="btn btn-primary" data-a="newTeam">${ic('plus', 14)}New team</button></div></div>${teamsList().length ? teamsGrid() : `<div class="panel">${empty('users', 'No teams yet', 'Create a team to group people and give projects an owner.', `<button class="btn btn-primary btn-sm" data-a="newTeam">${ic('plus', 14)}New team</button>`)}</div>`}</div>`;
+  const button = teamsList().length ? newTeamBtn('btn-primary') : '';
+  return `<div class="page"><div class="ph"><div><h1>Teams</h1><p>Groups of people who work on projects together.</p></div><div class="acts">${button}</div></div>${teamsGrid()}</div>`;
 }
 export function pageTeam() {
   const t = team(S.ui.params.id);
@@ -112,7 +119,7 @@ export function pageTeam() {
   const ps = visibleProjects().filter(p => p.team === t.id);
   const ts = allTasks().filter(x => ms.some(m => m.id === x.assignee) && x.status !== 'done');
   return `<div class="page">
-    <div class="ph"><div class="row" style="gap:12px"><span class="picon lg" style="--c:${t.c}">${ic(t.icon, 18)}</span><div><h1>${esc(t.name)}</h1><p style="margin:2px 0 0">${esc(t.desc)}</p></div></div><div class="acts"><button class="btn btn-secondary" data-a="editTeam" data-id="${t.id}">${ic('pencil', 14)}Edit team</button><button class="btn btn-secondary" data-a="invite">${ic('user-plus', 14)}Invite to workspace</button></div></div>
+    <div class="ph"><div class="row" style="gap:12px"><span class="picon lg" style="--c:${t.c}">${ic(t.icon, 18)}</span><div><h1>${esc(t.name)}</h1><p style="margin:2px 0 0">${esc(t.desc)}</p></div></div><div class="acts">${isAdmin() ? `<button class="btn btn-secondary" data-a="editTeam" data-id="${t.id}">${ic('pencil', 14)}Edit team</button>` : ''}</div></div>
     <div class="grid2"><div class="stack">
       <section class="panel"><div class="panel-h"><h2>Projects</h2><span class="faint">${ps.length}</span></div>${ps.map(p => `<div class="mini" data-a="go" data-r="project" data-id="${p.id}">${pIcon(p, '', 14)}<span class="tt">${esc(p.name)}</span>${pStatus(p.status)}<span class="row" style="width:120px">${progBar(progressOf(p.id))}</span></div>`).join('') || '<div class="panel-b faint">No projects</div>'}</section>
       <section class="panel"><div class="panel-h"><h2>Open tasks</h2><span class="faint">${ts.length}</span></div>${sortTasks(ts, { f: 'due', dir: 1 })
@@ -120,7 +127,7 @@ export function pageTeam() {
         .map(x => miniRow(x))
         .join('')}</section>
     </div>
-    <section class="panel" style="align-self:start"><div class="panel-h"><h2>Members</h2><span class="faint">${ms.length}</span></div>${ms.map(m => `<div class="mini" style="min-height:48px" data-a="go" data-r="member" data-id="${m.id}">${av(m.id, 'md', false)}<div class="grow"><div style="font-weight:500">${esc(m.name)}</div><div class="faint" style="font-size:12px">${esc(m.title)}</div></div><span class="badge">${m.role}</span></div>`).join('')}</section></div>
+    <section class="panel" style="align-self:start"><div class="panel-h"><h2>Members</h2><span class="faint">${ms.length}</span></div>${ms.map(m => `<div class="mini" style="min-height:48px" data-a="go" data-r="member" data-id="${m.id}">${av(m.id, 'md', false)}<div class="grow"><div style="font-weight:500">${esc(m.name)}</div><div class="faint" style="font-size:12px">${esc(m.title)}</div></div><span class="badge">${m.role}</span></div>`).join('') || '<div class="panel-b faint">No members</div>'}</section></div>
   </div>`;
 }
 export function pageMember() {

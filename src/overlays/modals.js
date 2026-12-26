@@ -3,7 +3,7 @@ import { partReady, routeReady } from '../core/features.js';
 import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PICONS } from '../core/constants.js';
-import { D, S, canSee, may, mem, pColor, proj, task, teamsList } from '../core/store.js';
+import { D, S, canSee, may, mem, offered, pColor, proj, task, teamsList } from '../core/store.js';
 import { FT, av, filePrev, lbl, prPill, stPill } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { LIMITS } from '../../shared/limits.js';
@@ -133,8 +133,8 @@ export function projectModal(m, H) {
     </div>
     <div class="row" style="gap:12px;flex-wrap:wrap">
       ${
-        routeReady('teams')
-          ? `<div class="field" style="flex:1;min-width:150px"><label class="label" for="p-team">Team</label><select class="select" id="p-team" data-in="pform" data-f="team">${teamsList()
+        partReady('teams') && offered('teams')
+          ? `<div class="field" style="flex:1;min-width:150px"><label class="label" for="p-team">Team</label><select class="select" id="p-team" data-in="pform" data-f="team"><option value="" ${f.team ? '' : 'selected'}>No team</option>${teamsList()
               .map(t => `<option value="${t.id}" ${f.team === t.id ? 'selected' : ''}>${esc(t.name)}</option>`)
               .join('')}</select></div>`
           : ''
