@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { createAuth, socialProviders } from './auth.js';
+import { pruneChanges } from './cleanup.js';
 import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
 import { data } from './routes/data.js';
@@ -23,4 +24,10 @@ app.route('/api', workspaces);
 app.route('/api/w/:slug', data);
 
 export { WorkspaceRoom } from './room.js';
-export default app;
+export default {
+  fetch: app.fetch,
+  /* Once a day. The time is in cloudflare.config.ts. */
+  async scheduled(_, env) {
+    console.log('Cleanup: old changes removed:', await pruneChanges(env));
+  },
+};

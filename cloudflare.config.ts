@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from 'cf/config';
+import { bindings, defineConfig, exports, triggers } from 'cf/config';
 import * as entrypoint from './worker/index.js' with { type: 'cf-worker' };
 
 /* Made up: it only names the simulated database on this computer. "npm run db:migrate:local" uses the same value. */
@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
       assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
       // Login and email links only work on APP_URL, so no other address serves the app.
       domains: live ? [new URL(vars.APP_URL).hostname] : [],
+      // Every day at 02:17 in Jakarta. The time here is UTC.
+      triggers: live ? [triggers.scheduled({ schedule: '17 19 * * *' })] : [],
       workersDev: false,
       previewUrls: false,
       // Invocation logs record full URLs, and the reset link has its token in the path.

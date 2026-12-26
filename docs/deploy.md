@@ -35,6 +35,10 @@ Migrasi jalan sebelum kode baru terpasang, jadi untuk sesaat kode lama memakai d
 
 Mengembalikan kode ke versi lama tidak mengembalikan isi database.
 
+## Tugas harian
+
+Setiap hari pukul 02.17 WIB, Worker menghapus baris `change_log` yang lebih tua dari 7 hari. Isinya hanya catatan apa yang berubah, bukan task atau project. Jadwalnya ada di `cloudflare.config.ts`, dan ikut terpasang saat deploy.
+
 ## Mengubah daftar email yang boleh daftar
 
 Ubah `SIGNUP_ALLOWLIST` di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`.

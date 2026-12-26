@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAuth } from '../../worker/auth.js';
 import { outbox } from '../../worker/email/send.js';
-import app from '../../worker/index.js';
+import worker from '../../worker/index.js';
 import { api, count, linkIn, signUp } from './helpers.js';
 
 beforeEach(() => {
@@ -12,13 +12,12 @@ afterEach(() => vi.restoreAllMocks());
 
 const signIn = (password, extra) => api('/api/auth/sign-in/email', { method: 'POST', body: { email: 'budi@mail.com', password }, ...extra });
 const post = (path, body, bindings) =>
-  app.request(
-    env.APP_URL + path,
-    {
+  worker.fetch(
+    new Request(env.APP_URL + path, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: env.APP_URL, 'cf-connecting-ip': '192.0.2.1' },
       body: JSON.stringify(body),
-    },
+    }),
     { ...env, ...bindings },
   );
 const captureLogs = () => {
