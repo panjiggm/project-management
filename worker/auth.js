@@ -5,6 +5,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
+import { disconnectSession } from './live.js';
 import { resetEmail, verifyEmail } from './email/templates.js';
 import { assertSignupAllowed, dropPendingSignup } from './signup.js';
 
@@ -55,8 +56,12 @@ export function createAuth(env) {
         if (source.method === 'oauth' && !user.emailVerified) return { error: 'EMAIL_NOT_VERIFIED', errorDescription: 'Verify your email with Google first.' };
       },
     },
-    // Covers every way an account can appear, including Google.
-    databaseHooks: { user: { create: { before: user => assertSignupAllowed(env, user.email) } } },
+    databaseHooks: {
+      // Covers every way an account can appear, including Google.
+      user: { create: { before: user => assertSignupAllowed(env, user.email) } },
+      // Signing out, here or everywhere else, and a new password. Ending one session goes through routes/me.js.
+      session: { delete: { after: async ended => disconnectSession(env, ended) } },
+    },
     // Better Auth turns a refusal from the hook above into a fake success on this route, so check here too.
     hooks: {
       before: createAuthMiddleware(async ctx => {

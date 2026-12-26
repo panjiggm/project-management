@@ -5,6 +5,7 @@ import { getDb } from '../db/index.js';
 import { session, user } from '../db/auth-schema.ts';
 import { member, userPref } from '../db/schema.js';
 import { readBody } from '../http.js';
+import { disconnectSession } from '../live.js';
 import { membershipsOf } from '../memberships.js';
 import { requireUser } from '../session.js';
 
@@ -80,8 +81,10 @@ me.get('/sessions', async c => {
 
 /* The same answer when there is nothing to end, so it doesn't matter whether the session existed. */
 me.post('/sessions/:id/revoke', async c => {
-  await getDb(c.env)
+  const [ended] = await getDb(c.env)
     .delete(session)
-    .where(and(eq(session.id, c.req.param('id')), eq(session.userId, c.get('user').id)));
+    .where(and(eq(session.id, c.req.param('id')), eq(session.userId, c.get('user').id)))
+    .returning({ id: session.id, userId: session.userId });
+  if (ended) disconnectSession(c.env, ended);
   return c.json({ ok: true });
 });

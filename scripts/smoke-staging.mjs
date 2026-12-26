@@ -1,4 +1,4 @@
-/* Checks a deployed copy: node scripts/smoke-staging.mjs https://projects-staging.assistlabs.co [--live] */
+/* Checks a deployed copy: node scripts/smoke-staging.mjs https://projects-staging.assistlabs.co */
 const base = process.argv[2]?.replace(/\/$/, '');
 if (!base) throw new Error('Pass the address to check');
 let failed = 0;
@@ -48,23 +48,9 @@ await check('test outbox is not reachable', async () => {
   const r = await fetch(base + '/api/dev/outbox');
   expect(r.status === 404, `status ${r.status}`);
 });
+await check('live updates need a sign-in', async () => {
+  const r = await fetch(base + '/api/w/smoke-test/live');
+  expect(r.status === 401, `status ${r.status}`);
+});
 
-if (process.argv.includes('--live')) {
-  await check('WebSocket message within 1000 ms', async () => {
-    const ws = new WebSocket(base.replace(/^http/, 'ws') + '/api/spike/live');
-    await new Promise((resolve, reject) => {
-      ws.onopen = resolve;
-      ws.onerror = () => reject(new Error('could not connect'));
-    });
-    const got = new Promise((resolve, reject) => {
-      ws.onmessage = e => resolve(JSON.parse(e.data));
-      setTimeout(() => reject(new Error('no message after 1000 ms')), 1000);
-    });
-    const start = performance.now();
-    const [message] = await Promise.all([got, post('/api/spike/notify', {})]);
-    ws.close();
-    expect(message.seq === 7, JSON.stringify(message));
-    return `${Math.round(performance.now() - start)} ms`;
-  });
-}
 process.exitCode = failed ? 1 : 0;

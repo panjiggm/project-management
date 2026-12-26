@@ -19,10 +19,14 @@ export function onError(err, c) {
 
 const isRead = method => method === 'GET' || method === 'HEAD';
 
+export function requireOwnOrigin(c) {
+  if (c.req.header('origin') !== c.env.APP_URL) throw new ApiError(403, 'BAD_ORIGIN', 'This request came from another site.');
+}
+
 /* Stops other sites from making changes with someone's cookie. Better Auth has its own check for /api/auth. */
 export async function sameOrigin(c, next) {
   if (!isRead(c.req.method)) {
-    if (c.req.header('origin') !== c.env.APP_URL) throw new ApiError(403, 'BAD_ORIGIN', 'This request came from another site.');
+    requireOwnOrigin(c);
     if (!/^application\/json\s*(;|$)/i.test(c.req.header('content-type') ?? '')) throw new ApiError(415, 'NOT_JSON', 'Send the request as JSON.');
   }
   await next();
