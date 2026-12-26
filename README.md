@@ -53,7 +53,7 @@ src/
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
   core/                 utilities, constants, icons, store (state + lookups), theme
-  sync/                 talks to the API: session, account, preferences, and the queue of changes
+  sync/                 talks to the API: session, account, preferences, the queue of changes, live updates
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer
@@ -72,7 +72,8 @@ worker/
   commands/             every change a browser can ask for
   db/                   Drizzle schema
   email/                templates and sending
-  room.js               Durable Object for live updates, not used yet
+  live.js  cleanup.js   the live connection, and the daily removal of old changes
+  room.js               Durable Object that tells browsers about changes, and who is online
 ```
 
 ### Layers
@@ -99,7 +100,18 @@ Dependencies point downward:
 sending it twice changes nothing twice. The answer holds the final version of everything that changed. When the
 server refuses a command, the page explains why and loads the data again.
 
-Changes from another tab or device appear after a reload.
+### Live updates
+
+After a command is saved, the Worker tells the workspace's Durable Object (`worker/room.js`) its number, and the
+room passes that on to every open browser over a WebSocket (`GET /api/w/:slug/live`). The number is all it carries.
+A browser that is behind asks `GET /api/w/:slug/changes?since=…`, which checks what that person may see. The room
+also says who is online.
+
+The WebSocket only makes things faster. The page also asks when it connects, when the tab is opened again, and every
+minute while it is visible. `change_log` keeps seven days; after a longer absence the page loads everything again.
+Changes from elsewhere wait until our own are saved, and the page isn't redrawn while someone types or drags.
+
+Names, theme and other preferences still need a reload in other tabs.
 
 ### Adding a command
 
