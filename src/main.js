@@ -55,6 +55,7 @@ import './features/subtasks.js';
 import './features/archive.js';
 import './actions/auth.js';
 import './actions/account.js';
+import './actions/two-factor.js';
 import './actions/onboarding.js';
 import './actions/invite.js';
 import './actions/teams.js';

@@ -163,6 +163,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
     'Keyboard shortcuts',
     'Password',
     'Sessions',
+    'Two-factor authentication',
   ]);
 });
 

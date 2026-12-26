@@ -171,3 +171,11 @@ it('ends the old session when it is turned on, and keeps the others', async () =
   const { cookie } = await verify(mine, await totp(keyIn(setup.json.totpURI)));
   expect([(await me(mine)).status, (await me(cookie)).status, (await me(other)).status]).toEqual([401, 200, 200]);
 });
+
+it('explains it to someone who only signs in with Google', async () => {
+  const cookie = await signedIn(EMAIL);
+  await env.DB.prepare("update account set provider_id = 'google', password = null").run();
+  const r = await post('/two-factor/enable', { password: PASSWORD }, cookie);
+  expect([r.status, r.json.code]).toEqual([400, 'CREDENTIAL_ACCOUNT_NOT_FOUND']);
+  expect(await count('two_factor')).toBe(0);
+});

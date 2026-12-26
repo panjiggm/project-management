@@ -34,6 +34,7 @@ it.each([
   'shortcuts',
   'password',
   'sessions',
+  '2fa',
   'projects',
   'workspace',
   'members',
@@ -41,4 +42,4 @@ it.each([
   'teams',
   'notifications',
 ])('the settings section %s is ready', s => expect(settingReady(s)).toBe(true));
-it.each(['plan', 'payment', 'invoices', '2fa', 'nope'])('the settings section %s is not ready', s => expect(settingReady(s)).toBe(false));
+it.each(['plan', 'payment', 'invoices', 'nope'])('the settings section %s is not ready', s => expect(settingReady(s)).toBe(false));

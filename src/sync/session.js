@@ -10,6 +10,7 @@ import { takeUploads } from './uploads.js';
 function setPerson(me) {
   S.data = null;
   S.email = me?.user.email ?? null;
+  S.twoFactor = me?.user.twoFactor ?? false;
   S.prefs = { ...DEFAULT_PREFS, ...me?.prefs, name: me?.user.name ?? '' };
   trackPrefs(me ? S.prefs : null);
   openViews(null);

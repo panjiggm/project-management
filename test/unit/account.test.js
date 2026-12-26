@@ -22,6 +22,13 @@ it.each([
   ['too many attempts', failure(429, 'UNKNOWN', 'Slow', 42), { form: 'Too many attempts. Try again in 42 seconds.' }],
   ['one second left', failure(429, 'UNKNOWN', 'Slow', 1), { form: 'Too many attempts. Try again in 1 second.' }],
   ['too many attempts without a time', failure(429, 'UNKNOWN'), { form: 'Too many attempts. Try again in a minute.' }],
+  ['a wrong code', failure(401, 'INVALID_CODE'), { code: "That code isn't right. Try the newest one in your app." }],
+  ['a wrong recovery code', failure(401, 'INVALID_BACKUP_CODE'), { code: "That recovery code isn't right, or it was already used." }],
+  ['too many wrong codes', failure(429, 'ACCOUNT_TEMPORARILY_LOCKED'), { form: 'Too many wrong codes. Try again in 15 minutes.' }],
+  ['a code that came too late', failure(401, 'INVALID_TWO_FACTOR_COOKIE'), { form: 'This took too long. Sign in again.' }],
+  ['five wrong codes in a row', failure(400, 'TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE'), { form: 'Too many wrong codes. Sign in again.' }],
+  ['two-factor that is on already', failure(400, 'TOTP_ALREADY_ENABLED'), { form: 'Two-factor authentication is already on. Reload this page to see it.' }],
+  ['two-factor that is off already', failure(400, 'TWO_FACTOR_NOT_ENABLED'), { form: 'Two-factor authentication is off. Reload this page to see it.' }],
   ['anything else', failure(502, 'EMAIL_FAILED', "We couldn't send the email."), { form: "We couldn't send the email." }],
 ])('explains %s', (_, err, errors) => expect(explain(err)).toEqual(errors));
 

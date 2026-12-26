@@ -13,7 +13,7 @@ import { render, showPage } from './render.js';
 import { parsePath } from './routes.js';
 import { skeleton } from './skeletons.js';
 
-const noMessages = () => ({ errors: {}, notice: null, linkFailed: false, devices: null });
+const noMessages = () => ({ errors: {}, notice: null, linkFailed: false, devices: null, tfa: null });
 
 /* What an invitation link is about. "failed" when it doesn't work anymore, null when the server couldn't be asked. */
 async function loadInvite(token) {

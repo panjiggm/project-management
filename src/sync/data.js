@@ -45,6 +45,5 @@ export const workspaceData = ({ workspaces, notifPrefs = {}, ...opened }) => ({
   events: [],
   sessions: [],
   invoices: [],
-  tfa: false,
   notifPrefs: { ...notifPrefs },
 });

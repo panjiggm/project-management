@@ -7,6 +7,7 @@ import { S, me } from '../core/store.js';
 import { start } from '../shell/boot.js';
 import { render } from '../shell/render.js';
 import { changePassword, revokeOthers, revokeSession, saveName } from '../sync/account.js';
+import { live } from '../sync/live.js';
 import { ask } from '../sync/save.js';
 import { toast } from '../ui/toast.js';
 import { A, confirmDlg } from './actions.js';
@@ -14,10 +15,10 @@ import { send, showErrors } from './auth.js';
 
 /* When the session has ended in the meantime, start() asks to sign in again and returns here afterwards.
    The request still failed, so it must never count as done. */
-const sendSignedIn = (buttonId, request) =>
+export const sendSignedIn = (buttonId, request) =>
   send(buttonId, () =>
     request().catch(async err => {
-      if (err.status === 401) await start();
+      if (err.status === 401 && err.code !== 'INVALID_CODE') await start();
       throw err;
     }),
   );
@@ -50,7 +51,10 @@ A.savePassword = async () => {
   if (newPassword !== $('#pw-conf').value) e.pwConf = "Passwords don't match";
   S.ui.pwDone = false;
   if (Object.keys(e).length) return showErrors(e);
-  const saved = await sendSignedIn('pw-save', () => changePassword({ currentPassword, newPassword }));
+  const saved = await sendSignedIn('pw-save', async () => {
+    await changePassword({ currentPassword, newPassword });
+    live.renew();
+  });
   if (!saved || S.ui.auth) return;
   Object.assign(S.ui, { errors: {}, pwNew: '', pwDone: true });
   render();

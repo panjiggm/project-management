@@ -91,6 +91,10 @@ export function createLive({ open, wait, now = Date.now, random = Math.random, o
       if (slug) connect();
       else forget();
     },
+    /* This browser got a new session, and the connection still belongs to the old one. It may take a while before that is closed. */
+    renew() {
+      if (slug) connect();
+    },
     /* The tab or the network is back. */
     check() {
       if (!slug) return;

@@ -42,6 +42,19 @@ it('passes on numbers and who is online', () => {
   expect(on.onOnline).toHaveBeenLastCalledWith(['m1']);
 });
 
+it('connects with the new session at once, and forgets the old connection', async () => {
+  connected();
+  const old = last();
+  live.renew();
+  expect([sockets.length, old.close.mock.calls.length]).toEqual([2, 1]);
+  drop(old);
+  await settle();
+  expect([sockets.length, waits.length]).toEqual([2, 0]);
+  live.watch(null);
+  live.renew();
+  expect(sockets).toHaveLength(2);
+});
+
 it('ignores a message it does not understand', () => {
   connected();
   on.onOnline.mockClear();

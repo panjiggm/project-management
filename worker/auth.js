@@ -2,7 +2,7 @@ import { APP_NAME } from '../shared/app-name.js';
 import { passwordProblem } from '../shared/password.js';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
@@ -73,6 +73,12 @@ export function createAuth(env) {
         const { email, name, trustDevice, [NEW_PASSWORD[ctx.path]]: password } = ctx.body ?? {};
         // It would skip the code on that device for 30 days, and nothing in the app shows or ends that.
         if (trustDevice) throw new APIError('BAD_REQUEST', { code: 'NOT_AVAILABLE', message: 'Every sign-in needs a code.' });
+        // Otherwise they'd hear that their password is wrong, while they have none.
+        if (ctx.path === '/two-factor/enable') {
+          const found = await getSessionFromCtx(ctx);
+          if (found && !(await ctx.context.internalAdapter.findCredentialAccount(found.user.id))?.password)
+            throw new APIError('BAD_REQUEST', { code: 'CREDENTIAL_ACCOUNT_NOT_FOUND', message: 'This account has no password.' });
+        }
         const signingUp = ctx.path === '/sign-up/email';
         if (signingUp) await assertSignupAllowed(env, email);
         if (typeof password !== 'string') return;

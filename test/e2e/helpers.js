@@ -1,4 +1,5 @@
 import { test as base, expect } from '@playwright/test';
+import { keyIn, totp } from '../totp.js';
 
 export { expect };
 export const PASSWORD = 'rahasia-123';
@@ -104,4 +105,12 @@ export async function joined(browser, request, owner, { email, role = 'member', 
   expect((await post(page.request, '/api/invites/accept', { token })).status()).toBe(200);
   const { workspaces } = await (await page.request.get('/api/me')).json();
   return { page, context, me: workspaces.find(w => w.slug === owner.slug).memberId, check: () => expect(errors).toEqual([]) };
+}
+
+/* Turns two-factor on for whoever is signed in on this page, without the screens. key: what is in their app now. */
+export async function twoFactorOn(page) {
+  const setup = await (await post(page.request, '/api/auth/two-factor/enable', { password: PASSWORD })).json();
+  const key = keyIn(setup.totpURI);
+  expect((await post(page.request, '/api/auth/two-factor/verify-totp', { code: await totp(key) })).status()).toBe(200);
+  return { key, codes: setup.backupCodes };
 }

@@ -22,6 +22,7 @@ export const DEFAULT_PREFS = {
 };
 export const S = {
   email: null, // of whoever is signed in
+  twoFactor: false, // whether they need a code to sign in
   data: null, // filled by loadSession; stays null while nobody is signed in
   prefs: { ...DEFAULT_PREFS },
   views: {},
@@ -35,6 +36,7 @@ export const S = {
     linkFailed: false, // the link from an email was wrong, used or too old
     providers: null,
     devices: null, // see src/sync/devices.js
+    tfa: null, // see src/pages/two-factor.js
     onb: 0,
     onbData: { use: 'product', team: 'kanban', ws: '', url: '' },
     route: 'home',

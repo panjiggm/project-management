@@ -46,8 +46,8 @@ export function go(route, params = {}, opt = {}) {
 /* Shows a page without touching the address. */
 export function showPage(route, params, opt = {}) {
   const same = S.ui.route === route && JSON.stringify(S.ui.params) === JSON.stringify(params);
-  // Messages, a typed password and the list of sessions belong to the page that is closing.
-  if (!same) Object.assign(S.ui, { errors: {}, pwNew: '', pwDone: false, devices: null });
+  // Messages, a typed password, the list of sessions, and keys and codes belong to the page that is closing.
+  if (!same) Object.assign(S.ui, { errors: {}, pwNew: '', pwDone: false, devices: null, tfa: null });
   S.ui.route = route;
   S.ui.params = params;
   S.ui.mnav = false;

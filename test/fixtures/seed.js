@@ -523,7 +523,6 @@ export function seed() {
       { id: 'INV-2026-007', date: dOff(-84), amt: '$80.00', st: 'Paid' },
       { id: 'INV-2026-006', date: dOff(-114), amt: '$80.00', st: 'Paid' },
     ],
-    tfa: false,
     notifPrefs: {
       email_mention: true,
       email_assign: true,

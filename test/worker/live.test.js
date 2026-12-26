@@ -4,6 +4,7 @@ import { getDb } from '../../worker/db/index.js';
 import { session } from '../../worker/db/auth-schema.ts';
 import { outbox } from '../../worker/email/send.js';
 import { aTask, cmd, withProject, withTask, workspaceFor } from './data-helpers.js';
+import { keyIn, totp } from '../totp.js';
 import { api, linkIn } from './helpers.js';
 import { listen } from './live-helpers.js';
 
@@ -77,6 +78,13 @@ it.each([
     async here => {
       const { sessions } = (await api('/api/me/sessions', { cookie: here })).json;
       return post(`/api/me/sessions/${sessions.find(s => !s.current).id}/revoke`, {}, here);
+    },
+  ],
+  [
+    'turning on two-factor there',
+    async (_, there) => {
+      const { json } = await post('/api/auth/two-factor/enable', { password: 'rahasia-123' }, there);
+      return post('/api/auth/two-factor/verify-totp', { code: await totp(keyIn(json.totpURI)) }, there);
     },
   ],
   ['signing out everywhere else', here => post('/api/auth/revoke-other-sessions', {}, here)],
