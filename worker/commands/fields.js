@@ -19,3 +19,4 @@ export const patchOf = shape =>
     .partial()
     .refine(patch => Object.keys(patch).length > 0, 'There is nothing to change.');
 export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a color');
+export const workspaceName = z.string('Name your workspace').trim().min(1, 'Name your workspace').max(60, 'Use at most 60 characters');

@@ -124,6 +124,7 @@ test('shows whether this browser is connected', async ({ page, request, context 
 test('keeps a dropdown open while something changes elsewhere', async ({ page, request }) => {
   const { command, tasks } = await workspaceWith(page, request, 'menu', { tasks: [{ title: 'Essay' }] });
   await page.goto('/menu/project/WR/list');
+  await expect(page.locator('.trow')).toContainText('Essay'); // Before that, no key does anything.
   await page.keyboard.press('p');
   await page.locator('.modal .select-btn').first().click();
   const menu = page.locator('.select-menu');

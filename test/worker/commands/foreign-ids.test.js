@@ -26,6 +26,14 @@ const CASES = {
   'member.setRole': (_, theirs) => [{ id: theirs.memberId, role: 'admin' }],
   'member.updateProfile': () => [],
   'member.remove': (_, theirs) => [{ id: theirs.memberId }],
+  'team.create': (_, theirs) => [{ id: uuid(), name: 'x', desc: '', icon: 'users', color: 'teal', members: [theirs.memberId] }],
+  'team.update': (mine, theirs) => [
+    { id: theirs.team, patch: { name: 'x' } },
+    { id: mine.team, patch: { members: [theirs.memberId] } },
+  ],
+  'team.delete': (_, theirs) => [{ id: theirs.team }],
+  'workspace.update': () => [],
+  'workspace.delete': () => [],
   'project.addMember': (mine, theirs) => [
     { id: theirs.project, member: mine.memberId, perm: 'view' },
     { id: mine.project, member: theirs.memberId, perm: 'view' },

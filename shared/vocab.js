@@ -61,6 +61,7 @@ export const PICONS = [
   'folder',
   'sparkles',
 ];
+export const TEAM_ICONS = ['users', ...PICONS];
 export const RECUR_DAYS = { Daily: 1, Weekly: 7, 'Every 2 weeks': 14, Monthly: 30 };
 export const ESTIMATES = ['30m', '1h', '2h', '4h', '1d', '2d', '3d', '5d', '8d'];
 export const VIEW_TYPES = ['list', 'board', 'table'];

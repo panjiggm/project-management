@@ -24,3 +24,6 @@ export const disconnectSession = (env, { id, userId }) =>
 /* ended: true means the person is out. Otherwise their browser connects again. */
 export const disconnectMember = (env, workspaceId, memberId, { ended }) =>
   quietly(async () => roomOf(env, workspaceId).disconnectMember(memberId, ended ? SESSION_ENDED : CONNECT_AGAIN));
+
+/* For a workspace that was deleted. */
+export const closeWorkspace = (env, workspaceId) => quietly(async () => roomOf(env, workspaceId).disconnectAll());

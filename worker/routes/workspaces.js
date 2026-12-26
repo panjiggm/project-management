@@ -1,18 +1,19 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { slugProblem } from '../../shared/slug.js';
+import { hexColor, workspaceName } from '../commands/fields.js';
 import { getDb } from '../db/index.js';
 import { member, workspace } from '../db/schema.js';
 import { ApiError, readBody } from '../http.js';
 import { requireUser } from '../session.js';
 
 const NewWorkspace = z.strictObject({
-  name: z.string('Name your workspace').trim().min(1, 'Name your workspace').max(60, 'Use at most 60 characters'),
+  name: workspaceName,
   slug: z.string('Choose a URL').superRefine((slug, ctx) => {
     const message = slugProblem(slug);
     if (message) ctx.addIssue({ code: 'custom', message });
   }),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Choose a color'),
+  color: hexColor,
 });
 
 const slugTaken = err => /UNIQUE constraint failed: workspace\.slug/.test(`${err.message} ${err.cause?.message}`);

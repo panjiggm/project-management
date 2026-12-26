@@ -45,6 +45,10 @@ export class WorkspaceRoom extends DurableObject {
     return this.#close(`m:${memberId}`, code);
   }
 
+  async disconnectAll() {
+    return this.#close(undefined, SESSION_ENDED);
+  }
+
   async #close(tag, code) {
     const sockets = this.ctx.getWebSockets(tag).filter(ws => ws.readyState === OPEN);
     for (const ws of sockets) ws.close(code, code === SESSION_ENDED ? 'Session ended' : 'Connect again');
