@@ -2,10 +2,10 @@
 import { $, $$, addD, diffD, fmtDate, iso, parse } from '../core/utils.js';
 import { PR, ST } from '../core/constants.js';
 import { D, S, proj, save, task } from '../core/store.js';
-import { mutate, toast } from '../ui/toast.js';
+import { toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
-import { applyPatch, handleFiles, orderProjects, updateTask } from './actions.js';
+import { handleFiles, orderProjects, updateTask } from './actions.js';
 
 export let DRAG = null;
 export function clearDropMarks() {
@@ -147,10 +147,7 @@ document.addEventListener('drop', e => {
     } else order = colTs.length ? colTs[colTs.length - 1].order + 1 : t.order;
     const moved = t.status !== d.col;
     fxSet({ moved: t.id });
-    mutate(() => {
-      t.order = order;
-      if (moved) applyPatch(t, { status: d.col });
-    });
+    updateTask(t.id, { order, status: d.col });
     if (moved) toast(`Moved “${t.title}” to ${ST[d.col].name}`, { ms: 2200 });
   } else if (d.type === 'row' && d.target) {
     const t = task(d.id),
@@ -171,15 +168,9 @@ document.addEventListener('drop', e => {
       if (g === 'assignee') patch.assignee = d.group === 'none' ? null : d.group;
       if (g === 'project' && proj(d.group)) patch.project = d.group;
     }
-    let switched = false;
-    mutate(() => {
-      t.order = order;
-      applyPatch(t, patch);
-      if (v && v.sort.f !== 'manual') {
-        v.sort = { f: 'manual', dir: 1 };
-        switched = true;
-      }
-    });
+    const switched = v && v.sort.f !== 'manual';
+    if (switched) v.sort = { f: 'manual', dir: 1 };
+    updateTask(t.id, { ...patch, order });
     if (switched) toast('Sorted manually to keep your order', { kind: 'info', ms: 2200 });
   } else if (d.type === 'cal' && d.day) {
     const t = task(d.id);

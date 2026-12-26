@@ -2,8 +2,8 @@
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
-import { PR, PSTAT, RECUR_DAYS, ST } from '../core/constants.js';
-import { D, S, allTasks, canSee, commentsOf, logAct, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { PR, PSTAT } from '../core/constants.js';
+import { D, S, allTasks, canSee, commentsOf, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast, undoToast } from '../ui/toast.js';
@@ -27,119 +27,113 @@ export const A = {},
 
 export const newId = () => crypto.randomUUID();
 
+/* The part of a patch that is different from what something has now. */
+const change = (item, patch) => Object.fromEntries(Object.entries(patch).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(item[k])));
+
 /* ---------- task mutations ---------- */
-export function nextKey(p) {
-  p.seq = (p.seq || 200) + 1;
-  return p.key + '-' + p.seq;
+/* One command holds a limited number of tasks, so a longer list becomes several. */
+export function chunked(items, make) {
+  const commands = [];
+  for (let i = 0; i < items.length; i += LIMITS.batch) commands.push(make(items.slice(i, i + LIMITS.batch)));
+  return commands;
 }
-export function createTask(f) {
-  const p = proj(f.project) || visibleProjects().find(canSee);
-  const maxO = Math.max(0, ...D().tasks.map(t => t.order));
-  const t = Object.assign(
-    {
-      project: p.id,
-      title: 'Untitled',
-      status: 'todo',
-      assignee: null,
-      priority: 'none',
-      due: null,
-      start: null,
-      labels: [],
-      subtasks: [],
-      attachments: [],
-      deps: [],
-      desc: '',
-      estimate: null,
-      created: Date.now(),
-      updated: Date.now(),
-      order: maxO + 1,
-      fav: false,
-      recur: null,
-    },
-    f,
-    { project: p.id },
-  );
-  t.id = f.id || uid('t');
-  t.key = f.key || nextKey(p);
-  D().tasks.push(t);
+const onTasks = (type, ids) => chunked(ids, ids => ({ type, payload: { ids } }));
+
+/* Shows a new task at the end of its column. It has no number until the server has answered. */
+export function addTask(values, command) {
+  const t = {
+    id: newId(),
+    key: proj(values.project).key,
+    oldKeys: [],
+    title: '',
+    status: 'todo',
+    prevStatus: null,
+    assignee: null,
+    priority: 'none',
+    due: null,
+    start: null,
+    labels: [],
+    subtasks: [],
+    attachments: [],
+    deps: [],
+    desc: '',
+    estimate: null,
+    created: Date.now(),
+    updated: Date.now(),
+    completedAt: null,
+    order: Math.max(0, ...D().tasks.map(t => t.order)) + 1,
+    fav: false,
+    recur: null,
+    archived: false,
+    archivedAt: null,
+    ...values,
+  };
   fxSet({ added: t.id });
-  logAct('created', t);
+  mutate(() => D().tasks.push(t), command(t));
   return t;
 }
-export function applyPatch(t, patch) {
-  const msgs = [];
-  for (const k of Object.keys(patch)) {
-    const old = t[k],
-      nv = patch[k];
-    if (JSON.stringify(old) === JSON.stringify(nv)) continue;
-    t[k] = nv;
-    if (k === 'status') {
-      if (nv === 'done') {
-        t.completedAt = Date.now();
-        t.prevStatus = old;
-        logAct('completed', t);
-        fxSet({ done: t.id });
-      } else logAct('moved', t, `from ${ST[old].name} to ${ST[nv].name}`);
-      if (nv === 'done' && t.recur && t.due) {
-        const nd = iso(addD(parse(t.due), RECUR_DAYS[t.recur] || 7));
-        const n = createTask({
-          ...JSON.parse(JSON.stringify(t)),
-          id: undefined,
-          key: undefined,
-          status: 'todo',
-          due: nd,
-          start: nd,
-          subtasks: t.subtasks.map(s => ({ ...s, done: false })),
-          completedAt: null,
-          attachments: [],
-        });
-        delete n.prevStatus;
-        msgs.push(`Next “${t.title}” scheduled for ${fmtDate(nd)}`);
-      }
-    } else if (k === 'assignee') logAct('assigned', t, nv ? `to ${mem(nv)?.name}` : '(unassigned)');
-    else if (k === 'priority') logAct('changed priority of', t, `to ${PR[nv].name}`);
-    else if (k === 'due') logAct('changed due date of', t, nv ? `to ${fmtDate(nv)}` : '(cleared)');
-    else if (k === 'start') logAct('changed start date of', t, nv ? `to ${fmtDate(nv)}` : '(cleared)');
-    else if (k === 'project') {
-      const p = proj(nv);
-      t.key = nextKey(p);
-      logAct('moved', t, `to ${p.name}`);
-    } else if (k === 'labels') logAct('updated labels on', t);
-    else if (k === 'title') logAct('renamed', t, `to “${nv}”`);
-    else if (k === 'recur') logAct('set repeat on', t, nv ? nv.toLowerCase() : 'off');
-    else if (k === 'estimate') logAct('estimated', t, nv || 'none');
-    else if (k === 'deps') logAct('updated dependencies of', t);
-    t.updated = Date.now();
-  }
-  return msgs;
+export const createTask = ({ subtasks = [], ...values }) =>
+  addTask({ ...values, subtasks: subtasks.map(({ id, title }) => ({ id, title, done: false, note: '', assignee: null, due: null })) }, ({ id }) => ({
+    type: 'task.create',
+    payload: { id, ...values, ...(subtasks.length && { subtasks: subtasks.map(({ id, title }) => ({ id, title })) }) },
+  }));
+
+function setFields(t, patch) {
+  if (patch.status === 'done') {
+    Object.assign(t, { completedAt: Date.now(), prevStatus: t.status });
+    fxSet({ done: t.id });
+  } else if (patch.status) t.completedAt = null;
+  if (patch.project) t.key = proj(patch.project).key;
+  Object.assign(t, patch, { updated: Date.now() });
 }
-export function updateTask(id, patch) {
+function without(item, field) {
+  const rest = { ...item };
+  delete rest[field];
+  return rest;
+}
+/* Changes fields of tasks: [{ id, patch }]. Only what is different is sent.
+   Answers with a promise of the tasks the server added: the next one of every repeating task that was completed. */
+export function updateTasks(items) {
+  const known = new Set(D().tasks.map(t => t.id));
+  const changed = items
+    .filter(({ id }) => known.has(id))
+    .map(({ id, patch }) => ({ id, patch: change(task(id), patch) }))
+    .filter(({ patch }) => Object.keys(patch).length);
+  const moved = changed.filter(({ patch }) => patch.project);
+  const updated = changed.map(({ id, patch }) => ({ id, patch: without(patch, 'project') })).filter(({ patch }) => Object.keys(patch).length);
+  const { done } = mutate(
+    () => changed.forEach(({ id, patch }) => setFields(task(id), patch)),
+    [
+      ...moved.map(({ id, patch }) => ({ type: 'task.move', payload: { id, project: patch.project } })),
+      ...(updated.length === 1 ? [{ type: 'task.update', payload: updated[0] }] : chunked(updated, items => ({ type: 'task.bulkUpdate', payload: { items } }))),
+    ],
+  );
+  return done.then(({ changes }) => changes.filter(c => c.entity === 'task' && c.op === 'put' && !known.has(c.id)).map(c => c.data));
+}
+export async function updateTask(id, patch) {
   if (id === '__form') {
     Object.assign(S.ui.form, patch);
-    render();
-    return;
+    return render();
   }
-  const t = task(id);
-  if (!t) return;
-  let msgs = [];
-  if (
-    mutate(() => {
-      msgs = applyPatch(t, patch);
-    })
-  )
-    msgs.forEach(m => toast(m, { kind: 'info' }));
+  sayNext(await updateTasks([{ id, patch }]));
+}
+const sayNext = tasks => tasks.forEach(t => toast(`Next “${t.title}” scheduled for ${fmtDate(t.due)}`, { kind: 'info' }));
+/* A message whose Undo gives tasks their old status back. The next repeating ones, which came with the change, go away again. */
+function undoStatus(msg, before, added) {
+  let next = [];
+  added.then(tasks => (next = tasks.map(t => t.id)));
+  const items = before.map(({ id, status }) => ({ id, patch: { status } }));
+  undoToast(msg, () => {
+    for (const { id, patch } of items) if (task(id)) setFields(task(id), patch);
+    D().tasks = D().tasks.filter(t => !next.includes(t.id));
+  }, [
+    ...(items.length === 1 ? [{ type: 'task.update', payload: items[0] }] : chunked(items, items => ({ type: 'task.bulkUpdate', payload: { items } }))),
+    () => (next.length ? { type: 'task.delete', payload: { ids: next } } : null),
+  ]);
 }
 export function confirmDlg(o) {
   S.ui.confirmText = '';
   openModal({ type: 'confirm', ...o });
-}
-export function snapshot() {
-  return JSON.stringify(S.data);
-}
-export function restore(snap) {
-  S.data = JSON.parse(snap);
-  save();
-  render();
 }
 export async function copy(text, msg = 'Link copied') {
   try {
@@ -284,20 +278,10 @@ A.popPick = el => {
   const p = S.ui.pop;
   let v = el.dataset.v;
   if (p.type === 'subassignee' || (p.type === 'date' && p.field === 'subdue')) {
-    const t = task(p.id);
-    const sb = t?.subtasks[p.i];
-    if (!sb) return;
-    const k = p.type === 'subassignee' ? 'assignee' : 'due';
-    v = v || null;
+    const sub = task(p.id)?.subtasks[p.i];
+    if (!sub) return;
     S.ui.pop = null;
-    mutate(() => {
-      sb[k] = v;
-      logAct(
-        k === 'assignee' ? 'assigned a subtask on' : 'set a subtask due date on',
-        t,
-        k === 'assignee' ? (v ? `to ${mem(v).name}` : '(unassigned)') : v ? fmtDate(v) : '(cleared)',
-      );
-    });
+    updateSubtask(p.id, sub.id, { [p.type === 'subassignee' ? 'assignee' : 'due']: v || null });
     return;
   }
   if (p.type === 'pstatus') {
@@ -422,10 +406,12 @@ A.toggleDrawerFull = () => {
 A.toggleDone = el => {
   const t = task(el.dataset.id);
   if (!t) return;
-  const wasDone = t.status === 'done';
   S.ui.pop = null;
-  updateTask(t.id, { status: wasDone ? (t.prevStatus && t.prevStatus !== 'done' ? t.prevStatus : 'todo') : 'done' });
-  if (!wasDone) toast(`Completed “${t.title}”`, { action: 'Undo', onAction: () => updateTask(t.id, { status: t.prevStatus || 'todo' }) });
+  if (t.status === 'done') return updateTask(t.id, { status: t.prevStatus && t.prevStatus !== 'done' ? t.prevStatus : 'todo' });
+  const before = [{ id: t.id, status: t.status }];
+  const added = updateTasks([{ id: t.id, patch: { status: 'done' } }]);
+  undoStatus(`Completed “${t.title}”`, before, added);
+  added.then(sayNext);
 };
 const setFavorite = (kind, item) => {
   const on = !item.fav;
@@ -442,6 +428,10 @@ A.copyLink = el => {
   S.ui.pop = null;
   render();
   const d = el.dataset;
+  if (task(d.id)?.key === proj(task(d.id)?.project)?.key) {
+    toast('Still saving. Try again in a moment.', { kind: 'info' });
+    return;
+  }
   const file = D().files.find(f => f.id === d.fid);
   const pid = d.pid || file?.project || d.id;
   const path = task(d.id)
@@ -458,43 +448,64 @@ A.copyEmail = el => {
   copy(mem(el.dataset.id).email, 'Email copied');
 };
 A.dupTask = el => {
-  const t = task(el.dataset.id);
+  const { id, ...t } = task(el.dataset.id);
   S.ui.pop = null;
-  let n;
-  mutate(() => {
-    n = createTask({ ...JSON.parse(JSON.stringify(t)), id: uid('t'), key: undefined, title: t.title + ' (copy)', created: Date.now(), fav: false });
-    n.key = nextKey(proj(n.project));
-  });
-  toast('Task duplicated', { action: 'Open', onAction: () => A.openTask({ dataset: { id: n.id } }) });
+  const { project, status, assignee, priority, due, start, labels, deps, desc, estimate, recur, completedAt, prevStatus } = t;
+  const subtasks = t.subtasks.map(s => ({ ...s, id: newId() }));
+  const copy = addTask(
+    {
+      ...{ project, status, assignee, priority, due, start, labels, deps, desc, estimate, recur, completedAt, prevStatus },
+      title: withSuffix(t.title, ' (copy)', LIMITS.title),
+      subtasks,
+    },
+    ({ id: newId }) => ({ type: 'task.duplicate', payload: { id, newId, subtaskIds: subtasks.map(s => s.id) } }),
+  );
+  toast('Task duplicated', { action: 'Open', onAction: () => A.openTask(taskEl(copy.id)) });
 };
+export const taskEl = id => ({ dataset: { id } });
+
+/* What it takes to put tasks in the archive, or out of it: the change and its commands. */
+export const archiving = (ids, on) => [
+  () => ids.forEach(id => Object.assign(task(id) ?? {}, { archived: on, archivedAt: on ? Date.now() : null })),
+  onTasks(on ? 'task.archive' : 'task.unarchive', ids),
+];
 A.archiveTask = el => {
   const t = task(el.dataset.id);
-  const snap = snapshot();
   S.ui.pop = null;
   if (S.ui.drawer === t.id) S.ui.drawer = null;
-  mutate(() => {
-    t.archived = true;
-    t.archivedAt = Date.now();
-    logAct('archived', t);
-  });
-  toast(`Archived “${t.title}”`, { action: 'Undo', onAction: () => restore(snap) });
+  mutate(...archiving([t.id], true));
+  undoToast(`Archived “${t.title}”`, ...archiving([t.id], false));
 };
+/* Answers with what it takes to undo it. */
 export function deleteTasks(ids) {
   const set = new Set(ids);
-  D().tasks = D().tasks.filter(t => !set.has(t.id));
-  D().tasks.forEach(t => (t.deps = t.deps.filter(d => !set.has(d))));
-  D().comments = D().comments.filter(c => !set.has(c.task));
+  const gone = D().tasks.filter(t => set.has(t.id));
+  const waiting = D()
+    .tasks.filter(t => t.deps.some(d => set.has(d)))
+    .map(({ id, deps }) => ({ id, deps }));
+  const known = gone.map(t => t.id);
   if (set.has(S.ui.drawer)) S.ui.drawer = null;
-  ids.forEach(i => S.ui.sel.delete(i));
+  ids.forEach(id => S.ui.sel.delete(id));
+  mutate(
+    () => {
+      D().tasks = D().tasks.filter(t => !set.has(t.id));
+      D().tasks.forEach(t => (t.deps = t.deps.filter(d => !set.has(d))));
+    },
+    onTasks('task.delete', known),
+  );
+  return [
+    () => {
+      D().tasks.push(...gone);
+      for (const { id, deps } of waiting) if (task(id)) task(id).deps = deps;
+    },
+    onTasks('task.restore', known),
+  ];
 }
 A.delTask = el => {
   const t = task(el.dataset.id);
   S.ui.pop = null;
   if (!t) return;
-  const run = () => {
-    const snap = snapshot();
-    if (mutate(() => deleteTasks([t.id]))) toast(`Deleted “${t.title}”`, { action: 'Undo', onAction: () => restore(snap) });
-  };
+  const run = () => undoToast(`Deleted “${t.title}”`, ...deleteTasks([t.id]));
   if (S.prefs.confirmDel === false && !el.dataset.demo) return run();
   confirmDlg({
     title: 'Delete task?',
@@ -504,15 +515,17 @@ A.delTask = el => {
     run,
   });
 };
+const plainText = html =>
+  html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 A.editTask = el => {
   const t = task(el.dataset.id);
   if (!t) return;
   S.ui.form = {
     title: t.title,
-    desc: (t.desc || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
+    desc: plainText(t.desc),
     project: t.project,
     status: t.status,
     assignee: t.assignee,
@@ -521,6 +534,7 @@ A.editTask = el => {
     start: t.start,
     labels: [...t.labels],
     subtasks: t.subtasks.map(s => ({ ...s })),
+    removed: [],
     files: [],
     recur: t.recur,
     more: false,
@@ -548,6 +562,7 @@ A.newTask = el => {
     start: null,
     labels: [],
     subtasks: [],
+    removed: [],
     files: [],
     recur: null,
     more: S.ui.form?.more || false,
@@ -572,12 +587,12 @@ IN.formFiles = el => {
 KEY.formAddSub = el => {
   const v = el.value.trim();
   if (!v) return;
-  S.ui.form.subtasks.push({ id: uid('s'), title: v, done: false });
+  S.ui.form.subtasks.push({ id: newId(), title: v, done: false, fresh: true });
   render();
   setTimeout(() => $('#f-sub')?.focus(), 0);
 };
 A.formRmSub = el => {
-  S.ui.form.subtasks.splice(+el.dataset.i, 1);
+  S.ui.form.removed.push(...S.ui.form.subtasks.splice(+el.dataset.i, 1));
   render();
 };
 A.formRmFile = el => {
@@ -608,49 +623,35 @@ A.submitTask = () => {
     start: f.start && f.due && f.start > f.due ? f.due : f.start,
     labels: f.labels,
     recur: f.recur,
-    subtasks: f.subtasks,
   };
+  const desc = f.desc ? `<p>${esc(f.desc)}</p>` : '';
   if (m.edit) {
     const t = task(m.edit);
-    if (
-      !mutate(() => {
-        applyPatch(t, base);
-        if (
-          f.desc !==
-          (t.desc || '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-        )
-          t.desc = f.desc ? `<p>${esc(f.desc)}</p>` : '';
-        t.attachments.push(...files);
-      })
-    )
-      return;
     S.ui.modals.pop();
-    render();
+    if (!t) return render();
+    updateTask(t.id, { ...base, ...(f.desc !== plainText(t.desc) && { desc }) });
+    for (const { id } of f.removed) if (t.subtasks.some(s => s.id === id)) removeSubtask(t.id, id);
+    for (const { id, title, fresh } of f.subtasks) if (fresh) addSubtask(t.id, title, id);
+    if (files.length) mutate(() => t.attachments.push(...files));
     toast('Changes saved');
     return;
   }
-  let t;
-  if (
-    !mutate(() => {
-      t = createTask({ ...base, desc: f.desc ? `<p>${esc(f.desc)}</p>` : '', attachments: files });
+  const t = createTask({ ...base, desc, subtasks: f.subtasks });
+  if (files.length)
+    mutate(() => {
+      t.attachments.push(...files);
       files.forEach(x => D().files.unshift({ ...x, project: t.project, task: t.id }));
-    })
-  )
-    return;
+    });
   if (f.more) {
-    Object.assign(f, { title: '', desc: '', subtasks: [], files: [] });
+    Object.assign(f, { title: '', desc: '', subtasks: [], removed: [], files: [] });
     render();
     setTimeout(() => $('#f-title')?.focus(), 0);
-    toast(`Created ${t.key}`, { ms: 2000 });
+    toast(`Created “${title}”`, { ms: 2000 });
     return;
   }
   S.ui.modals.pop();
-  fxSet({ added: t.id });
   render();
-  toast(`Created ${t.key} in ${proj(t.project).name}`, { action: 'Open', onAction: () => A.openTask({ dataset: { id: t.id } }) });
+  toast(`Created “${title}” in ${proj(t.project).name}`, { action: 'Open', onAction: () => A.openTask(taskEl(t.id)) });
 };
 
 /* inline composer */
@@ -681,7 +682,7 @@ A.commitComposer = () => {
     return;
   }
   if (c.ctx === 'mytasks') f.assignee = D().me;
-  mutate(() => createTask(f));
+  createTask(f);
   setTimeout(() => $('#composer-in')?.focus(), 0);
 };
 KEY.commitTitle = el => DBL._commitTitle(el);
@@ -721,11 +722,8 @@ KEY.commitCell = el => {
   if (!c) return;
   S.ui.editCell = null;
   const v = el.value.trim();
-  if (c.f === 'title' && !v) {
-    render();
-    return;
-  }
-  updateTask(c.id, { [c.f]: v || null });
+  if (v) updateTask(c.id, { title: v });
+  else render();
 };
 BLUR.commitCell = el => KEY.commitCell(el);
 BLUR.commitTitle = el => DBL._commitTitle(el);
@@ -737,31 +735,46 @@ BLUR.commitDrawerTitle = el => {
 KEY.blur = el => el.blur();
 
 /* subtasks */
-A.toggleSub = el => {
-  const t = task(el.dataset.id);
-  const s = t.subtasks.find(x => x.id === el.dataset.sid);
-  if (!s.done) fxSet({ done: s.id });
-  mutate(() => {
-    s.done = !s.done;
-    logAct(s.done ? 'completed subtask on' : 'reopened subtask on', t, `“${s.title}”`);
+const subtaskOf = (taskId, id) => task(taskId)?.subtasks.find(s => s.id === id);
+export function updateSubtask(taskId, id, patch) {
+  mutate(
+    () => {
+      Object.assign(subtaskOf(taskId, id), patch);
+      task(taskId).updated = Date.now();
+    },
+    { type: 'subtask.update', payload: { id, patch } },
+  );
+}
+function addSubtask(taskId, title, id = newId()) {
+  fxSet({ added: id });
+  mutate(() => task(taskId).subtasks.push({ id, title, done: false, note: '', assignee: null, due: null }), {
+    type: 'subtask.create',
+    payload: { id, task: taskId, title },
   });
+}
+/* Answers with what it takes to undo it. */
+function removeSubtask(taskId, id) {
+  const { subtasks } = task(taskId);
+  const at = subtasks.findIndex(s => s.id === id);
+  const gone = subtasks[at];
+  mutate(() => (task(taskId).subtasks = subtasks.filter(s => s !== gone)), { type: 'subtask.delete', payload: { id } });
+  return [() => task(taskId)?.subtasks.splice(at, 0, gone), { type: 'subtask.restore', payload: { id } }];
+}
+A.toggleSub = el => {
+  const { id, sid } = el.dataset;
+  const s = subtaskOf(id, sid);
+  if (!s.done) fxSet({ done: s.id });
+  updateSubtask(id, sid, { done: !s.done });
 };
 A.rmSub = el => {
-  const t = task(el.dataset.id);
-  mutate(() => {
-    t.subtasks = t.subtasks.filter(x => x.id !== el.dataset.sid);
-  });
+  const { id, sid } = el.dataset;
+  const { title } = subtaskOf(id, sid);
+  undoToast(`Deleted “${title}”`, ...removeSubtask(id, sid));
 };
 KEY.addSub = el => {
-  const t = task(el.dataset.id);
   const v = el.value.trim();
   if (!v) return;
-  const nid = uid('s');
-  fxSet({ added: nid });
-  mutate(() => {
-    t.subtasks.push({ id: nid, title: v, done: false });
-    logAct('added subtask to', t, `“${v}”`);
-  });
+  addSubtask(el.dataset.id, v);
   setTimeout(() => $('#d-sub')?.focus(), 0);
 };
 A.expandRow = el => {
@@ -775,7 +788,6 @@ A.rmAttach = el => {
   const f = t.attachments.find(a => a.id === el.dataset.aid);
   mutate(() => {
     t.attachments = t.attachments.filter(a => a.id !== el.dataset.aid);
-    logAct('removed a file from', t);
   });
   toast(`Removed ${f.name}`);
 };
@@ -809,7 +821,6 @@ export function handleFiles(files, ctx) {
         if (up.task) {
           const t = task(up.task);
           t.attachments.push(rec);
-          logAct('added a file to', t, up.name);
         }
         save();
         render();
@@ -867,11 +878,9 @@ A.postComment = el => {
     $('#d-cmt, #inbox-reply')?.focus();
     return;
   }
-  const t = task(id);
   if (
     mutate(() => {
       D().comments.push({ id: uid('c'), task: id, by: D().me, at: Date.now(), text: txt, re: {} });
-      logAct('commented on', t);
       S.ui.drafts[id] = '';
       S.ui.mention = null;
       S.ui.drawerTab = 'comments';
@@ -882,11 +891,8 @@ A.postComment = el => {
 };
 A.delComment = el => {
   const c = D().comments.find(x => x.id === el.dataset.id);
-  const snap = snapshot();
-  mutate(() => {
-    D().comments = D().comments.filter(x => x !== c);
-  });
-  toast('Comment deleted', { action: 'Undo', onAction: () => restore(snap) });
+  mutate(() => (D().comments = D().comments.filter(x => x !== c)));
+  undoToast('Comment deleted', () => D().comments.push(c));
 };
 A.react = el => {
   const c = D().comments.find(x => x.id === el.dataset.id);
@@ -945,11 +951,11 @@ A.clearSel = () => {
   render();
 };
 A.bulkSet = el => {
-  const f = el.dataset.f;
-  let v = el.dataset.v || null;
+  const { f, v } = el.dataset;
   const ids = [...S.ui.sel];
   S.ui.pop = null;
-  if (mutate(() => ids.forEach(id => applyPatch(task(id), { [f]: v })))) toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
+  updateTasks(ids.map(id => ({ id, patch: { [f]: v || null } })));
+  toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
 };
 A.bulkDelete = () => {
   const ids = [...S.ui.sel];
@@ -958,10 +964,7 @@ A.bulkDelete = () => {
     body: 'The selected tasks, their subtasks, and comments will be permanently deleted.',
     ok: `Delete ${ids.length} task${ids.length > 1 ? 's' : ''}`,
     danger: true,
-    run: () => {
-      const snap = snapshot();
-      if (mutate(() => deleteTasks(ids))) toast(`Deleted ${ids.length} tasks`, { action: 'Undo', onAction: () => restore(snap) });
-    },
+    run: () => undoToast(`Deleted ${ids.length} task${ids.length > 1 ? 's' : ''}`, ...deleteTasks(ids)),
   });
 };
 
@@ -1135,29 +1138,26 @@ A.colDoneAll = el => {
     render();
     return;
   }
-  const snap = snapshot();
-  if (mutate(() => ts.forEach(t => applyPatch(t, { status: 'done' }))))
-    toast(`Marked ${ts.length} tasks as done`, { action: 'Undo', onAction: () => restore(snap) });
+  const before = ts.map(({ id, status }) => ({ id, status }));
+  const added = updateTasks(ts.map(({ id }) => ({ id, patch: { status: 'done' } })));
+  undoStatus(`Marked ${ts.length} task${ts.length > 1 ? 's' : ''} as done`, before, added);
 };
 A.colArchive = () => {
-  const ts = colTasks(S.ui.pop.key, 'done');
+  const ids = colTasks(S.ui.pop.key, 'done').map(t => t.id);
   S.ui.pop = null;
-  const snap = snapshot();
-  if (
-    mutate(() =>
-      ts.forEach(t => {
-        t.archived = true;
-        t.archivedAt = Date.now();
-      }),
-    )
-  )
-    toast(`Archived ${ts.length} completed tasks`, { action: 'Undo', onAction: () => restore(snap) });
+  if (!ids.length) {
+    render();
+    return;
+  }
+  mutate(...archiving(ids, true));
+  undoToast(`Archived ${ids.length} completed task${ids.length > 1 ? 's' : ''}`, ...archiving(ids, false));
 };
 A.colSortPrio = el => {
-  const ts = colTasks(S.ui.pop.key, el.dataset.id).sort((a, b) => PR[b.priority].w - PR[a.priority].w);
-  const base = Math.min(...ts.map(t => t.order));
+  const ts = colTasks(S.ui.pop.key, el.dataset.id).sort((a, b) => PR[b.priority].w - PR[a.priority].w || a.order - b.order);
+  const first = Math.min(...ts.map(t => t.order));
   S.ui.pop = null;
-  mutate(() => ts.forEach((t, i) => (t.order = base + i * 0.001)));
+  // Just before the first card, so that no new place is still taken by a card that moves later.
+  updateTasks(ts.map(({ id }, i) => ({ id, patch: { order: first - (ts.length - i) * 0.001 } })));
 };
 
 /* calendar & timeline */
@@ -1262,7 +1262,6 @@ export function createProject({ name, desc, icon, color, lead, due, tmpl }) {
     payload: { id, name, desc, icon, color, lead, start, due, template: tmpl },
   }));
 }
-const change = (project, patch) => Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== project[k]));
 export function updateProject(id, values) {
   const p = proj(id);
   const patch = change(p, values);
@@ -1441,11 +1440,8 @@ IN.sharePerm = el => {
   const p = proj(el.dataset.id);
   const mid = el.dataset.mid;
   if (el.value === '__remove') {
-    const snap = snapshot();
-    mutate(() => {
-      p.members = p.members.filter(x => x !== mid);
-    });
-    toast(`Removed ${mem(mid).name}`, { action: 'Undo', onAction: () => restore(snap) });
+    mutate(() => (p.members = p.members.filter(x => x !== mid)));
+    undoToast(`Removed ${mem(mid).name}`, () => p.members.push(mid));
   } else {
     mutate(() => {
       p.perms = p.perms || {};
@@ -1538,19 +1534,19 @@ A.removeMember = el => {
     danger: true,
     icon: 'user-minus',
     run: () => {
-      const snap = snapshot();
-      if (
-        mutate(() => {
-          D().members = D().members.filter(x => x !== m);
-          D().tasks.forEach(t => {
-            if (t.assignee === m.id) t.assignee = null;
-          });
-          D().projects.forEach(p => (p.members = p.members.filter(x => x !== m.id)));
-        })
-      ) {
-        if (S.ui.route === 'member') go('members');
-        toast(`Removed ${m.name}`, { action: 'Undo', onAction: () => restore(snap) });
-      }
+      const theirs = D().tasks.filter(t => t.assignee === m.id);
+      const projects = D().projects.filter(p => p.members.includes(m.id));
+      mutate(() => {
+        D().members = D().members.filter(x => x !== m);
+        theirs.forEach(t => (t.assignee = null));
+        projects.forEach(p => (p.members = p.members.filter(x => x !== m.id)));
+      });
+      if (S.ui.route === 'member') go('members');
+      undoToast(`Removed ${m.name}`, () => {
+        D().members.push(m);
+        theirs.forEach(t => (t.assignee = m.id));
+        projects.forEach(p => p.members.push(m.id));
+      });
     },
   });
 };
@@ -1611,14 +1607,16 @@ A.delFile = el => {
     ok: 'Delete file',
     danger: true,
     run: () => {
-      const snap = snapshot();
-      if (
-        mutate(() => {
-          D().files = D().files.filter(x => x !== f);
-          if (f.task && task(f.task)) task(f.task).attachments = task(f.task).attachments.filter(a => a.name !== f.name);
-        })
-      )
-        toast(`Deleted ${f.name}`, { action: 'Undo', onAction: () => restore(snap) });
+      const t = f.task && task(f.task);
+      const attachments = t?.attachments;
+      mutate(() => {
+        D().files = D().files.filter(x => x !== f);
+        if (t) t.attachments = attachments.filter(a => a.name !== f.name);
+      });
+      undoToast(`Deleted ${f.name}`, () => {
+        D().files.unshift(f);
+        if (t) t.attachments = attachments;
+      });
     },
   });
 };

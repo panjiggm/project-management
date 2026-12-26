@@ -8,8 +8,7 @@ export function applyChanges(data, changes) {
   const news = changes.filter(c => c.entity === 'activity' && c.op === 'put').map(c => c.data);
   if (news.length) {
     const known = new Set(news.map(a => a.id));
-    // The page wrote its own notes while it waited. The server's versions replace them.
-    const rest = data.activity.filter(a => !a.local && !known.has(a.id));
+    const rest = data.activity.filter(a => !known.has(a.id));
     data.activity = [...news.reverse(), ...rest].sort((a, b) => b.at - a.at).slice(0, ACTIVITY_LIMIT);
   }
   for (const { entity, id, op, data: value } of changes) {

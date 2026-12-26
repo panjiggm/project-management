@@ -4,10 +4,10 @@
 import { $, uid } from '../core/utils.js';
 import { PCOLORS } from '../core/constants.js';
 import { D, S, mem, team, teamsList } from '../core/store.js';
-import { mutate, toast } from '../ui/toast.js';
+import { mutate, toast, undoToast } from '../ui/toast.js';
 import { go, render } from '../shell/render.js';
 import { openModal } from '../overlays/modals.js';
-import { A, IN, confirmDlg, restore, snapshot } from './actions.js';
+import { A, IN, confirmDlg } from './actions.js';
 
 A.newTeam = () => {
   S.ui.pop = null;
@@ -104,21 +104,17 @@ A.delTeam = el => {
     danger: true,
     icon: 'users',
     run: () => {
-      const snap = snapshot();
-      if (
-        mutate(() => {
-          D().teams = teamsList().filter(x => x !== t);
-          D().members.forEach(x => {
-            if (x.team === t.id) x.team = '';
-          });
-          D().projects.forEach(p => {
-            if (p.team === t.id) p.team = '';
-          });
-        })
-      ) {
-        if (S.ui.route === 'team') go('teams');
-        toast(`Deleted ${t.name}`, { action: 'Undo', onAction: () => restore(snap) });
-      }
+      const [people, projects] = [D().members, D().projects].map(list => list.filter(x => x.team === t.id));
+      const setTeam = id => [...people, ...projects].forEach(x => (x.team = id));
+      mutate(() => {
+        D().teams = teamsList().filter(x => x !== t);
+        setTeam('');
+      });
+      if (S.ui.route === 'team') go('teams');
+      undoToast(`Deleted ${t.name}`, () => {
+        D().teams.push(t);
+        setTeam(t.id);
+      });
     },
   });
 };

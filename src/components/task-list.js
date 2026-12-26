@@ -1,7 +1,7 @@
 /* =====================================================================
    PAGES
    ===================================================================== */
-import { ago, esc, relDate } from '../core/utils.js';
+import { ago, esc, fmtDate, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PR, ST } from '../core/constants.js';
 import { D, S, commentsOf, isOver, mem, pColor, proj, task } from '../core/store.js';
@@ -122,6 +122,9 @@ export function bulkBar(ids) {
 }
 
 /* ---------- activity rendering ---------- */
+/* The server stores plain dates, so everybody reads them in their own format. */
+const WITH_DATE = ['changed due date of', 'changed start date of'];
+export const actText = ({ verb, extra }) => (WITH_DATE.includes(verb) ? extra.replace(/\d{4}-\d\d-\d\d/, date => fmtDate(date)) : extra);
 export function actHtml(a, opt = {}) {
   const m = mem(a.by);
   const t = a.task ? task(a.task) : null;
@@ -131,7 +134,7 @@ export function actHtml(a, opt = {}) {
     : p
       ? `<span class="obj" data-a="go" data-r="project" data-id="${p.id}">${esc(p.name)}</span>`
       : '';
-  return `<div class="fitem">${av(a.by, 'sm')}<div class="grow"><b>${esc(m?.id === D().me ? 'You' : m?.name || 'Someone')}</b> <span class="muted">${esc(a.verb)}</span> ${obj} ${a.extra ? `<span class="muted">${esc(a.extra)}</span>` : ''}${opt.proj && p && t ? ` <span class="faint">in ${esc(p.name)}</span>` : ''}</div><time>${ago(a.at)}</time></div>`;
+  return `<div class="fitem">${av(a.by, 'sm')}<div class="grow"><b>${esc(m?.id === D().me ? 'You' : m?.name || 'Someone')}</b> <span class="muted">${esc(a.verb)}</span> ${obj} ${a.extra ? `<span class="muted">${esc(actText(a))}</span>` : ''}${opt.proj && p && t ? ` <span class="faint">in ${esc(p.name)}</span>` : ''}</div><time>${ago(a.at)}</time></div>`;
 }
 export function miniRow(t, opt = {}) {
   const p = proj(t.project);

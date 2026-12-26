@@ -50,10 +50,4 @@ it('puts new activity first and keeps 200', () => {
   expect(ids(data.activity).slice(0, 3)).toEqual(['b', 'a', 'old0']);
 });
 
-it("replaces this browser's own notes about a change with those of the server", () => {
-  data.activity.unshift({ id: 'mine', at: 11, local: true });
-  applyChanges(data, [put('activity', 'a2', { at: 12 })]);
-  expect(ids(data.activity)).toEqual(['a2', 'a1']);
-});
-
 it('says when everything has to be loaded again', () => expect(applyChanges(data, [{ op: 'resync' }])).toBe(true));

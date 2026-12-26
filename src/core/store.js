@@ -1,5 +1,5 @@
 /* ---------- store ---------- */
-import { TODAY, diffD, iso, parse, uid } from './utils.js';
+import { TODAY, diffD, iso, parse } from './utils.js';
 import { PCOLORS } from './constants.js';
 import { syncPrefs } from '../sync/prefs.js';
 
@@ -133,13 +133,6 @@ export function taskProg(t) {
   if (t.status === 'done') return 100;
   if (t.subtasks.length) return Math.round((t.subtasks.filter(s => s.done).length / t.subtasks.length) * 100);
   return { backlog: 0, todo: 5, progress: 45, review: 80 }[t.status] || 0;
-}
-
-/* ---------- activity + notification helpers ---------- */
-/* A note until the server's own version arrives. */
-export function logAct(verb, t, extra = '') {
-  D().activity.unshift({ id: uid('a'), by: D().me, verb, task: t?.id || null, project: t?.project || null, at: Date.now(), extra, local: true });
-  if (t) t.updated = Date.now();
 }
 
 /* ---------- teams ---------- */
