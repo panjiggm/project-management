@@ -97,6 +97,7 @@ test('replaces a forgotten password, also while still signed in', async ({ page,
   await page.getByRole('button', { name: 'Reset password' }).click();
   await expect(page.getByRole('heading', { name: 'Password updated' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Email')).toBeFocused(); // or the focus moves while the password is being filled in
   await signInThere(page, 'lupa@e2e.test', 'baru-sekali-1');
   await expect(page).toHaveURL('/onboarding');
 

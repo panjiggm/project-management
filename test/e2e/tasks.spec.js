@@ -113,3 +113,13 @@ test('opens a task from its link, also after it moved to another project', async
   await other.goto('/task-link/task/WR-99');
   await expect(other.getByText('Page not found')).toBeVisible();
 });
+
+test('a click that takes a moment works right after typing', async ({ page, request }) => {
+  await workspaceWith(page, request, 'tekan', { tasks: [{ title: 'Press me' }] });
+  await page.goto('/tekan/task/WR-1');
+  await page.locator('#d-desc').click();
+  await page.keyboard.type('Two sugars');
+  await saved(page);
+  await drawer(page).getByRole('button', { name: 'Mark complete' }).click({ delay: 150 });
+  await expect(drawer(page).getByRole('button', { name: 'Completed' })).toBeVisible();
+});

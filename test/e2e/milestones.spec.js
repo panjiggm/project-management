@@ -1,4 +1,4 @@
-import { expect, reload, test, toast, workspaceWith } from './helpers.js';
+import { expect, reload, saved, test, toast, workspaceWith } from './helpers.js';
 
 test('adds, changes and deletes milestones', async ({ page, request }) => {
   await workspaceWith(page, request, 'tonggak');
@@ -37,4 +37,31 @@ test('adds, changes and deletes milestones', async ({ page, request }) => {
   await toast(page, 'Deleted “Launch”').getByRole('button', { name: 'Undo' }).click();
   await reload(page);
   await expect(panel.locator('[data-a=milestone][data-id]')).toHaveText([/Launch/, /Final beta/]);
+});
+
+test('keeps what was typed in a dialog when an answer arrives', async ({ page, request }) => {
+  await workspaceWith(page, request, 'lambat');
+  const answers = [];
+  await page.route('**/commands', async route => {
+    await new Promise(resolve => answers.push(resolve));
+    await route.continue();
+  });
+  await page.goto('/lambat/project/WR/overview');
+  const dialog = page.getByRole('dialog');
+  const add = page.locator('.panel', { has: page.getByRole('heading', { name: 'Milestones', exact: true }) }).getByRole('button', { name: 'Add' });
+  await add.click();
+  await dialog.getByLabel('Name').fill('Launch');
+  await dialog.getByLabel('Date').fill('2027-06-20');
+  await dialog.getByRole('button', { name: 'Add milestone' }).click();
+  await add.click();
+  await dialog.getByLabel('Name').fill('Beta');
+  await expect.poll(() => answers.length).toBe(1);
+  answers[0]();
+  await saved(page);
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(100); // the page draws itself again after the focus has moved
+  await expect(dialog.getByLabel('Name')).toHaveValue('Beta');
+  await dialog.getByLabel('Date').fill('2027-06-01');
+  await dialog.getByRole('button', { name: 'Add milestone' }).click();
+  await expect.poll(() => answers.length).toBe(2);
 });

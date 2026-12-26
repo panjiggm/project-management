@@ -105,3 +105,26 @@ test('shows nothing that leads to a page that is not ready', async ({ page, requ
     );
   }
 });
+
+test('keeps the choices in a dialog when an answer arrives', async ({ page, request }) => {
+  await workspaceWith(page, request, 'pilih', { tasks: [{ title: 'Open one' }] });
+  let answer;
+  await page.route('**/commands', async route => {
+    await new Promise(resolve => (answer = resolve));
+    await route.continue();
+  });
+  await page.goto('/pilih/project/WR/list');
+  await page.locator('.trow [data-a=ctxBtn]').click();
+  await page.locator('.pop.floating').getByText('Mark complete').click();
+  await page.getByRole('button', { name: 'Save view' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('View name').fill('Mine');
+  await dialog.getByRole('button', { name: 'Layout' }).click();
+  await page.getByRole('option', { name: 'Board' }).click();
+  await dialog.evaluate(el => (el.dataset.old = 'yes'));
+  await expect.poll(() => Boolean(answer)).toBe(true);
+  answer();
+  await expect(page.locator('[data-old]')).toHaveCount(0); // drawn again
+  await expect(dialog.getByLabel('View name')).toHaveValue('Mine');
+  await expect(dialog.getByRole('button', { name: 'Layout' })).toHaveText('Board');
+});

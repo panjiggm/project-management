@@ -9,6 +9,7 @@ it.each([
   ['a description that has the focus', { tagName: 'DIV', isContentEditable: true }],
   ['text that was typed', input('Hal', '')],
   ['a title that was changed', input('Home page', 'Home')],
+  ['a date that is half typed', { ...input('', '', 'date'), validity: { badInput: true } }],
   ['a note that was changed', { tagName: 'TEXTAREA', type: 'textarea', value: 'a', defaultValue: '' }],
 ])('is busy with %s', (_, el) => expect(busy(el, false)).toBe(true));
 
@@ -21,3 +22,4 @@ it.each([
 ])('is not busy with %s', (_, el) => expect(busy(el, false)).toBe(false));
 
 it('is busy while something is being dragged', () => expect(busy(null, true)).toBe(true));
+it('is busy while a button is being pressed', () => expect(busy(null, false, true)).toBe(true));
