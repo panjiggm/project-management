@@ -1,4 +1,4 @@
-import { expect, secondBrowser, test, workspaceWith } from './helpers.js';
+import { expect, reload, saved, secondBrowser, test, toast, workspaceWith } from './helpers.js';
 
 /* Without a live connection a change would only show after a minute, so seeing it within 5 seconds proves the connection. */
 const column = (page, name) => page.getByRole('region', { name, exact: true });
@@ -25,4 +25,65 @@ test('shows a change in the other browser', async ({ page, request, browser }) =
   await expect(card(other, 'Roast them')).toHaveCount(0);
   await expect(card(page, 'Roast them')).toHaveCount(0);
   check();
+});
+
+test('leaves typing alone, and says that the description changed', async ({ page, request }) => {
+  const { command, tasks } = await workspaceWith(page, request, 'sunting', { tasks: [{ title: 'Essay' }] });
+  await page.goto('/sunting/task/WR-1');
+  const editor = page.locator('#d-desc');
+  await editor.click();
+  await page.keyboard.type('abc');
+  await page.keyboard.press('ArrowLeft');
+  await saved(page);
+  await command('task.update', { id: tasks[0], patch: { title: 'Novel', desc: 'Theirs' } });
+  await expect(toast(page, 'This description was changed in another tab or device. Yours replaces it if you keep typing.')).toBeVisible();
+  await page.keyboard.type('X');
+  await expect(editor).toHaveText('abXc');
+  await saved(page);
+  await editor.blur();
+  await expect(page.locator('.kcard')).toContainText('Novel');
+  await reload(page);
+  await expect(editor).toHaveText('abXc');
+});
+
+test('closes a task that is deleted while someone types in it', async ({ page, request }) => {
+  const { command, tasks } = await workspaceWith(page, request, 'lenyap', { tasks: [{ title: 'Essay' }] });
+  await page.goto('/lenyap/task/WR-1');
+  await page.locator('#d-desc').click();
+  await page.keyboard.type('abc');
+  await saved(page);
+  await command('task.delete', { ids: [tasks[0]] });
+  await expect(toast(page, 'That task was deleted or you no longer have access to it.')).toHaveCount(1);
+  await expect(page.locator('.drawer')).toHaveCount(0);
+});
+
+test('survives a card that is deleted while it is dragged', async ({ page, request }) => {
+  const { command, tasks } = await workspaceWith(page, request, 'tarik', { tasks: [{ title: 'Drag me' }, { title: 'Stay' }] });
+  await page.setViewportSize({ width: 1900, height: 900 });
+  await page.goto('/tarik/project/WR/board');
+  await card(page, 'Drag me').hover();
+  await page.mouse.down();
+  await column(page, 'Done').hover();
+  await column(page, 'Done').hover();
+  const told = page.waitForResponse(r => r.url().includes('/changes') && r.ok());
+  await command('task.delete', { ids: [tasks[0]] });
+  await told;
+  await expect(card(page, 'Drag me')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(card(page, 'Drag me')).toHaveCount(0);
+  await expect(card(page, 'Stay')).toBeVisible();
+});
+
+test('keeps the rest of a selection', async ({ page, request }) => {
+  const { command, tasks } = await workspaceWith(page, request, 'sisa', { tasks: [{ title: 'One' }, { title: 'Two' }, { title: 'Three' }] });
+  await page.goto('/sisa/project/WR/list');
+  for (const title of ['One', 'Two']) await page.getByRole('checkbox', { name: `Select ${title}` }).click();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await command('task.delete', { ids: [tasks[0]] });
+  await expect(page.getByText('1 selected')).toBeVisible();
+  await page.locator('[data-a=bulkDelete]').click();
+  await page.locator('.modal').getByRole('button', { name: 'Delete 1 task' }).click();
+  await expect(page.locator('.trow')).toHaveCount(1);
+  await reload(page);
+  await expect(page.locator('.trow')).toHaveText([/Three/]);
 });

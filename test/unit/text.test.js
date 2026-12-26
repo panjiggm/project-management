@@ -17,7 +17,7 @@ vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api
 const { api } = await import('../../src/sync/api.js');
 const { S, task } = await import('../../src/core/store.js');
 const { flushAll, onSaving, takeOver, unsaved } = await import('../../src/sync/save.js');
-const { dirtyText, flushText, tooLongText, typed } = await import('../../src/sync/text.js');
+const { dirtyText, editedElsewhere, flushText, forgetText, tooLongText, typed } = await import('../../src/sync/text.js');
 const { toast, mutate } = await import('../../src/ui/toast.js');
 const { A, IN } = await import('../../src/actions/actions.js');
 await import('../../src/actions/subtasks.js');
@@ -129,4 +129,46 @@ it('saves to the workspace where it was typed', async () => {
   S.data = null;
   await later(1000);
   expect(api).toHaveBeenLastCalledWith('/api/w/kopi/commands', expect.anything());
+});
+
+/* What src/sync/save.js hands over: the changes, and the descriptions from before them. */
+const elsewhere = (values, by = 'm2') =>
+  editedElsewhere(new Map(S.data.tasks.map(t => [t.id, t.desc])), [
+    { entity: 'activity', id: 'a1', op: 'put', by, data: {} },
+    { entity: 'task', id: 't1', op: 'put', by, data: aTask('t1', values) },
+  ]);
+
+it('notices once that a description changed elsewhere while it is being typed', () => {
+  type('Mine');
+  expect(elsewhere({ desc: 'Theirs' })).toEqual({ id: 't1', by: 'm2' });
+  expect(elsewhere({ desc: 'Theirs' })).toBe(null);
+  expect(elsewhere({ desc: 'Theirs again' })).toEqual({ id: 't1', by: 'm2' });
+});
+
+it('notices it too when the text was saved but the editor is still in use', () => {
+  document.activeElement = editor('t1', '');
+  expect(elsewhere({ desc: 'Theirs' }, 'm1')).toEqual({ id: 't1', by: 'm1' });
+  document.activeElement = null;
+  expect(elsewhere({ desc: 'Theirs' })).toBe(null);
+});
+
+it('stays quiet when something else about the task changed', async () => {
+  type('Mine');
+  expect(elsewhere({ status: 'done', desc: '' })).toBe(null);
+  // The server cleans the text, and that is not a change by someone else.
+  await later(1000);
+  answers.push([{ entity: 'task', id: 't1', op: 'put', data: aTask('t1', { desc: '<p>Mine</p>' }) }]);
+  flushText();
+  mutate(() => {}, { type: 'other', payload: {} });
+  type('Mine too');
+  await later(0);
+  expect(elsewhere({ status: 'done', desc: '<p>Mine</p>' })).toBe(null);
+});
+
+it('forgets the text of one thing', async () => {
+  type('Mine');
+  typed('subtask', 's1', 'Note');
+  forgetText('t1');
+  await later(1000);
+  expect(sent.map(c => c.type)).toEqual(['subtask.update']);
 });

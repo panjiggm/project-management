@@ -133,14 +133,16 @@ document.addEventListener('drop', e => {
   const d = DRAG;
   DRAG = null;
   clearDropMarks();
+  // It may have been deleted elsewhere while it was dragged.
+  if (!(d.type === 'proj' ? proj(d.id) : task(d.id))) return render();
   if (d.type === 'card' && d.col) {
     const t = task(d.id);
     const colTs = D()
       .tasks.filter(x => x.status === d.col && x.id !== t.id && !x.archived)
       .sort((a, b) => a.order - b.order);
     let order;
-    if (d.before) {
-      const i = colTs.findIndex(x => x.id === d.before);
+    const i = colTs.findIndex(x => x.id === d.before);
+    if (i >= 0) {
       const prev = colTs[i - 1];
       const nx = colTs[i];
       order = prev ? (prev.order + nx.order) / 2 : nx.order - 1;
@@ -152,6 +154,7 @@ document.addEventListener('drop', e => {
   } else if (d.type === 'row' && d.target) {
     const t = task(d.id),
       tg = task(d.target);
+    if (!tg) return render();
     const key = d.lkey;
     const v = key ? viewOf(key) : null;
     const all = D()
@@ -179,7 +182,7 @@ document.addEventListener('drop', e => {
     fxSet({ moved: t.id });
     updateTask(t.id, { due: d.day, ...(len != null ? { start: iso(addD(parse(d.day), -len)) } : {}) });
     toast(`Rescheduled “${t.title}” to ${fmtDate(d.day)}`, { ms: 2200 });
-  } else if (d.type === 'proj' && d.before && d.before !== d.id) {
+  } else if (d.type === 'proj' && proj(d.before) && d.before !== d.id) {
     const o = D().projOrder.filter(x => x !== d.id);
     o.splice(o.indexOf(d.before), 0, d.id);
     orderProjects(o);
@@ -246,7 +249,7 @@ document.addEventListener('pointerdown', e => {
     }, 60);
     const days = Math.round((ev.clientX - x0) / dw);
     const t = task(b.dataset.bar);
-    if (!days) {
+    if (!days || !t) {
       render();
       return;
     }

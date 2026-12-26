@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { applyChanges } from './changes.js';
 import { contentsOf } from './data.js';
 import { createQueue } from './queue.js';
-import { anyText, flushText, forgetText, keepTyped } from './text.js';
+import { anyText, flushText, forgetText, keepTyped, notedText } from './text.js';
 
 /* What the page does about it. show: draw the new data. complain(message): a change was refused. expired: sign in again.
    changed(changes, before): something from elsewhere is in S.data now. "before" has the descriptions by task id. */
@@ -42,6 +42,7 @@ const queue = createQueue({
     newest = Math.max(newest, seq);
     mine = Math.max(mine, ...own);
     if (applyChanges(D(), changes) || reload) outdated = true;
+    notedText(changes);
     keepTyped(D());
     if (!outdated) page.show();
     update();
@@ -84,9 +85,10 @@ async function update() {
         continue;
       }
       seen = fresh.seq;
-      keepTyped(data);
       if (!all && !fresh.changes.length) continue;
+      // First, because keepTyped() puts what is being typed over what came from the server.
       page.changed(all ? [] : fresh.changes, before);
+      keepTyped(data);
       page.show();
     }
   } finally {
