@@ -49,6 +49,8 @@ export function applyChanges(data, changes) {
     const at = data[key].findIndex(x => x.id === id);
     if (at < 0) data[key].push(item);
     else data[key][at] = item;
+    // Someone else made it or brought it back. The server also puts a project without a place at the top.
+    if (entity === 'project' && !value.locked && !data.projOrder.includes(id)) data.projOrder = [id, ...data.projOrder];
   }
   const tasks = new Set(data.tasks.map(t => t.id));
   data.comments = data.comments.filter(c => tasks.has(c.task));

@@ -182,6 +182,24 @@ test('opens a private project for someone', async ({ page, request, browser }) =
   sari.check();
 });
 
+test('shows a new project to members at once, and takes it from someone who becomes a guest', async ({ page, request, browser }) => {
+  const owner = await workspaceWith(page, request, 'muncul', { projects: [{ name: 'Website' }] });
+  const sari = await joined(browser, request, owner, { email: 'sari-muncul@e2e.test' });
+  await owner.command('project.addMember', { id: owner.projects[0], member: sari.me, perm: 'edit' });
+  await sari.page.goto('/muncul');
+  const list = sari.page.locator('#side-projects');
+  await expect(list).toContainText('Website');
+  await page.goto('/muncul/projects');
+  await page.getByRole('button', { name: 'New project' }).first().click();
+  await page.getByLabel('Project name').fill('Open house');
+  await page.locator('.modal').getByRole('button', { name: 'Create project' }).click();
+  await expect(list).toContainText('Open house');
+  await owner.command('member.setRole', { id: sari.me, role: 'guest' });
+  await expect(list).not.toContainText('Open house');
+  await expect(list).toContainText('Website');
+  sari.check();
+});
+
 test('a shared link to a private project asks for access', async ({ page, request, browser }) => {
   const owner = await workspaceWith(page, request, 'tautan', { projects: [{ name: 'Payroll' }], tasks: [{ title: 'Count beans' }] });
   await owner.command('project.setAccess', { id: owner.projects[0], access: 'private' });

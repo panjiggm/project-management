@@ -97,3 +97,11 @@ it('shows a new name of the workspace everywhere', () => {
 });
 
 it('says when everything has to be loaded again', () => expect(applyChanges(data, [{ op: 'resync' }])).toBe(true));
+
+it('lists a project that someone else just made or brought back, at the top', () => {
+  const order = [...data.projOrder];
+  applyChanges(data, [put('project', 'p7', { key: 'NEW', name: 'New' }), put('project', 'p8', { key: 'NEX', name: 'Newer' })]);
+  expect(data.projOrder).toEqual(['p8', 'p7', ...order]);
+  applyChanges(data, [put('project', 'p7', { key: 'NEW', name: 'Renamed' }), put('project', 'p9', { key: 'SE', name: 'Secret', lead: 'm2', locked: true })]);
+  expect(data.projOrder).toEqual(['p8', 'p7', ...order]);
+});
