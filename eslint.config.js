@@ -10,7 +10,7 @@ export default [
   },
   {
     files: ['worker/**/*.js', 'test/worker/**/*.js'],
-    languageOptions: { globals: { ...globals.serviceworker, WebSocketPair: 'readonly' } },
+    languageOptions: { globals: { ...globals.serviceworker, WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly' } },
   },
   {
     files: ['*.config.js', 'scripts/**', 'test/unit/**', 'test/e2e/**'],
