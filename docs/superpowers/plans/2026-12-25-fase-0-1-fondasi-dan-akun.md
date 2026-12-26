@@ -671,7 +671,10 @@ it('keeps a local next path', () => expect(safeNext('/kopi/task/WEB-103')).toBe(
 
 **Hasil:**
 
-- Step 1–4 dan README selesai. Belum ada push atau deploy, jadi step 5, push di step 6, dan step 7 masih terbuka.
+- Step 1–4 dan 6 selesai. Push pertama pada 25 Desember 2026 lolos semua pemeriksaan, menerapkan migrasi `0001_rate_limit.sql`, dan merilis fase 1 ke staging.
+- Step 7 dijalankan pemilik proyek pada 26 Desember 2026. Berhasil: login, reset password lewat email, membuat workspace, mengubah nama, mengeluarkan sesi perangkat lain, dan ganti password. Pendaftaran dan verifikasi email sudah diuji di fase 0.
+- Penolakan email yang tidak diizinkan di staging baru diperiksa lewat `scripts/smoke-staging.mjs`, bukan lewat layar. Bagian Google menunggu step 5, jadi step 5 dan 7 masih terbuka.
+- Temuan: mendaftar lagi dengan email yang sudah terverifikasi menampilkan "Verify your email", padahal tidak ada email yang dikirim. Belum diperbaiki.
 - Tes browser sekarang memakai hasil build lewat `vite preview`, karena server dev tidak menerapkan `_headers`. Setiap tes gagal jika ada yang diblokir CSP.
 - `_headers` tidak berlaku untuk jawaban Worker di `/api`.
 
@@ -696,7 +699,7 @@ Tambahkan juga `Referrer-Policy: strict-origin-when-cross-origin`.
 
 - [ ] **Step 5: Pemilik proyek memasang** `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` untuk staging, dengan redirect `<APP_URL>/api/auth/callback/google`. Tambahkan kedua secret itu di `cloudflare.config.ts` pada saat yang sama.
 
-- [ ] **Step 6: Perbarui README** (cara menjalankan lokal, tes, struktur folder) dan commit `Add security headers and staging deploys`. Push hanya setelah disetujui pemilik proyek.
+- [x] **Step 6: Perbarui README** (cara menjalankan lokal, tes, struktur folder) dan commit `Add security headers and staging deploys`. Push hanya setelah disetujui pemilik proyek.
 
 - [ ] **Step 7: Uji penerimaan di staging** bersama pemilik proyek:
   1. Daftar dengan email yang diizinkan, verifikasi, dan buat workspace.
