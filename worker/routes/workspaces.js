@@ -1,11 +1,9 @@
-import { asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { slugProblem } from '../../shared/slug.js';
 import { getDb } from '../db/index.js';
 import { member, workspace } from '../db/schema.js';
 import { ApiError, readBody } from '../http.js';
-import { membershipsOf } from '../memberships.js';
 import { requireUser } from '../session.js';
 
 const NewWorkspace = z.strictObject({
@@ -38,17 +36,4 @@ workspaces.post('/workspaces', requireUser, async c => {
     throw err;
   }
   return c.json({ workspace: { id, ...input, memberId, role: 'owner' } }, 201);
-});
-
-workspaces.get('/w/:slug', requireUser, async c => {
-  const [found] = await membershipsOf(c.env, c.get('user').id, eq(workspace.slug, c.req.param('slug')));
-  // The same answer as for an address nobody uses, so outsiders can't tell the difference.
-  if (!found) throw new ApiError(404, 'NOT_FOUND', "We couldn't find that.");
-  const { id, name, email, role, title, color, tz, status } = member;
-  const members = await getDb(c.env)
-    .select({ id, name, email, role, title, color, tz, status })
-    .from(member)
-    .where(eq(member.workspaceId, found.id))
-    .orderBy(asc(member.createdAt), asc(member.id));
-  return c.json({ workspace: found, members });
 });

@@ -13,8 +13,8 @@ beforeEach(() => {
   localStorage.clear();
   server = {
     '/api/me': [200, { user, prefs: { theme: 'dark' }, notifPrefs: { email_digest: false }, workspaces: [kopi, teh] }],
-    '/api/w/kopi': [200, { workspace: kopi, members: [budi] }],
-    '/api/w/teh': [200, { workspace: teh, members: [{ ...budi, id: 'm-budi-2', role: 'guest' }] }],
+    '/api/w/kopi/bootstrap': [200, { workspace: kopi, members: [budi] }],
+    '/api/w/teh/bootstrap': [200, { workspace: teh, members: [{ ...budi, id: 'm-budi-2', role: 'guest' }] }],
   };
   vi.spyOn(globalThis, 'fetch').mockImplementation(async path => {
     if (!server[path]) throw new TypeError('Failed to fetch');
@@ -67,7 +67,7 @@ it('opens the workspace that was asked for', async () => {
 });
 
 it('leaves out people who were removed', async () => {
-  server['/api/w/kopi'][1].members.push({ ...budi, id: 'm2', name: 'Sari', status: 'removed' });
+  server['/api/w/kopi/bootstrap'][1].members.push({ ...budi, id: 'm2', name: 'Sari', status: 'removed' });
   await loadSession();
   expect(D().members.map(m => m.id)).toEqual(['m-budi']);
 });
@@ -88,7 +88,7 @@ it('forgets the previous person when the session has ended', async () => {
 });
 
 it('treats a session that ends halfway as signed out', async () => {
-  server['/api/w/kopi'] = signedOut;
+  server['/api/w/kopi/bootstrap'] = signedOut;
   expect(await loadSession()).toBe('guest');
 });
 

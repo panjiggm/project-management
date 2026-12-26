@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { createAuth, socialProviders } from './auth.js';
 import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
+import { data } from './routes/data.js';
 import { me } from './routes/me.js';
 import { workspaces } from './routes/workspaces.js';
 
@@ -19,6 +20,7 @@ app.get('/api/config', c => c.json({ providers: Object.keys(socialProviders(c.en
 app.get('/api/dev/outbox', (c, next) => (c.env.APP_ENV === 'development' ? c.json(outbox) : next()));
 app.route('/api/me', me);
 app.route('/api', workspaces);
+app.route('/api/w/:slug', data);
 
 export { WorkspaceRoom } from './room.js';
 export default app;

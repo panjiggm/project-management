@@ -7,7 +7,7 @@ import { api, count, signedIn } from './helpers.js';
 const EMAIL = 'budi@mail.com';
 const KOPI = { name: 'Kopi Studio', slug: 'kopi-studio', color: '#5A67D8' };
 const create = (cookie, extra) => api('/api/workspaces', { method: 'POST', body: { ...KOPI, ...extra }, cookie });
-const open = (cookie, slug = KOPI.slug) => api(`/api/w/${slug}`, { cookie });
+const open = (cookie, slug = KOPI.slug) => api(`/api/w/${slug}/bootstrap`, { cookie });
 const run = (sql, ...values) =>
   env.DB.prepare(sql)
     .bind(...values)
@@ -27,7 +27,7 @@ it('makes the creator the owner', async () => {
 
   const { workspace } = r.json;
   expect((await api('/api/me', { cookie })).json.workspaces).toEqual([workspace]);
-  expect((await open(cookie)).json).toEqual({
+  expect((await open(cookie)).json).toMatchObject({
     workspace,
     members: [{ id: workspace.memberId, name: 'Budi', email: EMAIL, role: 'owner', title: null, color: null, tz: null, status: 'active' }],
   });

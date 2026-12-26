@@ -80,7 +80,7 @@ export async function loadSession(slug) {
   try {
     const me = await api('/api/me');
     const chosen = slug ? me.workspaces.find(w => w.slug === slug) : me.workspaces[0];
-    const opened = chosen && (await api(`/api/w/${chosen.slug}`));
+    const opened = chosen && (await api(`/api/w/${chosen.slug}/bootstrap`));
     if (call !== newest) return 'stale';
     setPerson(me);
     if (slug && !opened) return 'missing';
