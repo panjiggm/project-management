@@ -3,9 +3,10 @@
    ===================================================================== */
 /* The page only offers what someone may do. This is for what still gets here: a shortcut, or a button from before
    their permission changed. The server has the last word. */
-import { S, canCreateProject, canEditTask, may, me, proj, task } from '../core/store.js';
+import { S, canCreateProject, canEditTask, isAdmin, may, me, proj, task } from '../core/store.js';
+import { render } from '../shell/render.js';
 import { refuse } from '../ui/toast.js';
-import { A, BLUR, DBL, KEY } from './actions.js';
+import { A, BLUR, DBL, IN, KEY } from './actions.js';
 
 /* allowed: gets the element, and answers true, or why not. */
 function guard(table, names, allowed) {
@@ -50,3 +51,8 @@ guard(
   ['newProject', 'dupProject'],
   () => canCreateProject() || (me().role === 'Guest' ? "Guests can't create projects." : 'Only admins can create projects here.'),
 );
+
+const ADMINS = 'Only admins can do that.';
+guard(A, ['invite', 'submitInvite', 'resendInvite', 'copyInviteLink', 'setRole', 'removeMember', 'wsColor', 'saveWorkspace'], () => isAdmin() || ADMINS);
+// The switch has already moved, so it has to be drawn again.
+guard(IN, ['wsToggle'], () => isAdmin() || (render(), ADMINS));

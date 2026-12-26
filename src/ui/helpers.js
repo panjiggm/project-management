@@ -1,10 +1,13 @@
 /* ---------- small render helpers ---------- */
-import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
+import { TODAY, ago, diffD, esc, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { LB, PR, PSTAT, ST } from '../core/constants.js';
 import { D, canAddTo, canCreateProject, isOnline, mem, pColor } from '../core/store.js';
 
 export const spokenName = m => m.name + (isOnline(m.id) ? ', online' : '');
+export const lastSeen = m => (isOnline(m.id) ? '<span style="color:var(--green)">Online</span>' : m.lastSeen ? ago(m.lastSeen) : 'Never signed in');
+/* Stays right without drawing the page again. */
+export const lastSeenHtml = m => `<span data-last-seen="${m.id}">${lastSeen(m)}</span>`;
 /* With "presence" in cls it shows whether this person is online. src/shell/presence.js keeps that current. */
 export function av(id, cls = '', tip = true) {
   const m = mem(id);

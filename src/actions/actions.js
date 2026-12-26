@@ -8,6 +8,7 @@ import {
   S,
   allTasks,
   assignable,
+  canAddTo,
   canCreateProject,
   canEditTask,
   canSee,
@@ -305,16 +306,6 @@ A.popPick = el => {
     toast(`${proj(p.id).name} marked ${PSTAT[v].name}`);
     return;
   }
-  if (p.type === 'role') {
-    const m = mem(p.id);
-    mutate(() => {
-      m.role = v;
-    });
-    S.ui.pop = null;
-    render();
-    toast(`${m.name} is now ${v === 'Admin' ? 'an' : 'a'} ${v}`);
-    return;
-  }
   const field = { status: 'status', priority: 'priority', assignee: 'assignee', project: 'project', recur: 'recur', estimate: 'estimate', date: p.field }[
     p.type
   ];
@@ -563,7 +554,8 @@ const noProject = () => refuse(canCreateProject() ? 'Create a project first' : "
 A.newTask = el => {
   const d = el?.dataset || {};
   const wanted = d.project || curProjectId() || projectFromKey(S.ui.composer?.ctx) || (S.ui.drawer && task(S.ui.drawer)?.project);
-  const open = editableProjects();
+  const open = editableProjects().filter(p => !d.assignee || assignable(p).some(m => m.id === d.assignee));
+  if (!open.length && canAddTo()) return refuse(`${mem(d.assignee).name} can't open any project that you can add tasks to.`);
   const pid = (open.find(p => p.id === wanted) || open.find(p => p.status !== 'complete') || open[0])?.id;
   if (!pid) return noProject();
   S.ui.form = {
@@ -1486,104 +1478,6 @@ IN.shareAccess = el => {
     p.access = el.value;
   });
 };
-A.invite = () => {
-  S.ui.inviteDraft = '';
-  S.ui.errors = {};
-  S.ui.pop = null;
-  openModal({ type: 'invite' });
-};
-A.submitInvite = () => {
-  const raw = $('#inv-emails').value;
-  S.ui.inviteDraft = raw;
-  const role = $('#inv-role').value;
-  const team = $('#inv-team').value;
-  const list = raw
-    .split(/[\s,;]+/)
-    .map(s => s.trim())
-    .filter(Boolean);
-  const bad = list.filter(e => !/^\S+@\S+\.\S+$/.test(e));
-  if (!list.length) {
-    S.ui.errors.invite = 'Enter at least one email address';
-    render();
-    return;
-  }
-  if (bad.length) {
-    S.ui.errors.invite = `${bad[0]} isn't a valid email address`;
-    render();
-    return;
-  }
-  loadingBtn('inv-submit', 600, () => {
-    if (
-      !mutate(() =>
-        list.forEach(e => {
-          if (!D().members.some(m => m.email === e))
-            D().members.push({
-              id: uid('m'),
-              name: e
-                .split('@')[0]
-                .replace(/[._-]+/g, ' ')
-                .replace(/\b\w/g, c => c.toUpperCase()),
-              email: e,
-              role,
-              team,
-              title: role,
-              c: '#6B7280',
-              status: 'invited',
-              lastSeen: null,
-              tz: '—',
-            });
-        }),
-      )
-    )
-      return;
-    S.ui.modals.pop();
-    S.ui.errors = {};
-    render();
-    toast(`${list.length} invitation${list.length > 1 ? 's' : ''} sent`);
-  });
-};
-A.copyInviteLink = () => copy(`${location.origin}/join/${D().ws.url}-7f3k2`, 'Invite link copied');
-A.resendInvite = el => {
-  S.ui.pop = null;
-  render();
-  toast(`Invite resent to ${mem(el.dataset.id).email}`);
-};
-A.viewProfile = el => go('member', { id: el.dataset.id });
-A.assignToMember = el => {
-  S.ui.pop = null;
-  A.newTask({ dataset: { assignee: el.dataset.id } });
-};
-A.removeMember = el => {
-  const m = mem(el.dataset.id);
-  S.ui.pop = null;
-  const n = allTasks().filter(t => t.assignee === m.id && t.status !== 'done').length;
-  confirmDlg({
-    title: `Remove ${m.name}?`,
-    body: `${esc(m.name)} will lose access to ${esc(D().ws.name)} immediately.${n ? ` Their <b>${n} open task${n > 1 ? 's' : ''}</b> will become unassigned.` : ''}`,
-    ok: 'Remove member',
-    danger: true,
-    icon: 'user-minus',
-    run: () => {
-      const theirs = D().tasks.filter(t => t.assignee === m.id);
-      const projects = D().projects.filter(p => p.members.includes(m.id));
-      mutate(() => {
-        D().members = D().members.filter(x => x !== m);
-        theirs.forEach(t => (t.assignee = null));
-        projects.forEach(p => (p.members = p.members.filter(x => x !== m.id)));
-      });
-      if (S.ui.route === 'member') go('members');
-      undoToast(`Removed ${m.name}`, () => {
-        D().members.push(m);
-        theirs.forEach(t => (t.assignee = m.id));
-        projects.forEach(p => p.members.push(m.id));
-      });
-    },
-  });
-};
-IN.memQ = el => {
-  S.ui.memQ = el.value;
-  render();
-};
 IN.actWho = el => {
   S.ui.actWho = el.value;
   render();
@@ -1822,43 +1716,6 @@ IN.prefSel = el => {
   render();
   toast('Preference saved', { ms: 1500 });
 };
-A.wsColor = el => {
-  D().ws.c = el.dataset.v;
-  save();
-  render();
-};
-A.saveWorkspace = () => {
-  const n = $('#ws-name').value.trim();
-  const u = $('#ws-url')
-    .value.trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-');
-  if (!n) {
-    toast("Workspace name can't be empty", { kind: 'err' });
-    return;
-  }
-  loadingBtn('ws-save', 600, () => {
-    if (
-      mutate(() => {
-        const old = D().ws.name;
-        D().ws.name = n;
-        D().ws.url = u || D().ws.url;
-        const w = D().workspaces.find(x => x.name === old);
-        if (w) w.name = n;
-      })
-    )
-      toast('Workspace settings saved');
-  });
-};
-A.delWorkspace = () =>
-  confirmDlg({
-    title: `Delete ${D().ws.name}?`,
-    body: 'Every project, task, file, and comment in this workspace will be permanently deleted for all members.',
-    ok: 'Delete workspace',
-    danger: true,
-    typeName: D().ws.name,
-    run: () => toast("Workspaces can't be deleted yet", { kind: 'info' }),
-  });
 IN.pwStrength = el => {
   S.ui.pwNew = el.value;
   const m = el.parentElement.querySelector('.row .strength')?.parentElement;

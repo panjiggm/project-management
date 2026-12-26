@@ -1,12 +1,13 @@
 /* =====================================================================
    SETTINGS · AUTH · ONBOARDING · DESIGN SYSTEM · SYSTEM STATES
    ===================================================================== */
+import { LIMITS } from '../../shared/limits.js';
 import { ago, dOff, esc, fmtDate } from '../core/utils.js';
 import { deviceName } from '../core/device.js';
 import { ic, wsLogo } from '../core/icons.js';
-import { D, S, may, me } from '../core/store.js';
+import { D, S, isAdmin, may, me } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
-import { permsTable, teamsGrid } from './members.js';
+import { inviteBtn, permsTable, roleHtml, statusHtml, teamsGrid } from './members.js';
 import { ferr, formError, icls } from './auth.js';
 import { page404 } from './errors.js';
 import { skRows } from '../shell/skeletons.js';
@@ -78,6 +79,9 @@ export const sel = (k, opts, v) =>
       return `<option value="${val}" ${String(v) === String(val) ? 'selected' : ''}>${n}</option>`;
     })
     .join('')}</select>`;
+const WS_COLORS = ['#2F2E2A', '#5A67D8', '#3B82C4', '#23918A', '#C54B78', '#C48A1E'];
+const colorPicker = (act, colors, now) =>
+  `<div class="swatches">${colors.map(c => `<button type="button" class="sw ${now === c ? 'on' : ''}" style="--c:${c};width:22px;height:22px" data-a="${act}" data-v="${c}" aria-label="Color ${c}" aria-pressed="${now === c}"></button>`).join('')}</div>`;
 export function pageSettings() {
   const sec = S.ui.params.sec || S.ui.settings || 'appearance';
   const title = SET_NAV.flatMap(g => g[1]).find(x => x[0] === sec) || ['appearance', 'Appearance'];
@@ -99,17 +103,18 @@ export function settingsBody(sec, title) {
   const np = d.notifPrefs;
   const H = lead => `<h1>${title}</h1><p class="lead">${lead}</p>`;
   switch (sec) {
-    case 'workspace':
+    case 'workspace': {
+      const admin = isAdmin();
       return (
-        H('Your workspace name, address, and identity.') +
-        `
-      <form data-submit="saveWorkspace">
-      <div class="sblock" style="margin-top:0"><div class="row" style="gap:14px;margin-bottom:18px">${wsLogo(d.ws, 52)}<div><div class="label" style="margin-bottom:6px">Workspace icon</div><div class="swatches">${['#2F2E2A', '#5A67D8', '#3B82C4', '#23918A', '#C54B78', '#C48A1E'].map(c => `<button type="button" class="sw ${d.ws.c === c ? 'on' : ''}" style="--c:${c};width:22px;height:22px" data-a="wsColor" data-v="${c}" aria-label="Color ${c}"></button>`).join('')}</div></div></div>
-      <div class="col" style="gap:14px;max-width:440px"><div class="field"><label class="label" for="ws-name">Workspace name</label><input class="input" id="ws-name" value="${esc(d.ws.name)}"></div>
-      <div class="field"><label class="label" for="ws-url">Workspace URL</label><div class="row" style="gap:0"><span class="input" style="width:auto;background:var(--surface-2);border-right:0;border-radius:6px 0 0 6px;display:flex;align-items:center;color:var(--text-2)">${location.host}/</span><input class="input" id="ws-url" value="${esc(d.ws.url)}" style="border-radius:0 6px 6px 0"></div><span class="hint">Changing the URL will break existing links.</span></div>
-      <div><button class="btn btn-primary" data-a="saveWorkspace" id="ws-save">Save changes</button></div></div></div></form>
-      <div class="sblock"><h2 style="color:var(--red)">Danger zone</h2>${srow('Delete workspace', 'Permanently delete this workspace, its projects, tasks, and files. This cannot be undone.', `<button class="btn btn-danger-ghost" style="border:1px solid color-mix(in srgb,var(--red) 35%,transparent)" data-a="delWorkspace">Delete workspace</button>`)}</div>`
+        H(admin ? 'The name and color of your workspace.' : 'Only admins can change these.') +
+        `<form data-submit="saveWorkspace" novalidate>${formError()}
+      <div class="row" style="gap:14px;margin-bottom:18px">${wsLogo(d.ws, 52)}${admin ? `<div><div class="label" style="margin-bottom:6px">Color</div>${colorPicker('wsColor', WS_COLORS, d.ws.c)}</div>` : ''}</div>
+      <div class="col" style="gap:14px;max-width:440px"><div class="field"><label class="label" for="ws-name">Workspace name</label><input class="input ${icls('ws')}" id="ws-name" value="${esc(d.ws.name)}" maxlength="60" ${admin ? '' : 'disabled'}>${ferr('ws')}</div>
+      <div class="field"><span class="label">Address</span><span class="muted" style="user-select:all;overflow-wrap:anywhere">${location.host}/${esc(d.ws.url)}</span><span class="hint">The address can't be changed, so links to it keep working.</span></div>
+      ${admin ? '<div><button class="btn btn-primary" data-a="saveWorkspace" id="ws-save">Save changes</button></div>' : ''}</div></form>
+      ${me().role === 'Owner' ? `<div class="sblock"><h2 style="color:var(--red)">Danger zone</h2>${srow('Delete workspace', "Deletes its projects, tasks and comments for everyone. This can't be undone.", `<button class="btn btn-danger-ghost" style="border:1px solid color-mix(in srgb,var(--red) 35%,transparent)" data-a="delWorkspace">Delete workspace</button>`)}</div>` : ''}`
       );
+    }
     case 'appearance':
       return (
         H('Customize how the app looks on this device.') +
@@ -221,9 +226,9 @@ export function settingsBody(sec, title) {
       );
     case 'members':
       return (
-        H(`${d.members.length} people have access to ${esc(d.ws.name)}.`) +
-        `<div class="row" style="margin-bottom:12px"><button class="btn btn-primary" data-a="invite">${ic('user-plus', 14)}Invite member</button><button class="btn btn-secondary" data-a="go" data-r="members">Open member directory</button></div>
-      <div class="panel" style="overflow:hidden">${d.members.map(m => `<div class="mini" style="min-height:52px;cursor:default" data-ctx="member" data-id="${m.id}">${av(m.id, 'md', false)}<div class="grow"><div style="font-weight:500">${esc(m.name)}</div><div class="faint" style="font-size:12px">${esc(m.email)}</div></div>${m.status === 'invited' ? '<span class="badge amber">Invited</span>' : ''}${m.role === 'Owner' ? `<span class="pillbtn">${ic('crown', 13)}Owner</span>` : `<button class="pillbtn bordered" data-a="pop" data-pop="role" data-id="${m.id}">${m.role}${ic('chevron-down', 12)}</button>`}<button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="Options">${ic('ellipsis', 14)}</button></div>`).join('')}</div>`
+        H(`${d.members.length} ${d.members.length === 1 ? 'person' : 'people'} in ${me().role === 'Guest' ? 'your projects' : esc(d.ws.name)}.`) +
+        `<div class="row" style="margin-bottom:12px">${inviteBtn('Invite member')}<button class="btn btn-secondary" data-a="go" data-r="members">Open member directory</button></div>
+      <div class="panel" style="overflow:hidden">${d.members.map(m => `<div class="mini" style="min-height:52px;cursor:default" data-ctx="member" data-id="${m.id}">${av(m.id, 'md', false)}<div class="grow" style="min-width:0"><div class="trunc" style="font-weight:500">${esc(m.name)}</div><div class="faint trunc" style="font-size:12px">${esc(m.email)}</div></div>${m.status === 'invited' ? statusHtml(m) : ''}${roleHtml(m)}<button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="Options">${ic('ellipsis', 14)}</button></div>`).join('')}</div>`
       );
     case 'teams':
       return H('Teams group people and projects.') + teamsGrid();
@@ -250,14 +255,20 @@ export function settingsBody(sec, title) {
         `<div class="sblock"><h2>Archived projects</h2>${arch.length ? arch.map(p => `<div class="srow"><div class="row">${pIcon(p, '', 14)}<b style="font-weight:500">${esc(p.name)}</b></div>${may(p, 'full') ? `<div class="row"><button class="btn btn-secondary btn-sm" data-a="restoreProject" data-id="${p.id}">Restore</button><button class="btn btn-danger-ghost btn-sm" data-a="delProject" data-id="${p.id}">Delete</button></div>` : ''}</div>`).join('') : `<p class="faint" style="padding:12px 0">No archived projects. Archived projects are hidden from the sidebar but keep all their tasks.</p>`}<div style="margin-top:12px"><button class="btn btn-secondary btn-sm" data-a="go" data-r="archive">${ic('archive', 13)}Open archive</button></div></div>`
       );
     }
-    case 'permissions':
+    case 'permissions': {
+      const rule = (k, name, text) =>
+        srow(
+          name,
+          text,
+          `<input type="checkbox" class="toggle" ${isAdmin() ? `data-in="wsToggle" data-k="${k}"` : 'disabled'} ${d.ws[k] ? 'checked' : ''} aria-label="${name}">`,
+        );
       return (
-        H('Control what each role can do.') +
-        srow('Members can create projects', '', tog('permCreate', P.permCreate !== false)) +
-        srow('Members can invite guests', 'Guests only see projects they are added to.', tog('permGuests', P.permGuests !== false)) +
-        srow('Allow public share links', 'Anyone with the link can view a project.', tog('permPublic', !!P.permPublic)) +
+        H(isAdmin() ? 'Control what each role can do.' : 'What each role can do. Only admins can change this.') +
+        rule('permCreate', 'Members can create projects', '') +
+        rule('permGuests', 'Members can invite guests', 'Only to a project they manage. Guests only see projects they are added to.') +
         `<div class="sblock"><h2>Role permissions</h2><div style="margin-top:12px">${permsTable()}</div></div>`
       );
+    }
     case 'notif-email':
       return (
         H('Choose which emails you receive.') +
@@ -289,12 +300,12 @@ export function settingsBody(sec, title) {
         srow('When my task is overdue', '', tog('assign_over', np.assign_over !== false, 'np'))
       );
     case 'profile':
-      // The title and avatar color come back in phase 4, when the server stores them.
       return (
         H('How you appear to others in the workspace.') +
         `<form data-submit="saveProfile" class="col" style="gap:16px;max-width:440px" novalidate>${formError()}
-      <div>${av(d.me, 'xl', false)}</div>
+      <div class="row" style="gap:14px">${av(d.me, 'xl', false)}<div><div class="label" style="margin-bottom:6px">Color</div>${colorPicker('myColor', WS_COLORS, me().c)}</div></div>
       <div class="field"><label class="label" for="pf-name">Full name</label><input class="input ${icls('name')}" id="pf-name" value="${esc(P.name)}" maxlength="80" autocomplete="name">${ferr('name')}</div>
+      <div class="field"><label class="label" for="pf-title">Job title</label><input class="input" id="pf-title" value="${esc(me().title)}" maxlength="${LIMITS.name}" autocomplete="organization-title" placeholder="e.g. Product designer"></div>
       <div class="field"><label class="label" for="pf-email">Email</label><input class="input" id="pf-email" value="${esc(me().email)}" disabled><span class="hint">You can't change your sign-in email yet.</span></div>
       <div><button class="btn btn-primary" data-a="saveProfile" id="pf-save">Save profile</button></div></form>`
       );

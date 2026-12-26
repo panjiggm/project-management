@@ -7,11 +7,25 @@ export const PROTOTYPE = import.meta.env.DEV;
 
 const ROUTES = new Set([
   ...['home', 'mytasks', 'favorites', 'search', 'overview', 'projects', 'project', 'task', 'tasks', 'calendar', 'timeline', 'activity', 'archive'],
+  ...['members', 'member'],
   ...['settings', ...(PROTOTYPE ? ['system', 'states'] : [])],
 ]);
-const SETTINGS = new Set(['profile', 'appearance', 'language', 'datetime', 'preferences', 'shortcuts', 'password', 'sessions', 'projects']);
+const SETTINGS = new Set([
+  'profile',
+  'appearance',
+  'language',
+  'datetime',
+  'preferences',
+  'shortcuts',
+  'password',
+  'sessions',
+  'projects',
+  'workspace',
+  'members',
+  'permissions',
+]);
 /* Parts of pages that are ready themselves: comments, files, share, invite, teams, members. */
-const PARTS = new Set([]);
+const PARTS = new Set(['invite', 'members']);
 
 export const routeReady = route => ROUTES.has(route);
 export const settingReady = sec => SETTINGS.has(sec);

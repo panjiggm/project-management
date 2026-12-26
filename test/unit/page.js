@@ -51,14 +51,19 @@ export const said = () =>
 export const clickToast = () => toasts.at(-1).querySelector('.ta').onclick();
 export const settle = () => new Promise(resolve => setTimeout(resolve, 15));
 
-/* What was sent, and what the server answers: a list of changes for the next command. */
+/* What was sent, and what the server answers to the next command: a list of changes, a whole answer, or an error.
+   news: what the server says when it is asked whether anything changed. */
 export const sent = [];
 export const answers = [];
+export const news = [];
 export async function fakeApi(path, { body } = {}) {
+  if (path.includes('/changes?')) return { seq: sent.length, changes: news.splice(0) };
   if (!path.endsWith('/commands')) throw new Error(`unexpected call to ${path}`);
   sent.push({ type: body.type, payload: body.payload });
   await null; // a server never answers at once
-  return { seq: sent.length, changes: answers.shift() ?? [] };
+  const answer = answers.shift() ?? [];
+  if (answer instanceof Error) throw answer;
+  return { seq: sent.length, changes: [], ...(Array.isArray(answer) ? { changes: answer } : answer) };
 }
 
 export const me = 'm1';
@@ -116,8 +121,8 @@ export const aTask = (id, more) => ({
 export const aSubtask = (id, more) => ({ id, title: `Sub ${id}`, done: false, note: '', assignee: null, due: null, ...more });
 export const theData = () => {
   const members = [
-    { id: me, name: 'Budi', email: 'budi@mail.com', role: 'Owner', team: '', status: 'active' },
-    { id: 'm2', name: 'Sari', email: 'sari@mail.com', role: 'Member', team: '', status: 'active' },
+    { id: me, name: 'Budi', email: 'budi@mail.com', role: 'Owner', team: '', status: 'active', title: '', c: '#5A67D8' },
+    { id: 'm2', name: 'Sari', email: 'sari@mail.com', role: 'Member', team: '', status: 'active', title: '', c: '#5A67D8' },
   ];
   return {
     ws: { id: 'w1', url: 'kopi', name: 'Kopi' },
@@ -139,7 +144,7 @@ export const theData = () => {
 };
 /* Starts a test from the same workspace, with nothing waiting. */
 export function reset(S) {
-  for (const list of [toasts, sent, answers]) list.length = 0;
+  for (const list of [toasts, sent, answers, news]) list.length = 0;
   for (const key in fields) delete fields[key];
   location.pathname = '/kopi';
   S.data = theData();

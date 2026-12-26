@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { partReady } from '../core/features.js';
 import { ST } from '../core/constants.js';
-import { D, canAddTo, canCreateProject, canEditTask, may, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
+import { D, canAddTo, canCreateProject, canEditTask, isAdmin, may, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 
 export function ctxMenu(p) {
   const I = (act, icon, label, extra = '', r = '') =>
@@ -66,16 +66,17 @@ export function ctxMenu(p) {
   if (p.ctx === 'member') {
     const m = mem(p.id);
     if (!m) return '';
-    const canRm = m.role !== 'Owner' && m.id !== D().me;
+    const canRm = isAdmin() && m.role !== 'Owner' && m.id !== D().me;
+    const invited = m.status === 'invited';
     return (
       I('viewProfile', 'user', 'View profile') +
-      I('assignToMember', 'plus', 'Assign a task') +
-      I('copyEmail', 'mail', 'Copy email') +
+      (canAddTo() ? I('assignToMember', 'plus', 'Assign a task') : '') +
+      (m.email ? I('copyEmail', 'mail', 'Copy email') : '') +
       (canRm
         ? I('ctxRole', 'shield', 'Change role…') +
-          (m.status === 'invited' ? I('resendInvite', 'send', 'Resend invite') : '') +
+          (invited ? I('resendInvite', 'send', 'Resend invite') + I('copyInviteLink', 'link', 'Copy link') : '') +
           sep +
-          I('removeMember', 'user-minus', 'Remove from workspace', 'danger')
+          I('removeMember', 'user-minus', invited ? 'Cancel invitation' : 'Remove from workspace', 'danger')
         : '')
     );
   }

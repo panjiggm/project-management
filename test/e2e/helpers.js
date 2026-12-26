@@ -89,3 +89,19 @@ export async function reload(page) {
   await page.reload();
 }
 export const toast = (page, text) => page.locator('.toast', { hasText: text });
+
+/* Someone who was invited to the workspace of "owner" (see workspaceWith), and joined, in a browser of their own.
+   Their address isn't in the list of people who may sign up. Call check() at the end, like with secondBrowser. */
+export async function joined(browser, request, owner, { email, role = 'member', name = 'Sari Dewi', project, perm }) {
+  await owner.command('member.invite', { people: [{ id: crypto.randomUUID(), email }], role, project, perm });
+  const token = (await newestLink(request, email)).split('/').at(-1);
+  await verifiedAccount(request, email, name);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  expect((await post(page.request, '/api/auth/sign-in/email', { email, password: PASSWORD })).status()).toBe(200);
+  expect((await post(page.request, '/api/invites/accept', { token })).status()).toBe(200);
+  const { workspaces } = await (await page.request.get('/api/me')).json();
+  return { page, context, me: workspaces.find(w => w.slug === owner.slug).memberId, check: () => expect(errors).toEqual([]) };
+}

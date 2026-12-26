@@ -37,7 +37,6 @@ test('changes the name everywhere', async ({ page, request }) => {
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Main' })).toContainText('Sari Dewi');
   await expect(page.getByLabel('Full name')).toHaveValue('Sari Dewi');
-  await expect(page.getByLabel('Title')).toHaveCount(0);
 });
 
 test('changes the password and signs out the other browser', async ({ page, request, browser }) => {

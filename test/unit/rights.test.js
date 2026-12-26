@@ -10,7 +10,7 @@ vi.mock('../../src/sync/api.js', async original => ({ ...(await original()), api
 vi.stubGlobal('window', globalThis);
 const { D, S, canEditTask, proj, task } = await import('../../src/core/store.js');
 const { A, BLUR, DBL, KEY, updateTasks } = await import('../../src/actions/actions.js');
-for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'drag-drop', 'rights']) await import(`../../src/actions/${name}.js`);
+for (const name of ['milestones', 'subtasks', 'archive', 'teams', 'people', 'drag-drop', 'rights']) await import(`../../src/actions/${name}.js`);
 const { commands } = await import('../../src/overlays/palette.js');
 const { renderShell } = await import('../../src/shell/layout.js');
 const { drawerHtml } = await import('../../src/overlays/drawer.js');

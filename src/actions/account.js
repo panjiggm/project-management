@@ -7,6 +7,7 @@ import { S, me } from '../core/store.js';
 import { start } from '../shell/boot.js';
 import { render } from '../shell/render.js';
 import { changePassword, revokeOthers, revokeSession, saveName } from '../sync/account.js';
+import { ask } from '../sync/save.js';
 import { toast } from '../ui/toast.js';
 import { A, confirmDlg } from './actions.js';
 import { send, showErrors } from './auth.js';
@@ -23,11 +24,15 @@ const sendSignedIn = (buttonId, request) =>
 
 A.saveProfile = async () => {
   const name = $('#pf-name').value.trim();
+  const title = $('#pf-title').value.trim();
   if (!name) return showErrors({ name: 'Enter your name' });
   const saved = await sendSignedIn('pf-save', async () => {
     const { user } = await saveName(name);
     S.prefs.name = user.name;
-    if (S.data) me().name = user.name;
+    me().name = user.name;
+    if (title === me().title) return;
+    await ask('member.updateProfile', { patch: { title } });
+    me().title = title;
   });
   if (!saved || S.ui.auth) return;
   S.ui.errors = {};

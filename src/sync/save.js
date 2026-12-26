@@ -1,6 +1,6 @@
 /* ---------- saving changes ---------- */
 import { D, S } from '../core/store.js';
-import { api } from './api.js';
+import { ApiFailure, api } from './api.js';
 import { applyChanges } from './changes.js';
 import { contentsOf } from './data.js';
 import { createQueue } from './queue.js';
@@ -133,6 +133,24 @@ export async function sendTo(slug, commands) {
   const results = await Promise.all([commands].flat().map(command => queue.push(slug, command)));
   for (const { reply } of results) if (reply?.replaced && isOpen(slug)) page.replaced(reply.replaced);
   return { ok: results.every(r => r.ok), changes: results.flatMap(r => r.changes) };
+}
+
+/* Sends one command now, for a dialog that shows what went wrong. Resolves with the answer, or rejects with an ApiFailure.
+   Trying again after no answer sends the same command, which the server carries out only once. */
+let unanswered = null;
+export async function ask(type, payload) {
+  const slug = D().ws.url;
+  if (!(await flushAll())) throw new ApiFailure(0, 'OFFLINE', "We couldn't reach the server. Check your connection and try again.");
+  const key = JSON.stringify([slug, type, payload]);
+  const id = unanswered?.key === key ? unanswered.id : crypto.randomUUID();
+  try {
+    const reply = await api(`/api/w/${slug}/commands`, { method: 'POST', body: { id, type, payload } });
+    unanswered = null;
+    return reply;
+  } catch (err) {
+    unanswered = err.status === 0 || err.status >= 500 ? { key, id } : null;
+    throw err;
+  }
 }
 
 export const retryNow = () => queue.retryNow();

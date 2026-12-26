@@ -21,7 +21,7 @@ vi.mock('../../src/shell/render.js', () => ({
 vi.mock('../../src/core/features.js', () => ({ PROTOTYPE: true, routeReady: () => true, settingReady: () => true, partReady: () => true }));
 vi.stubGlobal('window', globalThis);
 const { D, S } = await import('../../src/core/store.js');
-for (const name of ['archive', 'milestones', 'subtasks', 'teams']) await import(`../../src/actions/${name}.js`);
+for (const name of ['archive', 'milestones', 'subtasks', 'teams', 'people']) await import(`../../src/actions/${name}.js`);
 const { renderShell } = await import('../../src/shell/layout.js');
 const { renderLayer, commentHtml } = await import('../../src/overlays/drawer.js');
 const { modalHtml } = await import('../../src/overlays/modals.js');
@@ -168,7 +168,7 @@ describe('on top of a page', () => {
   const file = () => D().files[0];
   it.each([
     ['share', () => ({ id: 'p1' })],
-    ['invite', () => ({})],
+    ['invite', () => ((S.ui.errors = { invite: EVIL }), (S.ui.inviteDraft = EVIL), {})],
     ['confirm', () => ({ title: EVIL, body: '', ok: EVIL, needs: EVIL })],
     ['prompt', () => ({ title: EVIL, label: EVIL, value: EVIL })],
     ['shortcuts', () => ({})],
@@ -190,7 +190,8 @@ describe('on top of a page', () => {
     ['deleting a project', () => A.delProject({ dataset: { id: 'p1' } })],
     ['archiving a project', () => A.archiveProject({ dataset: { id: 'p1' } })],
     ['deleting for good', () => A.purgeTask({ dataset: { id: 't4' } })],
-    ['removing a person', () => A.removeMember({ dataset: { id: 'm2' } })],
+    ['removing a person', () => ((D().projects[0].lead = 'm2'), A.removeMember({ dataset: { id: 'm2' } }))],
+    ['cancelling an invitation', () => ((D().members[1].status = 'invited'), A.removeMember({ dataset: { id: 'm2' } }))],
   ])('the dialog for %s', (_, open) => {
     open();
     if (S.ui.form && S.ui.modals.at(-1)?.type === 'task') {

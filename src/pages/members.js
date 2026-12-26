@@ -1,25 +1,40 @@
 /* ---------- MEMBERS / PROFILE / TEAMS ---------- */
-import { ago, esc } from '../core/utils.js';
+import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
+import { partReady } from '../core/features.js';
 import { ROLES } from '../core/constants.js';
-import { D, S, TM, allTasks, canSee, isOver, me, isOnline, mem, progressOf, team, teamsList, visibleProjects } from '../core/store.js';
-import { av, avStack, empty, pIcon, pStatus, progBar } from '../ui/helpers.js';
+import { D, S, TM, allTasks, canAddTo, canSee, isAdmin, isOver, me, progressOf, team, teamsList, visibleProjects } from '../core/store.js';
+import { av, avStack, empty, lastSeenHtml, pIcon, pStatus, picker, progBar } from '../ui/helpers.js';
 import { sortTasks } from '../shell/view-engine.js';
 import { actHtml, miniRow } from '../components/task-list.js';
 import { page404 } from './errors.js';
 
+export const inviteBtn = label => (isAdmin() ? `<button class="btn btn-primary" data-a="invite">${ic('user-plus', 14)}${label}</button>` : '');
+/* Someone's role, with a menu to change it. A guest doesn't get to know the roles of others. */
+export function roleHtml(m) {
+  if (isAdmin() && m.role !== 'Owner' && m.id !== D().me)
+    return picker(true, { pop: 'role', id: m.id }, `${m.role}${ic('chevron-down', 12)}`, { cls: 'bordered' });
+  return `<span class="pillbtn ro">${m.role === 'Owner' ? ic('crown', 13) : ''}${m.role ?? '—'}</span>`;
+}
+export function statusHtml(m) {
+  if (m.status === 'active') return '<span class="badge green"><span class="dot"></span>Active</span>';
+  return m.inviteExpiresAt < Date.now()
+    ? '<span class="badge gray"><span class="dot"></span>Invite expired</span>'
+    : '<span class="badge amber"><span class="dot"></span>Invited</span>';
+}
 export function pageMembers() {
   const u = S.ui;
   const q = (u.memQ || '').toLowerCase();
   const role = u.memRole || 'all';
-  const ms = D().members.filter(m => (role === 'all' || m.role === role) && (!q || m.name.toLowerCase().includes(q) || m.email.includes(q)));
-  const isAdmin = ['Owner', 'Admin'].includes(me().role);
+  const ms = D().members.filter(m => (role === 'all' || m.role === role) && (!q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)));
+  const guest = me().role === 'Guest';
+  const pending = D().members.filter(m => m.status === 'invited').length;
   const tab = u.membersTab;
   return `<div class="page wide" style="max-width:1200px">
-    <div class="ph"><div><h1>Members</h1><p>${D().members.length} people in ${esc(D().ws.name)} · ${D().members.filter(m => m.status === 'invited').length} pending</p></div><div class="acts"><button class="btn btn-primary" data-a="invite">${ic('user-plus', 14)}Invite member</button></div></div>
+    <div class="ph"><div><h1>Members</h1><p>${D().members.length} ${D().members.length === 1 ? 'person' : 'people'} in ${guest ? 'your projects' : esc(D().ws.name)}${pending ? ` · ${pending} pending` : ''}</p></div><div class="acts">${inviteBtn('Invite member')}</div></div>
     <div class="tabs" style="margin-bottom:14px">${[
       ['members', 'Members'],
-      ['teams', 'Teams'],
+      ...(partReady('teams') && !guest ? [['teams', 'Teams']] : []),
       ['roles', 'Roles & permissions'],
     ]
       .map(([k, n]) => `<button class="tab ${tab === k ? 'on' : ''}" data-a="set" data-k="membersTab" data-v="${k}">${n}</button>`)
@@ -34,16 +49,16 @@ export function pageMembers() {
       <div class="seg">${['all', ...ROLES].map(r => `<button class="${role === r ? 'on' : ''}" data-a="set" data-k="memRole" data-v="${r}">${r === 'all' ? 'All' : r}</button>`).join('')}</div></div>
     <div class="panel" style="overflow-x:auto">${
       ms.length
-        ? `<table class="perm-t" style="min-width:880px"><thead><tr><th style="padding-left:14px">Member</th><th style="text-align:left">Role</th><th style="text-align:left">Team</th><th>Active projects</th><th>Tasks</th><th style="text-align:left">Last active</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>
+        ? `<table class="perm-t" style="min-width:880px"><thead><tr><th style="padding-left:14px">Member</th><th style="text-align:left">Role</th>${partReady('teams') ? '<th style="text-align:left">Team</th>' : ''}<th>Active projects</th><th>Tasks</th><th style="text-align:left">Last active</th><th style="text-align:left">Status</th><th></th></tr></thead><tbody>
     ${ms
       .map(m => {
         const ap = visibleProjects().filter(p => p.members.includes(m.id) && p.status !== 'complete').length;
         const ot = allTasks().filter(t => t.assignee === m.id && t.status !== 'done').length;
         return `<tr data-ctx="member" data-id="${m.id}"><td style="padding-left:14px"><button class="row" data-a="go" data-r="member" data-id="${m.id}" style="gap:10px;text-align:left">${av(m.id, 'md', false)}<span class="col"><b style="font-weight:500">${esc(m.name)}${m.id === D().me ? ' <span class="faint" style="font-weight:400">(you)</span>' : ''}</b><span class="faint" style="font-size:12px">${esc(m.email)}</span></span></button></td>
-      <td style="text-align:left">${isAdmin && m.role !== 'Owner' ? `<button class="pillbtn bordered" data-a="pop" data-pop="role" data-id="${m.id}">${m.role}${ic('chevron-down', 12)}</button>` : `<span class="pillbtn">${m.role === 'Owner' ? ic('crown', 13) : ''}${m.role}</span>`}</td>
-      <td style="text-align:left"><span class="row">${ic(TM[m.team].icon, 13)}${esc(TM[m.team].name)}</span></td><td class="num">${ap}</td><td class="num">${ot}</td>
-      <td style="text-align:left" class="muted">${isOnline(m.id) ? '<span style="color:var(--green)">Online</span>' : m.lastSeen ? ago(m.lastSeen) : '—'}</td>
-      <td style="text-align:left">${m.status === 'invited' ? '<span class="badge amber"><span class="dot"></span>Invited</span>' : m.status === 'deactivated' ? '<span class="badge gray">Deactivated</span>' : '<span class="badge green"><span class="dot"></span>Active</span>'}</td>
+      <td style="text-align:left">${roleHtml(m)}</td>
+      ${partReady('teams') ? `<td style="text-align:left"><span class="row">${ic(TM[m.team].icon, 13)}${esc(TM[m.team].name)}</span></td>` : ''}<td class="num">${ap}</td><td class="num">${ot}</td>
+      <td style="text-align:left" class="muted">${guest ? '—' : lastSeenHtml(m)}</td>
+      <td style="text-align:left">${statusHtml(m)}</td>
       <td><button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="Member options">${ic('ellipsis', 14)}</button></td></tr>`;
       })
       .join('')}
@@ -53,29 +68,26 @@ export function pageMembers() {
     }
   </div>`;
 }
+/* What each role may do, in the order of ROLES. The server has the same rules in worker/access.js. */
+export const roleRights = ({ permCreate, permGuests }) =>
+  [
+    ['openShared', 'See and comment on projects open to the workspace', 1, 1, 1, 0],
+    ['manageShared', 'Edit and manage those projects without being added', 1, 1, 0, 0],
+    ['openPrivate', 'Open private projects without being added', 0, 0, 0, 0],
+    ['commentAdded', "Comment in projects they're added to", 1, 1, 1, 1],
+    ['editAdded', 'Get permission to edit or manage a project', 1, 1, 1, 0],
+    ['create', 'Create projects', 1, 1, permCreate, 0],
+    ['guests', 'Invite guests to a project they manage', 1, 1, permGuests, 0],
+    ['admin', 'Manage members, roles, teams and workspace settings', 1, 1, 0, 0],
+    ['remove', 'Delete the workspace', 1, 0, 0, 0],
+  ].map(([id, name, ...may]) => ({ id, name, may: may.map(Boolean) }));
 export function permsTable() {
-  const rows = [
-    ['View projects & tasks', 1, 1, 1, 1],
-    ['Comment on tasks', 1, 1, 1, 1],
-    ['Create and edit tasks', 1, 1, 1, 0],
-    ['Create projects', 1, 1, 1, 0],
-    ['Invite members', 1, 1, 0, 0],
-    ['Manage roles', 1, 1, 0, 0],
-    ['Workspace settings', 1, 1, 0, 0],
-    ['Billing', 1, 0, 0, 0],
-    ['Delete workspace', 1, 0, 0, 0],
-  ];
-  return `<div class="panel" style="overflow-x:auto"><table class="perm-t" style="min-width:560px"><thead><tr><th style="padding-left:14px">Permission</th>${ROLES.map(r => `<th>${r}</th>`).join('')}</tr></thead><tbody>${rows
-    .map(
-      r =>
-        `<tr><td style="padding-left:14px">${r[0]}</td>${r
-          .slice(1)
-          .map(
-            v =>
-              `<td>${v ? `<span style="color:var(--green);display:inline-flex" aria-label="Allowed">${ic('check', 15)}</span>` : `<span class="faint" style="display:inline-flex" aria-label="Not allowed">${ic('minus', 15)}</span>`}</td>`,
-          )
-          .join('')}</tr>`,
-    )
+  const yes = `<span style="color:var(--green);display:inline-flex" role="img" aria-label="Allowed">${ic('check', 15)}</span>`;
+  const no = `<span class="faint" style="display:inline-flex" role="img" aria-label="Not allowed">${ic('minus', 15)}</span>`;
+  return `<div class="panel" style="overflow-x:auto"><table class="perm-t" style="min-width:560px"><thead><tr><th style="padding-left:14px">Permission</th>${ROLES.map(r => `<th>${r}</th>`).join('')}</tr></thead><tbody>${roleRights(
+    D().ws,
+  )
+    .map(r => `<tr><td style="padding-left:14px">${r.name}</td>${r.may.map(v => `<td>${v ? yes : no}</td>`).join('')}</tr>`)
     .join('')}</tbody></table></div>`;
 }
 export function teamsGrid() {
@@ -112,8 +124,9 @@ export function pageTeam() {
   </div>`;
 }
 export function pageMember() {
-  const m = mem(S.ui.params.id);
+  const m = D().members.find(m => m.id === S.ui.params.id);
   if (!m) return page404();
+  const about = [esc(m.title), partReady('teams') && m.team && esc(TM[m.team].name)].filter(Boolean).join(' · ');
   const ts = allTasks().filter(t => t.assignee === m.id);
   const open = ts.filter(t => t.status !== 'done');
   const done = ts.filter(t => t.status === 'done');
@@ -125,10 +138,10 @@ export function pageMember() {
   return `<div class="page">
     <div class="row" style="gap:18px;margin-bottom:22px;flex-wrap:wrap;align-items:flex-start">
       ${av(m.id, 'xl presence quiet', false)}
-      <div class="grow" style="min-width:220px"><div class="row" style="gap:10px;flex-wrap:wrap"><h1 style="font-size:var(--fs-2xl);margin:0;font-weight:600;letter-spacing:-.02em">${esc(m.name)}</h1><span class="badge">${m.role === 'Owner' ? ic('crown', 11) : ''}${m.role}</span>${m.status === 'invited' ? '<span class="badge amber">Invite pending</span>' : ''}</div>
-        <div class="muted" style="margin-top:3px">${esc(m.title)} · ${esc(TM[m.team].name)}</div>
-        <div class="row faint" style="margin-top:8px;gap:14px;font-size:12.5px;flex-wrap:wrap"><span class="row" style="gap:5px">${ic('mail', 13)}<span style="user-select:all">${esc(m.email)}</span></span><span class="row" style="gap:5px">${ic('map-pin', 13)}${esc(m.tz)}</span><span class="row" style="gap:5px">${ic('clock', 13)}${isOnline(m.id) ? 'Online now' : m.lastSeen ? 'Active ' + ago(m.lastSeen) : 'Never signed in'}</span></div></div>
-      <div class="row"><button class="btn btn-secondary" data-a="copyText" data-text="${esc(m.email)}">${ic('copy', 14)}Copy email</button><button class="btn btn-primary" data-a="newTask" data-assignee="${m.id}">${ic('plus', 14)}Assign task</button><button class="ibtn" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="More">${ic('ellipsis', 16)}</button></div>
+      <div class="grow" style="min-width:220px"><div class="row" style="gap:10px;flex-wrap:wrap"><h1 style="font-size:var(--fs-2xl);margin:0;font-weight:600;letter-spacing:-.02em">${esc(m.name)}</h1>${m.role ? `<span class="badge">${m.role === 'Owner' ? ic('crown', 11) : ''}${m.role}</span>` : ''}${m.status === 'invited' ? statusHtml(m) : ''}</div>
+        ${about ? `<div class="muted" style="margin-top:3px">${about}</div>` : ''}
+        <div class="row faint" style="margin-top:8px;gap:14px;font-size:12.5px;flex-wrap:wrap">${m.email ? `<span class="row" style="gap:5px">${ic('mail', 13)}<span style="user-select:all">${esc(m.email)}</span></span><span class="row" style="gap:5px">${ic('clock', 13)}${lastSeenHtml(m)}</span>` : ''}</div></div>
+      <div class="row">${m.email ? `<button class="btn btn-secondary" data-a="copyText" data-text="${esc(m.email)}">${ic('copy', 14)}Copy email</button>` : ''}${canAddTo() ? `<button class="btn btn-primary" data-a="newTask" data-assignee="${m.id}">${ic('plus', 14)}Assign task</button>` : ''}<button class="ibtn" data-a="ctxBtn" data-ctx="member" data-id="${m.id}" aria-label="More">${ic('ellipsis', 16)}</button></div>
     </div>
     <div class="stats" style="margin-bottom:18px">
       <div class="stat"><span class="k">Active projects</span><span class="v">${ps.length}</span></div>
