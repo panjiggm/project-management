@@ -107,3 +107,18 @@ export async function insertNotification(who, values = {}) {
     .values({ id, workspaceId: who.id, memberId: who.memberId, type: 'comment', text: 'commented on', createdAt: ++n, ...values });
   return id;
 }
+/* Budi owns the workspace. Sari is a member and Ani a guest. The project (WR) is open to the workspace and has one task. */
+export async function threePeople() {
+  const { ws, project: p, task: t } = await withTask();
+  const sari = await memberOf(ws, 'sari@mail.com', 'member', 'Sari');
+  const ani = await memberOf(ws, 'ani@mail.com', 'guest', 'Ani');
+  return { ws, sari, ani, project: p, task: t };
+}
+export const projectOf = async (who, id) => (await bootstrap(who)).json.projects.find(p => p.id === id);
+/* [status, message], for a command that is refused. */
+export const refused = async (...args) => {
+  const r = await cmd(...args);
+  return [r.status, r.json.error?.message];
+};
+/* What someone hears about after a number. */
+export const heard = async (who, since) => (await api(`/api/w/${who.slug}/changes?since=${since}`, { cookie: who.cookie })).json;

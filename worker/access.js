@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { atLeast } from '../shared/perms.js';
 import { inList } from './db/index.js';
-import { member, project, projectMember, task, workspace } from './db/schema.js';
+import { member, project, projectMember, task, team, workspace } from './db/schema.js';
 import { ApiError } from './http.js';
 import { membershipsOf } from './memberships.js';
 
@@ -34,15 +34,25 @@ export function requireCanCreate({ membership: { role }, permCreate }) {
   if (role === 'guest' || (role === 'member' && !permCreate)) throw forbidden();
 }
 
-/* The active members with these ids. One that can't be found stops the whole command. */
-export async function findMembers({ db, membership }, ids) {
+/* The active members with these ids. One that can't be found stops the whole command.
+   invited: true also finds people who haven't accepted their invitation yet. */
+export async function findMembers({ db, membership }, ids, { invited = false } = {}) {
   if (!ids.length) return [];
   const rows = await db
     .select()
     .from(member)
-    .where(and(eq(member.workspaceId, membership.id), inList(member.id, ids), eq(member.status, 'active')));
+    .where(and(eq(member.workspaceId, membership.id), inList(member.id, ids), inList(member.status, invited ? ['active', 'invited'] : ['active'])));
   if (rows.length < ids.length) throw missing('person');
   return rows;
+}
+
+export async function findTeam({ db, membership }, id) {
+  const [found] = await db
+    .select()
+    .from(team)
+    .where(and(eq(team.workspaceId, membership.id), eq(team.id, id)));
+  if (!found) throw missing('team');
+  return found;
 }
 
 const withPerm = (membership, rows) => rows.map(row => ({ ...row, may: effectivePerm(membership, row.project, row.perm) })).filter(row => row.may);
@@ -60,9 +70,8 @@ export async function findProject({ db, membership }, id, needed, { deleted = fa
   return found.project;
 }
 
-/* The tasks in the order of "ids". One that can't be found stops the whole command. */
-export async function findTasks({ db, membership }, ids, needed, { deleted = false } = {}) {
-  if (!ids.length) return [];
+/* The ones of these tasks that this person may open, by id. */
+async function openTasks({ db, membership }, ids, deleted) {
   const rows = await db
     .select({ task, project, perm: projectMember.perm })
     .from(task)
@@ -71,7 +80,14 @@ export async function findTasks({ db, membership }, ids, needed, { deleted = fal
     .where(
       and(eq(task.workspaceId, membership.id), inList(task.id, ids), isNull(project.deletedAt), deleted ? isNotNull(task.deletedAt) : isNull(task.deletedAt)),
     );
-  const found = new Map(withPerm(membership, rows).map(row => [row.task.id, row]));
+  return new Map(withPerm(membership, rows).map(row => [row.task.id, row]));
+}
+export const canSeeTasks = async (ctx, ids) => new Set((ids.length ? await openTasks(ctx, ids, false) : new Map()).keys());
+
+/* The tasks in the order of "ids". One that can't be found stops the whole command. */
+export async function findTasks(ctx, ids, needed, { deleted = false } = {}) {
+  if (!ids.length) return [];
+  const found = await openTasks(ctx, ids, deleted);
   return ids.map(id => {
     const row = found.get(id);
     if (!row) throw missing('task');

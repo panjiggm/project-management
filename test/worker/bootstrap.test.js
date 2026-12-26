@@ -106,6 +106,7 @@ it('returns a project and a task in the shape the pages use', async () => {
       due: '2026-12-31',
       fav: true,
       members: [ws.memberId],
+      perms: { [ws.memberId]: 'full' },
       desc: 'About',
       milestones: [{ id: m, name: 'Beta', date: '2026-12-20' }],
       archived: false,

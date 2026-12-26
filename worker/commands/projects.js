@@ -5,11 +5,12 @@ import { LIMITS, withSuffix } from '../../shared/limits.js';
 import { makeKey } from '../../shared/project-key.js';
 import { TEMPLATES } from '../../shared/templates.js';
 import { PCOLORS, PICONS, PSTAT } from '../../shared/vocab.js';
-import { findMembers, findProject, missing, requireCanCreate } from '../access.js';
+import { findMembers, findProject, findTeam, missing, requireCanCreate } from '../access.js';
 import { insertMany } from '../db/index.js';
 import { project, projectMember, projectOrder, subtask, task, taskDep, taskLabel } from '../db/schema.js';
 import { ApiError } from '../http.js';
 import { orderQuery, shapeOrder } from '../read/entities.js';
+import { keepAssignees } from './assignments.js';
 import { date, id, idsOf, keysOf, longText, name, oneOf, patchOf } from './fields.js';
 import { lastPosition } from './tasks.js';
 
@@ -19,6 +20,7 @@ const fields = {
   icon: oneOf(PICONS, 'Choose an icon'),
   color: oneOf(keysOf(PCOLORS), 'Choose a color'),
   lead: id,
+  team: id.nullable(),
   start: date,
   due: date,
 };
@@ -68,8 +70,8 @@ export function setProject(ctx, id, values) {
   );
   ctx.changed('project', id, { projectId: id });
 }
-/* For changes that bring so much with them that loading everything again is simpler. */
-const reload = (ctx, id) => ctx.changed('project', id, { projectId: id, op: 'resync' });
+/* For changes that bring so much with them that loading everything again is simpler. "only" is one member who has to. */
+export const reload = (ctx, id, only = null) => ctx.changed('project', id, { projectId: id, op: 'resync', only });
 
 const onProject = (change, opt) => ({
   payload: z.strictObject({ id }),
@@ -81,10 +83,11 @@ const onProject = (change, opt) => ({
 
 export const projectCommands = {
   'project.create': {
-    payload: z.strictObject({ id, ...fields, template: oneOf(idsOf(TEMPLATES), 'Choose a template') }),
+    payload: z.strictObject({ id, ...fields, team: fields.team.optional(), template: oneOf(idsOf(TEMPLATES), 'Choose a template') }),
     async run(ctx, p) {
       requireCanCreate(ctx);
       await findLead(ctx, p.lead);
+      if (p.team) await findTeam(ctx, p.team);
       const key = await freeKey(ctx, p.name);
       const starters = TEMPLATES.find(t => t.id === p.template).tasks;
       await addProject(ctx, {
@@ -95,6 +98,7 @@ export const projectCommands = {
         icon: p.icon,
         color: p.color,
         leadId: p.lead,
+        teamId: p.team ?? null,
         start: p.start,
         due: p.due,
         taskSeq: starters.length,
@@ -127,11 +131,12 @@ export const projectCommands = {
 
   'project.update': {
     payload: z.strictObject({ id, patch: patchOf({ ...fields, status: oneOf(keysOf(PSTAT), 'Choose a status') }) }),
-    async run(ctx, { id, patch: { desc, lead, ...rest } }) {
-      const { status } = await findProject(ctx, id, 'full');
+    async run(ctx, { id, patch: { desc, lead, team, ...rest } }) {
+      const { status, leadId } = await findProject(ctx, id, 'full');
       const values = { ...rest };
       if (rest.status && rest.status !== status) ctx.log('changed status of project', { projectId: id, extra: `to ${PSTAT[rest.status].name}` });
       if (desc !== undefined) values.description = desc;
+      if (team !== undefined) values.teamId = team && (await findTeam(ctx, team)).id;
       if (lead !== undefined) {
         values.leadId = (await findLead(ctx, lead)).id;
         const row = { projectId: id, memberId: lead, workspaceId: ctx.membership.id, perm: 'full' };
@@ -141,6 +146,7 @@ export const projectCommands = {
             .values(row)
             .onConflictDoUpdate({ target: [projectMember.projectId, projectMember.memberId], set: { perm: 'full' } }),
         );
+        if (lead !== leadId) reload(ctx, id, lead);
       }
       setProject(ctx, id, values);
     },
@@ -167,8 +173,11 @@ export const projectCommands = {
       ]);
       const last = await lastPosition(ctx);
       const copyOf = new Map(tasks.map(t => [t.id, crypto.randomUUID()]));
-      const { description, icon, color, leadId, due } = from;
-      await addProject(ctx, { id: newId, key, name: copyName, description, icon, color, leadId, start, due, taskSeq: tasks.length });
+      const { description, icon, color, leadId, teamId, access, due } = from;
+      const copy = { id: newId, key, name: copyName, description, icon, color, leadId, teamId, access, start, due, taskSeq: tasks.length };
+      await addProject(ctx, copy);
+      const doing = [...tasks, ...subtasks.map(s => s.row)].map(x => x.assigneeId);
+      const stillFor = await keepAssignees(ctx, copy, doing, [ctx.membership.memberId, leadId]);
       ctx.write(
         ...insertMany(
           ctx.db,
@@ -177,6 +186,7 @@ export const projectCommands = {
             ...t,
             id: copyOf.get(t.id),
             projectId: newId,
+            assigneeId: stillFor(t.assigneeId),
             key: `${key}-${i + 1}`,
             status: 'todo',
             prevStatus: null,
@@ -203,7 +213,7 @@ export const projectCommands = {
         ...insertMany(
           ctx.db,
           subtask,
-          subtasks.map(({ row }) => ({ ...row, id: crypto.randomUUID(), taskId: copyOf.get(row.taskId) })),
+          subtasks.map(({ row }) => ({ ...row, id: crypto.randomUUID(), taskId: copyOf.get(row.taskId), assigneeId: stillFor(row.assigneeId) })),
         ),
       );
       reload(ctx, newId);

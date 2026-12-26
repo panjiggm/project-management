@@ -144,6 +144,7 @@ export function shapeProjects(membership, [rows, members, milestones, favorites]
       due: p.due,
       fav: favs.has(p.id),
       members: people.map(m => m.memberId),
+      perms: Object.fromEntries(people.map(m => [m.memberId, m.perm])),
       desc: p.description,
       milestones: milestonesOf(p.id).map(({ id, name, date }) => ({ id, name, date })),
       archived: p.archivedAt != null,

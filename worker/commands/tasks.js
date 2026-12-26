@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { LIMITS, withSuffix } from '../../shared/limits.js';
 import { textHash } from '../../shared/text-hash.js';
 import { ESTIMATES, LABELS, PRIOS, RECUR_DAYS, STATUSES } from '../../shared/vocab.js';
-import { findMembers, findProject, findTask, findTasks } from '../access.js';
+import { canSeeTasks, findProject, findTask, findTasks } from '../access.js';
 import { inList, insertMany } from '../db/index.js';
 import { project, subtask, task, taskDep, taskKeyAlias, taskLabel } from '../db/schema.js';
 import { cleanHtml } from '../html.js';
 import { ApiError } from '../http.js';
+import { assign, keepAssignees } from './assignments.js';
 import { date, id, idsOf, keysOf, longText, oneOf, patchOf, title } from './fields.js';
 import { activityFor, needsSpacing, nextDue } from './task-rules.js';
 
@@ -139,12 +140,29 @@ export async function partsOf(ctx, ids) {
 }
 export const copySubtask = ({ title, done, note, assigneeId, due }, id = crypto.randomUUID()) => ({ id, title, done, note, assigneeId, due });
 
-/* Everything a task points at has to be in this workspace. Answers with the names of the members. */
-async function checkLinks(ctx, items) {
+/* Checks what tasks point at. items: [{ id, projectId, patch }], and "old" has the blockers and the assignee from before.
+   Only what is new is checked: a task may already wait for one that this person can't open. Answers with the names of the assignees. */
+async function checkLinks(ctx, items, old = () => ({ deps: [] })) {
   if (items.some(({ id, patch }) => patch.deps?.includes(id))) throw new ApiError(400, 'INVALID', "A task can't wait for itself.");
-  await findTasks(ctx, [...new Set(items.flatMap(i => i.patch.deps ?? []))], 'view');
-  const people = await findMembers(ctx, [...new Set(items.map(i => i.patch.assignee).filter(Boolean))]);
-  return Object.fromEntries(people.map(m => [m.id, m.name]));
+  const added = items.flatMap(({ id, patch }) => (patch.deps ?? []).filter(d => !old(id).deps.includes(d)));
+  await findTasks(ctx, [...new Set(added)], 'view');
+  const given = items.filter(({ id, patch }) => patch.assignee && patch.assignee !== old(id).assignee);
+  const people = await assign(
+    ctx,
+    given.map(({ projectId, patch }) => ({ projectId, memberId: patch.assignee })),
+  );
+  return Object.fromEntries([...people].map(([id, m]) => [id, m.name]));
+}
+/* Nobody can mean to remove a blocker that they can't see, so those stay. */
+async function withHiddenDeps(ctx, items, depsOf) {
+  const left = items.flatMap(({ id, patch }) => (patch.deps ? depsOf(id).filter(d => !patch.deps.includes(d)) : []));
+  if (!left.length) return items;
+  const visible = await canSeeTasks(ctx, [...new Set(left)]);
+  return items.map(item => {
+    if (!item.patch.deps) return item;
+    const hidden = depsOf(item.id).filter(d => !visible.has(d) && !item.patch.deps.includes(d));
+    return { ...item, patch: { ...item.patch, deps: [...hidden, ...item.patch.deps] } };
+  });
 }
 
 /* Numbers a column 1, 2, 3, … again when two of its cards are too close. "placed" are tasks as they will be. */
@@ -213,11 +231,17 @@ async function scheduleNext(ctx, completed) {
 
 const cleaned = patch => (patch.desc === undefined ? patch : { ...patch, desc: cleanHtml(patch.desc) });
 
-async function updateTasks(ctx, items) {
-  const ids = items.map(i => i.id);
+async function updateTasks(ctx, wanted) {
+  const ids = wanted.map(i => i.id);
   const tasks = await findTasks(ctx, ids, 'edit');
-  const names = await checkLinks(ctx, items);
   const parts = await partsOf(ctx, ids);
+  const before = new Map(tasks.map(t => [t.id, { deps: parts(t.id).deps, assignee: t.assigneeId }]));
+  const names = await checkLinks(
+    ctx,
+    wanted.map((item, i) => ({ ...item, projectId: tasks[i].projectId })),
+    id => before.get(id),
+  );
+  const items = await withHiddenDeps(ctx, wanted, id => parts(id).deps);
   const workspaceId = ctx.membership.id;
   const relabeled = items.filter(i => i.patch.labels);
   const relinked = items.filter(i => i.patch.deps);
@@ -259,8 +283,8 @@ async function updateTasks(ctx, items) {
     ctx.changed('task', taskId, { projectId: old.projectId });
     if (patch.order !== undefined) placed.push(row);
     if (row.status === 'done' && old.status !== 'done') completed.push({ row, labels, deps, subtasks });
-    const before = { ...old, assignee: old.assigneeId, labels: parts(taskId).labels, deps: parts(taskId).deps };
-    for (const { verb, extra } of activityFor(before, patch, names)) ctx.log(verb, { taskId, projectId: old.projectId, extra });
+    const was = { ...old, assignee: old.assigneeId, labels: parts(taskId).labels, deps: parts(taskId).deps };
+    for (const { verb, extra } of activityFor(was, patch, names)) ctx.log(verb, { taskId, projectId: old.projectId, extra });
   });
   await spaceOut(ctx, placed);
   await scheduleNext(ctx, completed);
@@ -297,7 +321,7 @@ export const taskCommands = {
     async run(ctx, { id: taskId, project: projectId, subtasks, ...raw }) {
       await findProject(ctx, projectId, 'edit');
       const patch = cleaned(raw);
-      await checkLinks(ctx, [{ id: taskId, patch }]);
+      await checkLinks(ctx, [{ id: taskId, projectId, patch }]);
       const row = { id: taskId, projectId, ...columnsOf(patch) };
       if (row.status === 'done') row.completedAt = ctx.now;
       await addTasks(ctx, [{ row, labels: patch.labels, deps: patch.deps, subtasks }]);
@@ -331,9 +355,22 @@ export const taskCommands = {
       const old = aliases.find(a => a.key.slice(0, a.key.lastIndexOf('-')) === to.key);
       const key = old?.key ?? (await takeKeys(ctx, [projectId]))[0];
       const workspaceId = ctx.membership.id;
+      const { subtasks } = (await partsOf(ctx, [taskId]))(taskId);
+      const stillFor = await keepAssignees(ctx, to, [t.assigneeId, ...subtasks.map(s => s.assigneeId)]);
+      const lost = subtasks.filter(s => s.assigneeId && !stillFor(s.assigneeId));
+      if (lost.length)
+        ctx.write(
+          ctx.db
+            .update(subtask)
+            .set({ assigneeId: null })
+            .where(inList(subtask.id, idsOf(lost))),
+        );
       if (old) ctx.write(ctx.db.delete(taskKeyAlias).where(and(eq(taskKeyAlias.workspaceId, workspaceId), eq(taskKeyAlias.key, key))));
       ctx.write(
-        ctx.db.update(task).set({ projectId, key, updatedAt: ctx.now }).where(eq(task.id, taskId)),
+        ctx.db
+          .update(task)
+          .set({ projectId, key, assigneeId: stillFor(t.assigneeId), updatedAt: ctx.now })
+          .where(eq(task.id, taskId)),
         ctx.db.insert(taskKeyAlias).values({ workspaceId, taskId, key: t.key }),
       );
       ctx.changed('task', taskId, { projectId });

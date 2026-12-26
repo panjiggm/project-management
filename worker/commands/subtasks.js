@@ -1,9 +1,10 @@
 import { and, eq, isNotNull, isNull, max } from 'drizzle-orm';
 import { z } from 'zod';
 import { LIMITS } from '../../shared/limits.js';
-import { findMembers, findTask, missing } from '../access.js';
+import { findTask, missing } from '../access.js';
 import { subtask, task } from '../db/schema.js';
 import { escapeHtml } from '../html.js';
+import { assign } from './assignments.js';
 import { date, id, longText, patchOf, title } from './fields.js';
 import { addTasks, partsOf } from './tasks.js';
 
@@ -50,7 +51,7 @@ export const subtaskCommands = {
     }),
     async run(ctx, { id: subtaskId, patch: { assignee, ...values } }) {
       const found = await findSubtask(ctx, subtaskId);
-      if (assignee) await findMembers(ctx, [assignee]);
+      if (assignee && assignee !== found.sub.assigneeId) await assign(ctx, [{ projectId: found.parent.projectId, memberId: assignee }]);
       setSubtask(ctx, found, assignee === undefined ? values : { ...values, assigneeId: assignee });
       if (values.done !== undefined && values.done !== found.sub.done)
         say(ctx, values.done ? 'completed subtask on' : 'reopened subtask on', found.parent, `“${values.title ?? found.sub.title}”`);

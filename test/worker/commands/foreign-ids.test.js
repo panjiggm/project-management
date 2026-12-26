@@ -11,6 +11,20 @@ const CASES = {
     { id: theirs.project, patch: { status: 'active' } },
     { id: mine.project, patch: { lead: theirs.memberId } },
   ],
+  'project.addMember': (mine, theirs) => [
+    { id: theirs.project, member: mine.memberId, perm: 'view' },
+    { id: mine.project, member: theirs.memberId, perm: 'view' },
+  ],
+  'project.setPerm': (mine, theirs) => [
+    { id: theirs.project, member: theirs.memberId, perm: 'view' },
+    { id: mine.project, member: theirs.memberId, perm: 'view' },
+  ],
+  'project.removeMember': (mine, theirs) => [
+    { id: theirs.project, member: theirs.memberId },
+    { id: mine.project, member: theirs.memberId },
+  ],
+  'project.setAccess': (_, theirs) => [{ id: theirs.project, access: 'private' }],
+  'project.requestAccess': (_, theirs) => [{ id: theirs.project }],
   'project.duplicate': (_, theirs) => [{ id: theirs.project, newId: uuid(), start: '2026-12-26' }],
   'project.archive': (_, theirs) => [{ id: theirs.project }],
   'project.unarchive': (_, theirs) => [{ id: theirs.project }],
