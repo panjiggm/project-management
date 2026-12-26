@@ -1,9 +1,9 @@
 const DAY = 24 * 60 * 60 * 1000;
 const PER_ROUND = 5000;
 
-/* Deletes rows from before a moment. In rounds, so that one query never holds up the database for long. */
-async function prune(env, table, before) {
-  const round = env.DB.prepare(`delete from ${table} where rowid in (select rowid from ${table} where created_at < ? limit ?)`).bind(before, PER_ROUND);
+/* Deletes rows in rounds, so that one query never holds up the database for long. Not for rows that take others with them. */
+export async function deleteInRounds(env, table, where, value) {
+  const round = env.DB.prepare(`delete from ${table} where rowid in (select rowid from ${table} where ${where} limit ?)`).bind(value, PER_ROUND);
   let removed = 0;
   for (;;) {
     const { meta } = await round.run();
@@ -12,6 +12,7 @@ async function prune(env, table, before) {
     if (meta.changes < PER_ROUND) return removed;
   }
 }
+const prune = (env, table, before) => deleteInRounds(env, table, 'created_at < ?', before);
 
 /* Forgets which things changed more than a week ago, never the things themselves. A browser that was away longer
    loads everything again. */

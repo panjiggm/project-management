@@ -3,6 +3,7 @@ import { createAuth, socialProviders } from './auth.js';
 import { pruneChanges, pruneInviteEmails, pruneNotifications } from './cleanup.js';
 import { outbox } from './email/send.js';
 import { ApiError, onError, sameOrigin } from './http.js';
+import { purge } from './purge.js';
 import { data } from './routes/data.js';
 import { files } from './routes/files.js';
 import { invites } from './routes/invites.js';
@@ -33,9 +34,9 @@ export default {
   /* Once a day. The time is in cloudflare.config.ts. */
   async scheduled(_, env) {
     // One that fails doesn't stop the others, but still shows up as a failed run.
-    const results = await Promise.allSettled([pruneChanges(env), pruneNotifications(env), pruneInviteEmails(env)]);
-    const [changes, notifications] = results;
-    console.log('Cleanup: old changes removed:', changes.value, 'old notifications removed:', notifications.value);
+    const results = await Promise.allSettled([pruneChanges(env), pruneNotifications(env), pruneInviteEmails(env), purge(env)]);
+    const [changes, notifications, , purged] = results;
+    console.log('Cleanup: old changes removed:', changes.value, 'old notifications removed:', notifications.value, 'removed for good:', purged.value);
     for (const { reason } of results) if (reason) throw reason;
   },
 };

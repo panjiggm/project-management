@@ -7,7 +7,7 @@ import { TEMPLATES } from '../../shared/templates.js';
 import { PCOLORS, PICONS, PSTAT } from '../../shared/vocab.js';
 import { findMembers, findProject, findTeam, missing, requireCanCreate } from '../access.js';
 import { insertMany } from '../db/index.js';
-import { project, projectMember, projectOrder, subtask, task, taskDep, taskLabel } from '../db/schema.js';
+import { project, projectMember, projectOrder, subtask, task, taskDep, taskKeyAlias, taskLabel } from '../db/schema.js';
 import { ApiError } from '../http.js';
 import { orderQuery, shapeOrder } from '../read/entities.js';
 import { keepAssignees } from './assignments.js';
@@ -33,12 +33,13 @@ async function findLead(ctx, memberId) {
 }
 
 async function freeKey(ctx, projectName) {
-  // Deleted projects keep their key, because they can come back.
-  const rows = await ctx.db.select({ key: project.key }).from(project).where(eq(project.workspaceId, ctx.membership.id));
-  return makeKey(
-    projectName,
-    rows.map(p => p.key),
-  );
+  // Deleted projects keep their key, because they can come back. Once they are gone for good, old links to tasks that
+  // moved out of them still use it.
+  const { id } = ctx.membership;
+  const projects = await ctx.db.select({ key: project.key }).from(project).where(eq(project.workspaceId, id));
+  const links = await ctx.db.select({ key: taskKeyAlias.key }).from(taskKeyAlias).where(eq(taskKeyAlias.workspaceId, id));
+  const used = [...projects.map(p => p.key), ...links.map(l => l.key.slice(0, l.key.lastIndexOf('-')))];
+  return makeKey(projectName, used);
 }
 
 /* A new project, its first members, and its place on top of the creator's sidebar. */
