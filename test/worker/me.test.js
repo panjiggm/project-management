@@ -31,7 +31,7 @@ it.each([
 it('describes a new user and nothing more', async () => {
   const cookie = await signedIn(EMAIL);
   expect(await me(cookie)).toEqual({
-    user: { id: await userId(EMAIL), name: 'Budi', email: EMAIL },
+    user: { id: await userId(EMAIL), name: 'Budi', email: EMAIL, twoFactor: false },
     prefs: {},
     notifPrefs: {},
     workspaces: [],

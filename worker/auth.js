@@ -3,6 +3,7 @@ import { passwordProblem } from '../shared/password.js';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { twoFactor } from 'better-auth/plugins/two-factor';
 import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
 import { disconnectSession } from './live.js';
@@ -49,6 +50,10 @@ export function createAuth(env) {
       sendVerificationEmail: ({ user, url }) => sendEmail(env, { to: user.email, ...verifyEmail({ name: user.name, url }) }),
     },
     session: { expiresIn: 30 * DAY },
+    // Codes come from an authenticator app only. The plugin encrypts the keys and locks someone out for 15 minutes after ten wrong codes.
+    plugins: [twoFactor({ issuer: APP_NAME })],
+    // Codes by email, and showing the key again after setup: the app has neither.
+    disabledPaths: ['/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri'],
     socialProviders: socialProviders(env),
     // An unproven address from Google could belong to someone else, such as a person on the allow list.
     user: {
@@ -65,7 +70,9 @@ export function createAuth(env) {
     // Better Auth turns a refusal from the hook above into a fake success on this route, so check here too.
     hooks: {
       before: createAuthMiddleware(async ctx => {
-        const { email, name, [NEW_PASSWORD[ctx.path]]: password } = ctx.body ?? {};
+        const { email, name, trustDevice, [NEW_PASSWORD[ctx.path]]: password } = ctx.body ?? {};
+        // It would skip the code on that device for 30 days, and nothing in the app shows or ends that.
+        if (trustDevice) throw new APIError('BAD_REQUEST', { code: 'NOT_AVAILABLE', message: 'Every sign-in needs a code.' });
         const signingUp = ctx.path === '/sign-up/email';
         if (signingUp) await assertSignupAllowed(env, email);
         if (typeof password !== 'string') return;

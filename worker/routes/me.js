@@ -47,7 +47,12 @@ me.get('/', async c => {
     getDb(c.env).select().from(userPref).where(eq(userPref.userId, person.id)),
     membershipsOf(c.env, person.id),
   ]);
-  return c.json({ user: publicUser(person), prefs: saved?.prefs ?? {}, notifPrefs: saved?.notifPrefs ?? {}, workspaces });
+  return c.json({
+    user: { ...publicUser(person), twoFactor: !!person.twoFactorEnabled },
+    prefs: saved?.prefs ?? {},
+    notifPrefs: saved?.notifPrefs ?? {},
+    workspaces,
+  });
 });
 
 /* The database merges, so two changes at once can't overwrite each other. */
