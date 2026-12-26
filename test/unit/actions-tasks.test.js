@@ -201,6 +201,16 @@ describe('new tasks', () => {
   });
 });
 
+it('keeps the dialog open when the description is too long', async () => {
+  A.newTask(el({ project: 'p1' }));
+  Object.assign(fields, { '#f-title': 'Long', '#f-desc': 'x'.repeat(100_001) });
+  A.submitTask();
+  await settle();
+  expect(sent).toEqual([]);
+  expect(S.ui.modals).toHaveLength(1);
+  expect(said()).toBe('This description is too long to save. Shorten it to keep your changes.');
+});
+
 it('saves only what was changed in the dialog', async () => {
   task('t1').desc = '<p>Some <b>bold</b> text</p>';
   A.editTask(el({ id: 't1' }));

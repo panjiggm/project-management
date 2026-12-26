@@ -8,6 +8,7 @@ import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast, undoToast } from '../ui/toast.js';
 import { retryNow } from '../sync/save.js';
+import { TOO_LONG, flushText, typed } from '../sync/text.js';
 import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
 import { linkTo, pushAddress, replaceAddress } from '../shell/address.js';
 import { start } from '../shell/boot.js';
@@ -359,6 +360,7 @@ A.openTask = el => {
     toast("You don't have access to that task", { kind: 'err' });
     return;
   }
+  flushText();
   if (!S.ui.drawer || !document.activeElement?.closest?.('.drawer')) S.ui.drawerOpener = el.isConnected ? focusKey(el) : S.ui.drawerOpener;
   S.ui.drawer = id;
   S.ui.drawerFull = S.prefs.openTasks === 'full' || (S.ui.drawerFull && S.ui.drawer === id);
@@ -373,6 +375,7 @@ A.openTask = el => {
   if (dr && !dr.contains(document.activeElement)) dr.focus({ preventScroll: true });
 };
 A.closeDrawer = () => {
+  flushText();
   S.ui.drawer = null;
   S.ui.drawerFull = false;
   S.ui.subOpen = null;
@@ -625,6 +628,10 @@ A.submitTask = () => {
     recur: f.recur,
   };
   const desc = f.desc ? `<p>${esc(f.desc)}</p>` : '';
+  if (desc.length > LIMITS.desc) {
+    toast(TOO_LONG, { kind: 'err' });
+    return;
+  }
   if (m.edit) {
     const t = task(m.edit);
     S.ui.modals.pop();
@@ -917,22 +924,13 @@ document.addEventListener('mousedown', e => {
     else toast('Select a URL starting with https:// to turn it into a link', { kind: 'info' });
   } else document.execCommand(cmd, false, arg ? `<${arg}>` : null);
   const ed = $('#d-desc');
-  if (ed) {
-    const t = task(ed.dataset.rte);
-    t.desc = ed.innerHTML;
-    save();
-  }
+  if (ed) typed('task', ed.dataset.rte, ed.innerHTML);
 });
 document.addEventListener('input', e => {
   const ed = e.target.closest?.('[data-rte]');
-  if (!ed) return;
-  const t = task(ed.dataset.rte);
-  if (t) {
-    t.desc = ed.innerHTML;
-    t.updated = Date.now();
-    save();
-  }
+  if (ed && task(ed.dataset.rte)) typed('task', ed.dataset.rte, ed.innerHTML);
 });
+document.addEventListener('focusout', e => e.target.closest?.('[data-rte], #s-note') && flushText());
 
 /* selection & bulk */
 A.selRow = el => {

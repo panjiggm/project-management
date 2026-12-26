@@ -2,8 +2,9 @@
    ACTIONS · SUBTASKS: open, navigate, rename, notes, promote
    ===================================================================== */
 import { $, esc } from '../core/utils.js';
-import { S, save, task } from '../core/store.js';
+import { S, task } from '../core/store.js';
 import { toast } from '../ui/toast.js';
+import { typed } from '../sync/text.js';
 import { render } from '../shell/render.js';
 import { A, BLUR, IN, addTask, taskEl, updateSubtask } from './actions.js';
 
@@ -41,12 +42,7 @@ BLUR.commitSubTitle = el => {
   if (s && v && v !== s.title) updateSubtask(t.id, s.id, { title: v });
 };
 IN.subNote = el => {
-  const t = task(el.dataset.id);
-  const s = subOf(t, el.dataset.sid);
-  if (s) {
-    s.note = el.value;
-    save();
-  }
+  if (subOf(task(el.dataset.id), el.dataset.sid)) typed('subtask', el.dataset.sid, el.value);
 };
 A.promoteSub = el => {
   const parent = task(el.dataset.id);
