@@ -1,6 +1,6 @@
-# Deploy ke staging
+# Deploy
 
-Alamat: `https://projects-staging.assistlabs.co`. Produksi belum dibuat.
+Alamat staging: `https://projects-staging.assistlabs.co`. Alamat produksi: `https://projects.assistlabs.co`, belum dibuat. Kecuali bagian "Produksi", semua di bawah ini tentang staging.
 
 ## Pertama kali di komputer baru
 
@@ -28,7 +28,29 @@ Secret aplikasinya sendiri (isi `.dev.vars.staging`) tidak perlu ada di GitHub, 
 
 1. `npm run db:migrate:staging` jika ada migrasi baru. Migrasi selalu dijalankan sebelum deploy.
 2. `npm run deploy:staging`. Secret yang sudah terpasang tidak berubah.
-3. `node scripts/smoke-staging.mjs https://projects-staging.assistlabs.co`. Semua baris harus `PASS`.
+3. `node scripts/smoke.mjs https://projects-staging.assistlabs.co`. Semua baris harus `PASS`.
+
+## Produksi
+
+Produksi hanya di-deploy dari komputer pemilik proyek. Push ke GitHub tidak menyentuhnya. Database, bucket, dan secret-nya terpisah dari staging.
+
+Pertama kali:
+
+1. Buat database dan bucket. Keduanya tidak boleh publik:
+
+   ```bash
+   npx cf d1 create --name assistlabs-projects --primary-location-hint apac
+   npx cf r2 buckets create --name assistlabs-projects-files --location-hint apac
+   ```
+
+2. Tulis ID database itu di `cloudflare.config.ts` (mode `production`), dan tambahkan perintah `db:migrate:production` dengan ID yang sama di `package.json`.
+3. Buat `.dev.vars.production` dengan empat nama yang sama seperti `.dev.vars.staging`. `BETTER_AUTH_SECRET` harus baru, bukan milik staging. Kredensial Google boleh sama. File ini tidak masuk git.
+4. Jalankan migrasi, lalu `npm run deploy:production -- --secrets-file .dev.vars.production`.
+5. `node scripts/smoke.mjs https://projects.assistlabs.co`. Semua baris harus `PASS`.
+
+Sesudah itu cukup migrasi jika ada yang baru, `npm run deploy:production`, dan smoke test.
+
+`deploy:production` memakai `--no-provision`. Tanpa itu, `cf deploy` membuat sendiri database atau bucket yang belum ada, dan salah ketik nama bisa membuat aplikasi jalan dengan database kosong.
 
 ## Migrasi database
 

@@ -18,7 +18,8 @@
     "db:generate": "auth generate --config scripts/auth-schema.config.js --output worker/db/auth-schema.ts -y && prettier --write worker/db/auth-schema.ts && drizzle-kit generate",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000001 --local",
     "db:migrate:staging": "cf d1 migrations apply 208e2316-01be-49c7-8d25-a476571ca6cb",
-    "deploy:staging": "cf deploy --mode staging"
+    "deploy:staging": "cf deploy --mode staging",
+    "deploy:production": "cf deploy --mode production --no-provision"
   },
   "engines": {
     "node": "^22.19.0 || >=24"

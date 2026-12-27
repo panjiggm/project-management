@@ -1,4 +1,4 @@
-/* Checks a deployed copy: node scripts/smoke-staging.mjs https://projects-staging.assistlabs.co */
+/* Checks a deployed copy: node scripts/smoke.mjs https://projects-staging.assistlabs.co */
 const base = process.argv[2]?.replace(/\/$/, '');
 if (!base) throw new Error('Pass the address to check');
 let failed = 0;
