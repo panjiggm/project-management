@@ -123,7 +123,7 @@ Tombol Google baru muncul setelah `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` 
 
 Foto profil diambil dari Google setiap kali orangnya masuk dengan Google, lalu tampil di avatarnya. Namanya tidak ikut diambil untuk akun yang sudah ada. Aplikasi hanya menyimpan alamat fotonya, dan browser memuatnya langsung dari `lh3.googleusercontent.com`.
 
-Selama status aplikasi di Google masih "Testing", hanya email di daftar "Test users" yang bisa masuk. Sebelum dipakai orang lain, ubah statusnya ke "In production" di Google Auth Platform → Audience.
+Status aplikasi di Google diatur di Google Auth Platform → Audience. Sebelum dipakai orang lain, ubah dari "Testing" ke "In production" lewat tombol "Publish app". Menurut [panduan Google](https://support.google.com/cloud/answer/15549945), aplikasi yang hanya meminta nama, email, dan profil tidak dibatasi daftar "Test users" selama "Testing". Aplikasi ini hanya meminta ketiganya. Nama dan logo aplikasi mungkin baru tampil di halaman Google setelah diverifikasi.
 
 ## Header keamanan
 
