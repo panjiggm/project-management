@@ -93,12 +93,39 @@ Setelah itu akunnya cukup dibuka dengan password. Minta orangnya langsung menyal
 
 D1 bisa dikembalikan ke menit mana pun dalam 30 hari terakhir. Ini **menimpa seluruh database**: semua yang dibuat siapa pun sesudah waktu itu hilang, di semua workspace. Jadi ini untuk kerusakan besar, bukan untuk mengembalikan satu task.
 
+Perintah di bawah memakai ID staging. Untuk produksi, ganti dengan `e65a99c6-2157-4ba8-911a-58986a839746`. Minta semua orang berhenti memakai aplikasi dulu.
+
 1. Catat keadaan sekarang, supaya pemulihannya bisa dibatalkan: `npx cf d1 time-travel get-bookmark 208e2316-01be-49c7-8d25-a476571ca6cb`
-2. Pulihkan, dengan waktu dalam UTC: `npx cf d1 time-travel restore 208e2316-01be-49c7-8d25-a476571ca6cb --timestamp 2027-01-31T10:00:00Z`
-3. Jika sesudah waktu itu ada migrasi baru, jalankan `npm run db:migrate:staging`.
-4. Minta semua orang memuat ulang halamannya.
+2. Pulihkan ke bookmark yang pernah dicatat, atau ke waktu tertentu dalam UTC:
+
+   ```bash
+   npx cf d1 time-travel restore 208e2316-01be-49c7-8d25-a476571ca6cb --bookmark BOOKMARK
+   npx cf d1 time-travel restore 208e2316-01be-49c7-8d25-a476571ca6cb --timestamp 2027-01-31T10:00:00Z
+   ```
+
+   Hasilnya memuat `previous_bookmark`, yaitu keadaan tepat sebelum dipulihkan. Pakai itu untuk membatalkannya.
+
+3. Jika sesudah waktu itu ada migrasi baru, jalankan `npm run db:migrate:staging` atau `npm run db:migrate:production`.
+4. Jalankan smoke test, lalu minta semua orang memuat ulang halamannya.
+
+Cara dengan `--bookmark` sudah dilatih di staging pada 28 Desember 2026: satu judul task diubah, lalu database kembali seperti semula dalam sekitar 4 detik. Cara dengan `--timestamp` belum dilatih.
 
 Bucket R2 **tidak ikut kembali**. File yang sudah terhapus selamanya muncul lagi di daftar, tetapi tidak bisa dibuka. File yang diunggah sesudah waktu itu tidak punya catatan lagi, dan tetap memakai ruang di bucket.
+
+## Kembali ke versi kode sebelumnya
+
+Ini hanya mengganti kodenya. Isi database tetap, dan karena migrasi hanya menambah, kode lama masih bisa memakainya. Untuk produksi, ganti nama Worker-nya dengan `assistlabs-projects`.
+
+1. Cari ID versi yang terakhir baik: `npx cf workers versions list --worker assistlabs-projects-staging`
+2. Pasang versi itu:
+
+   ```bash
+   npx cf workers deployments create --worker assistlabs-projects-staging --strategy percentage --versions '[{"version_id":"ID_VERSI","percentage":100}]'
+   ```
+
+3. Jalankan smoke test.
+
+Perintah ini baru dicek dengan `--dry-run`, belum pernah dijalankan sungguhan. Deploy berikutnya memasang kode terbaru lagi, jadi perbaiki dulu kodenya sebelum push.
 
 ## Email undangan
 
