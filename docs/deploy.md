@@ -36,19 +36,12 @@ Produksi hanya di-deploy dari komputer pemilik proyek. Push ke GitHub tidak meny
 
 Pertama kali:
 
-1. Buat database dan bucket. Keduanya tidak boleh publik:
+1. Database `assistlabs-projects` dan bucket `assistlabs-projects-files` sudah dibuat di wilayah APAC, dan ID database-nya sudah tertulis di `cloudflare.config.ts` dan `package.json`. Bucket-nya tidak boleh dibuat publik.
+2. Buat `.dev.vars.production` dengan empat nama yang sama seperti `.dev.vars.staging`. `BETTER_AUTH_SECRET` harus baru, bukan milik staging. Kredensial Google boleh sama. File ini tidak masuk git.
+3. `npm run db:migrate:production`, lalu `npm run deploy:production -- --secrets-file .dev.vars.production`.
+4. `node scripts/smoke.mjs https://projects.assistlabs.co`. Semua baris harus `PASS`.
 
-   ```bash
-   npx cf d1 create --name assistlabs-projects --primary-location-hint apac
-   npx cf r2 buckets create --name assistlabs-projects-files --location-hint apac
-   ```
-
-2. Tulis ID database itu di `cloudflare.config.ts` (mode `production`), dan tambahkan perintah `db:migrate:production` dengan ID yang sama di `package.json`.
-3. Buat `.dev.vars.production` dengan empat nama yang sama seperti `.dev.vars.staging`. `BETTER_AUTH_SECRET` harus baru, bukan milik staging. Kredensial Google boleh sama. File ini tidak masuk git.
-4. Jalankan migrasi, lalu `npm run deploy:production -- --secrets-file .dev.vars.production`.
-5. `node scripts/smoke.mjs https://projects.assistlabs.co`. Semua baris harus `PASS`.
-
-Sesudah itu cukup migrasi jika ada yang baru, `npm run deploy:production`, dan smoke test.
+Sesudah itu cukup `npm run db:migrate:production` jika ada migrasi baru, `npm run deploy:production`, dan smoke test.
 
 `deploy:production` memakai `--no-provision`. Tanpa itu, `cf deploy` membuat sendiri database atau bucket yang belum ada, dan salah ketik nama bisa membuat aplikasi jalan dengan database kosong.
 

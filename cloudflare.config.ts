@@ -22,7 +22,7 @@ const MODES = {
     APP_ENV: 'production',
     APP_URL: 'https://projects.assistlabs.co',
     EMAIL_FROM: 'noreply@projects.assistlabs.co',
-    db: { name: 'assistlabs-projects' },
+    db: { id: 'e65a99c6-2157-4ba8-911a-58986a839746', name: 'assistlabs-projects' },
     files: 'assistlabs-projects-files',
   },
 } as const;
