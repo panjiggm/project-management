@@ -54,6 +54,8 @@ export default defineConfig(({ mode }) => {
         SIGNUP_MODE: bindings.text('restricted'),
         BETTER_AUTH_SECRET: bindings.secret(),
         SIGNUP_ALLOWLIST: bindings.secret(),
+        // A deploy fails without a declared secret, and signing in with Google only works on the live addresses.
+        ...(live && { GOOGLE_CLIENT_ID: bindings.secret(), GOOGLE_CLIENT_SECRET: bindings.secret() }),
         DB: bindings.d1(vars.db),
         FILES: bindings.r2({ name: vars.files }),
         ROOMS: bindings.durableObject({ worker: name, exportName: 'WorkspaceRoom' }),

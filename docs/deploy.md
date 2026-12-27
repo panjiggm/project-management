@@ -5,7 +5,7 @@ Alamat: `https://projects-staging.assistlabs.co`. Produksi belum dibuat.
 ## Pertama kali di komputer baru
 
 1. Jalankan `npx cf auth login`.
-2. Buat `.dev.vars.staging` berisi `BETTER_AUTH_SECRET` dan `SIGNUP_ALLOWLIST` (email dipisah koma). File ini tidak masuk git.
+2. Buat `.dev.vars.staging` berisi `BETTER_AUTH_SECRET`, `SIGNUP_ALLOWLIST` (email dipisah koma), `GOOGLE_CLIENT_ID`, dan `GOOGLE_CLIENT_SECRET`. File ini tidak masuk git.
 
 ## Deploy otomatis
 
@@ -22,7 +22,7 @@ Pasang dua secret ini **sebelum push pertama**, di GitHub → Settings → Secre
 
 Token ini berlaku untuk semua Worker, database, dan bucket di akun, jadi jangan dipakai di tempat lain.
 
-`BETTER_AUTH_SECRET` dan `SIGNUP_ALLOWLIST` tidak perlu ada di GitHub, karena sudah terpasang di Worker.
+Secret aplikasinya sendiri (isi `.dev.vars.staging`) tidak perlu ada di GitHub, karena sudah terpasang di Worker.
 
 ## Deploy dari komputer sendiri
 
@@ -101,11 +101,12 @@ Mengganti `BETTER_AUTH_SECRET` membuat semua orang harus login ulang.
 
 ## Login dengan Google
 
-Tombol Google baru muncul setelah kedua secret terpasang.
+Tombol Google baru muncul setelah `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` terpasang di Worker. Keduanya wajib untuk staging dan produksi: tanpa itu deploy ditolak. Di komputer sendiri dan di tes, login Google mati.
 
-1. Di Google Cloud Console, buat OAuth client jenis "Web application" dengan redirect URI `https://projects-staging.assistlabs.co/api/auth/callback/google`.
-2. Tambahkan `GOOGLE_CLIENT_ID: bindings.secret()` dan `GOOGLE_CLIENT_SECRET: bindings.secret()` ke `env` di `cloudflare.config.ts`. Jangan lakukan ini sebelum nilainya siap.
-3. Isi keduanya di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`.
+1. Di Google Cloud Console, buat OAuth client jenis "Web application" dengan redirect URI `https://projects-staging.assistlabs.co/api/auth/callback/google`. Produksi bisa memakai client yang sama, dengan redirect URI `https://projects.assistlabs.co/api/auth/callback/google`.
+2. Isi keduanya di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`. Lakukan ini sebelum push, karena GitHub tidak punya nilainya.
+
+Selama status aplikasi di Google masih "Testing", hanya email di daftar "Test users" yang bisa masuk. Sebelum dipakai orang lain, ubah statusnya ke "In production" di Google Auth Platform → Audience.
 
 ## Header keamanan
 
