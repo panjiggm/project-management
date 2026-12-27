@@ -51,6 +51,7 @@ it('returns nothing but the workspace when it is new', async () => {
       team: '',
       title: null,
       color: null,
+      photo: null,
       tz: null,
       status: 'active',
       lastSeenAt: null,
@@ -275,12 +276,12 @@ async function guestIn(perm = 'comment') {
   return { ws, sari, ani, shared, other, hidden };
 }
 
-it('a guest gets only names and colors', async () => {
+it('a guest gets only names, colors and photos', async () => {
   const { ws, sari, shared } = await guestIn();
   await db().insert(activity).values({ id: uuid(), workspaceId: ws.id, actorId: ws.memberId, verb: 'changed roles', createdAt: 1 });
   const { json, text } = await bootstrap(sari);
   expect(json.members).toEqual([
-    { id: ws.memberId, name: 'Budi', color: '#111111', status: 'active' },
+    { id: ws.memberId, name: 'Budi', color: '#111111', photo: null, status: 'active' },
     expect.objectContaining({ id: sari.memberId, email: 'sari@mail.com', role: 'guest', title: 'Director' }),
   ]);
   expect(json).toMatchObject({ teams: [], activity: [], projOrder: [shared], projects: [{ id: shared, team: '', perm: 'comment' }] });

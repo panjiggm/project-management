@@ -1,13 +1,13 @@
 import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { saveChange } from '../commands/engine.js';
 import { getDb } from '../db/index.js';
 import { session, user } from '../db/auth-schema.ts';
-import { member, userPref } from '../db/schema.js';
+import { userPref } from '../db/schema.js';
 import { readBody } from '../http.js';
 import { disconnectSession } from '../live.js';
 import { membershipsOf } from '../memberships.js';
+import { tellWorkspaces } from '../profile.js';
 import { requireUser } from '../session.js';
 
 /* The values the settings pages offer. Language and time zone are plain labels there, so any short text is fine. */
@@ -75,15 +75,7 @@ me.patch('/profile', async c => {
   const { name } = await readBody(c, Profile);
   const { id } = c.get('user');
   const [saved] = await getDb(c.env).update(user).set({ name }).where(eq(user.id, id)).returning();
-  // Every workspace shows the name to other people, so each one gets it as a change of its own.
-  await Promise.all(
-    (await membershipsOf(c.env, id)).map(({ id: workspaceId, memberId }) =>
-      saveChange(c.env, { workspaceId, memberId }, async ctx => {
-        ctx.write(ctx.db.update(member).set({ name }).where(eq(member.id, memberId)));
-        ctx.changed('people', workspaceId);
-      }),
-    ),
-  );
+  await tellWorkspaces(c.env, id, { name });
   return c.json({ user: publicUser(saved) });
 });
 

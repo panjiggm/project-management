@@ -1,5 +1,5 @@
 import { test as plain } from '@playwright/test';
-import { createWorkspace, expect, signInThere, test, verifiedAccount } from './helpers.js';
+import { createWorkspace, expect, signInThere, test, verifiedAccount, workspaceWith } from './helpers.js';
 
 test('sends the security headers with every page', async ({ request }) => {
   for (const path of ['/', '/login', '/kopi/settings/profile']) {
@@ -26,6 +26,29 @@ test('blocks nothing the app needs', async ({ page, request }) => {
     await page.goto(`/aman/settings/${sec}`);
     await expect(page.locator('.set-body h1, .set-body h2').first()).toBeVisible();
   }
+});
+
+/* Only the pictures are made up here. helpers.js fails the test when the policy blocks them. */
+test('shows photos from Google, and the initials when one does not load', async ({ page, request }) => {
+  const { slug } = await workspaceWith(page, request, 'potret');
+  const photo = 'https://lh3.googleusercontent.com/a/potret=s96-c';
+  await page.route('**/bootstrap', async r => {
+    const answer = await r.fetch();
+    const json = await answer.json();
+    await r.fulfill({ response: answer, json: { ...json, members: json.members.map(m => ({ ...m, photo })) } });
+  });
+  let works = true;
+  const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="teal"/></svg>';
+  await page.route(photo, r => (works ? r.fulfill({ contentType: 'image/svg+xml', body: picture }) : r.abort()));
+  const mine = page.locator('.set-body .av.xl');
+  const width = () => mine.locator('img').evaluate(img => (img.complete ? img.naturalWidth : -1));
+  await page.goto(`/${slug}/settings/profile`);
+  await expect.poll(width).toBe(96);
+  await expect(page.getByText('Your photo comes from Google.')).toBeVisible();
+  works = false;
+  await page.reload();
+  await expect.poll(width).toBe(0);
+  await expect(mine).toHaveText('BS');
 });
 
 /* The plain test, because Google's font server refuses the address header that helpers.js adds. */

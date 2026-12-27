@@ -13,6 +13,7 @@ export const toPeople = list => {
     team: m.team ?? '',
     title: m.title ?? '',
     c: m.color ?? '#6B7280',
+    photo: m.photo ?? null,
     status: m.status,
     lastSeen: m.lastSeenAt ?? null,
     tz: m.tz ?? '—',

@@ -106,6 +106,8 @@ Tombol Google baru muncul setelah `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` 
 1. Di Google Cloud Console, buat OAuth client jenis "Web application" dengan redirect URI `https://projects-staging.assistlabs.co/api/auth/callback/google`. Produksi bisa memakai client yang sama, dengan redirect URI `https://projects.assistlabs.co/api/auth/callback/google`.
 2. Isi keduanya di `.dev.vars.staging`, lalu jalankan `npm run deploy:staging -- --secrets-file .dev.vars.staging`. Lakukan ini sebelum push, karena GitHub tidak punya nilainya.
 
+Foto profil diambil dari Google setiap kali orangnya masuk dengan Google, lalu tampil di avatarnya. Namanya tidak ikut diambil untuk akun yang sudah ada. Aplikasi hanya menyimpan alamat fotonya, dan browser memuatnya langsung dari `lh3.googleusercontent.com`.
+
 Selama status aplikasi di Google masih "Testing", hanya email di daftar "Test users" yang bisa masuk. Sebelum dipakai orang lain, ubah statusnya ke "In production" di Google Auth Platform → Audience.
 
 ## Header keamanan

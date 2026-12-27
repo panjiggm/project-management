@@ -8,6 +8,7 @@ import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
 import { disconnectSession } from './live.js';
 import { resetEmail, verifyEmail } from './email/templates.js';
+import { googlePhoto, savePhoto } from './profile.js';
 import { assertSignupAllowed, dropPendingSignup } from './signup.js';
 
 const PASSWORD = { min: 10, max: 128 };
@@ -24,6 +25,9 @@ export const socialProviders = ({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECR
 
 /* Built per request, because bindings and secrets only exist inside one. */
 export function createAuth(env) {
+  // What Google says about the photo of whoever is signing in with this request. Stays undefined for every other way in.
+  let photo;
+  const { google } = socialProviders(env);
   // Without this, Better Auth would sign with a default secret that anyone can look up.
   if (!(env.BETTER_AUTH_SECRET?.length >= 32)) throw new Error('BETTER_AUTH_SECRET must be at least 32 characters');
   return betterAuth({
@@ -54,7 +58,7 @@ export function createAuth(env) {
     plugins: [twoFactor({ issuer: APP_NAME })],
     // Codes by email, and showing the key again after setup: the app has neither.
     disabledPaths: ['/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri'],
-    socialProviders: socialProviders(env),
+    socialProviders: google ? { google: { ...google, mapProfileToUser: ({ picture }) => ({ image: (photo = googlePhoto(picture)) }) } } : {},
     // An unproven address from Google could belong to someone else, such as a person on the allow list.
     user: {
       validateUserInfo: ({ user, source }) => {
@@ -65,7 +69,15 @@ export function createAuth(env) {
       // Covers every way an account can appear, including Google.
       user: { create: { before: user => assertSignupAllowed(env, user.email) } },
       // Signing out, here or everywhere else, and a new password. Ending one session goes through routes/me.js.
-      session: { delete: { after: async ended => disconnectSession(env, ended) } },
+      session: {
+        // Better Auth can take over a changed photo by itself, but then it takes the name too, which people choose here.
+        create: {
+          after: async ({ userId }) => {
+            if (photo !== undefined) await savePhoto(env, userId, photo).catch(err => log('error', `photo not saved: ${err.message}`));
+          },
+        },
+        delete: { after: async ended => disconnectSession(env, ended) },
+      },
     },
     // Better Auth turns a refusal from the hook above into a fake success on this route, so check here too.
     hooks: {

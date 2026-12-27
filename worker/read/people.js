@@ -1,4 +1,5 @@
-import { and, asc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, or, sql } from 'drizzle-orm';
+import { user } from '../db/auth-schema.ts';
 import { member, team, workspace } from '../db/schema.js';
 
 /* A guest only gets the people who show up in their projects: who works there, and who left something behind.
@@ -22,16 +23,18 @@ const inMyProjects = ({ memberId }) => {
 
 export const peopleQuery = (db, membership) =>
   db
-    .select()
+    .select({ ...getTableColumns(member), photo: user.image })
     .from(member)
+    .leftJoin(user, eq(user.id, member.userId))
     .where(and(eq(member.workspaceId, membership.id), membership.role === 'guest' ? inMyProjects(membership) : undefined))
     .orderBy(asc(member.createdAt), asc(member.id));
 
 /* Someone who left keeps their name, because old comments and activity mention it. */
 export const shapePeople = (membership, rows) =>
   rows.map(m => {
-    const { id, name, color, status } = m;
-    if (status === 'removed' || (membership.role === 'guest' && id !== membership.memberId)) return { id, name, color, status };
+    const { id, name, color, photo, status } = m;
+    if (status === 'removed') return { id, name, color, status };
+    if (membership.role === 'guest' && id !== membership.memberId) return { id, name, color, photo, status };
     return {
       id,
       name,
@@ -40,6 +43,7 @@ export const shapePeople = (membership, rows) =>
       team: membership.role === 'guest' ? '' : (m.teamId ?? ''),
       title: m.title,
       color,
+      photo,
       tz: m.tz,
       status,
       lastSeenAt: m.lastSeenAt,

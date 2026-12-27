@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { reset } from './page.js';
 
 vi.mock('../../src/core/icons.js', () => ({ ic: () => '' }));
-const { S, isOnline } = await import('../../src/core/store.js');
+const { S, isOnline, mem } = await import('../../src/core/store.js');
 const { av, avStack } = await import('../../src/ui/helpers.js');
 const { showOnline } = await import('../../src/shell/presence.js');
 
@@ -30,4 +30,12 @@ it('switches what is on the page already', () => {
   expect(dot.classList.toggle).toHaveBeenLastCalledWith('off', true);
   expect(dot.setAttribute).toHaveBeenLastCalledWith('aria-label', 'Sari');
   document.querySelectorAll = () => [];
+});
+
+it('shows a photo over the initials, which stay for when it does not load', () => {
+  mem('m1').photo = 'https://lh3.googleusercontent.com/a/x"onerror="y';
+  expect(av('m1')).toContain('<img src="https://lh3.googleusercontent.com/a/x&quot;onerror=&quot;y" alt=""');
+  expect(av('m1')).toContain('referrerpolicy="no-referrer"');
+  expect(av('m1')).toMatch(/aria-label="Budi">B<img /);
+  expect(av('m2')).not.toContain('<img');
 });

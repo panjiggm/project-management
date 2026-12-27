@@ -20,7 +20,9 @@ export function av(id, cls = '', tip = true) {
     .join('')
     .slice(0, 2);
   const dot = cls.includes('presence');
-  return `<span class="av ${cls}${dot && !isOnline(id) ? ' off' : ''}" ${dot ? `data-presence="${id}"` : ''} style="--c:${m.c}" ${tip ? `data-tip="${esc(m.name)}"` : ''} aria-label="${esc(dot ? spokenName(m) : m.name)}">${esc(ini)}</span>`;
+  // Lies over the initials. One that doesn't load shows nothing, because its alt text is empty.
+  const photo = m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" decoding="sync">` : '';
+  return `<span class="av ${cls}${dot && !isOnline(id) ? ' off' : ''}" ${dot ? `data-presence="${id}"` : ''} style="--c:${m.c}" ${tip ? `data-tip="${esc(m.name)}"` : ''} aria-label="${esc(dot ? spokenName(m) : m.name)}">${esc(ini)}${photo}</span>`;
 }
 export function avStack(ids, max = 4, cls = 'sm') {
   const v = ids.slice(0, max);

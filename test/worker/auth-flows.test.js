@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { outbox } from '../../worker/email/send.js';
+import { bootstrap, heard, threePeople, workspaceFor } from './data-helpers.js';
 import { api, count, linkIn, signUp } from './helpers.js';
 
 const EMAIL = 'budi@mail.com';
@@ -194,6 +195,50 @@ it('signs in with Google when the email is allowed', async () => {
   const r = await googleSignIn({ email: EMAIL });
   expect(r.target.pathname + r.target.search).toBe('/home');
   expect((await sessionOf(r.cookie)).user).toMatchObject({ email: EMAIL, emailVerified: true });
+});
+
+const PHOTO = 'https://lh3.googleusercontent.com/a/budi=s96-c';
+
+it('keeps the photo of a new Google account', async () => {
+  const r = await googleSignIn({ email: EMAIL, picture: PHOTO });
+  expect((await sessionOf(r.cookie)).user.image).toBe(PHOTO);
+});
+
+it('takes the photo, and only that, when someone with a password signs in with Google', async () => {
+  const ws = await workspaceFor(EMAIL);
+  const photo = async () => (await bootstrap(ws)).json.members[0].photo;
+  expect(await photo()).toBe(null);
+  await googleSignIn({ email: EMAIL, name: 'Another Name', picture: PHOTO });
+  expect((await bootstrap(ws)).json.members[0]).toMatchObject({ name: 'Budi', email: EMAIL, photo: PHOTO });
+  // The first time links the account, and later times take another way through Better Auth.
+  await googleSignIn({ email: EMAIL, name: 'Another Name', picture: `${PHOTO}2` });
+  expect((await bootstrap(ws)).json.members[0]).toMatchObject({ name: 'Budi', photo: `${PHOTO}2` });
+  await googleSignIn({ email: EMAIL });
+  expect(await photo()).toBe(null);
+});
+
+it('tells the workspace about a new photo, and says nothing when it is the same', async () => {
+  const { ws, sari } = await threePeople();
+  const { seq } = (await bootstrap(sari)).json;
+  await googleSignIn({ email: EMAIL, picture: PHOTO });
+  const news = await heard(sari, seq);
+  expect(news.changes.find(c => c.entity === 'people').data.find(m => m.id === ws.memberId).photo).toBe(PHOTO);
+  await googleSignIn({ email: EMAIL, picture: PHOTO });
+  expect((await bootstrap(sari)).json.seq).toBe(news.seq);
+});
+
+it.each(['https://evil.test/a.png', 'http://lh3.googleusercontent.com/a', 'https://lh3.googleusercontent.com.evil.test/a', 'javascript:alert(1)', 7])(
+  'keeps no photo from another place: %s',
+  async picture => {
+    const r = await googleSignIn({ email: EMAIL, picture });
+    expect((await sessionOf(r.cookie)).user.image ?? null).toBe(null);
+  },
+);
+
+it('keeps the photo when someone signs in with their password', async () => {
+  await verifiedUser();
+  await googleSignIn({ email: EMAIL, picture: PHOTO });
+  expect((await sessionOf((await signIn()).cookie)).user.image).toBe(PHOTO);
 });
 
 it('sends an uninvited Google account back with the reason', async () => {

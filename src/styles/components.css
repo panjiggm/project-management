@@ -617,6 +617,7 @@
 /* avatar */
 .av {
   --sz: 22px;
+  position: relative;
   width: var(--sz);
   height: var(--sz);
   border-radius: 50%;
@@ -631,6 +632,16 @@
   box-shadow: 0 0 0 1.5px var(--surface);
   line-height: 1;
   user-select: none;
+}
+/* The photo. Clicks and drags go to what it lies on. */
+.av img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: none;
 }
 .av.sm {
   --sz: 20px;

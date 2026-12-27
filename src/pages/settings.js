@@ -284,7 +284,7 @@ export function settingsBody(sec, title) {
       return (
         H('How you appear to others in the workspace.') +
         `<form data-submit="saveProfile" class="col" style="gap:16px;max-width:440px" novalidate>${formError()}
-      <div class="row" style="gap:14px">${av(d.me, 'xl', false)}<div><div class="label" style="margin-bottom:6px">Color</div>${colorPicker('myColor', WS_COLORS, me().c)}</div></div>
+      <div class="row" style="gap:14px">${av(d.me, 'xl', false)}<div><div class="label" style="margin-bottom:6px">Color</div>${colorPicker('myColor', WS_COLORS, me().c)}${me().photo ? '<div class="hint" style="margin-top:6px">Your photo comes from Google. Without it, people see your initials in this color.</div>' : ''}</div></div>
       <div class="field"><label class="label" for="pf-name">Full name</label><input class="input ${icls('name')}" id="pf-name" value="${esc(P.name)}" maxlength="80" autocomplete="name">${ferr('name')}</div>
       <div class="field"><label class="label" for="pf-title">Job title</label><input class="input" id="pf-title" value="${esc(me().title)}" maxlength="${LIMITS.name}" autocomplete="organization-title" placeholder="e.g. Product designer"></div>
       <div class="field"><label class="label" for="pf-email">Email</label><input class="input" id="pf-email" value="${esc(me().email)}" disabled><span class="hint">You can't change your sign-in email yet.</span></div>
