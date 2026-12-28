@@ -8,6 +8,10 @@ export const LIMITS = {
   comment: 10_000,
   teamDesc: 200,
   batch: 500,
+  // How many others a task can wait for.
+  blockers: 100,
+  // How many tasks Claude can change with one tool call.
+  toolTasks: 50,
   order: 1000,
   invites: 20,
   fileName: 200,

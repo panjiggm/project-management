@@ -15,6 +15,7 @@ import { connect, send, withClaude } from '../oauth-helpers.js';
 const db = () => getDb(env);
 const uuid = () => crypto.randomUUID();
 const GONE = what => `That ${what} was deleted or you no longer have access to it.`;
+const GONE_TASK = number => `Task ${number} was deleted or you no longer have access to it.`;
 
 beforeEach(() => {
   outbox.length = 0;
@@ -270,16 +271,22 @@ it('gives the same answer for a closed project and one that does not exist', asy
   await insertTask(ws, sec, { key: 'SEC-1', assigneeId: ws.memberId });
   const deleted = await insertProject(ws, { key: 'DEL', deletedAt: 1 });
   await insertTask(ws, deleted, { key: 'DEL-1' });
+  const answers = new Set();
   for (const who of [sari, ani]) {
     const { ask, no } = await withClaude(who);
     for (const key of ['SEC', 'DEL', 'NOPE', '', "'"]) {
       expect(await no('get_project', { project: key })).toBe(GONE('project'));
       expect(await no('search_tasks', { project: key })).toBe(GONE('project'));
-      expect(await no('get_task', { task: `${key}-1` })).toBe(GONE('task'));
+      // Apart from the number, which is the one that was asked for, these are the same too.
+      const number = `${key}-1`;
+      const answer = await no('get_task', { task: number });
+      expect(answer).toBe(GONE_TASK(number));
+      answers.add(answer.replace(number, '#'));
     }
     const { projects } = await ask('list_projects', { include_archived: true });
     expect(projects.map(p => p.key)).not.toContain('SEC');
   }
+  expect([...answers]).toEqual([GONE_TASK('#')]);
   // OPS is closed to the guest, but not to the member.
   const guest = await withClaude(ani);
   expect(await guest.no('get_project', { project: 'OPS' })).toBe(GONE('project'));
@@ -305,7 +312,7 @@ it('looks up many numbers at once, in the order they were given', async () => {
   const idsFor = (who, keys) => taskIdsOf(env, { id: ws.id, memberId: who.memberId, role: who.role }, keys);
   expect(await idsFor(ws, ['web-3', 'OPS-3', 'WEB-1', 'WEB-2'])).toEqual([closed, two, one, two]);
   // One that is closed stops all of them, also under a number from a project that they can open.
-  for (const key of ['SEC-1', 'WEB-3', 'WEB-99']) await expect(idsFor(sari, ['WEB-1', key])).rejects.toThrow(GONE('task'));
+  for (const key of ['SEC-1', 'WEB-3', 'WEB-99']) await expect(idsFor(sari, ['WEB-1', key])).rejects.toThrow(GONE_TASK(key));
 });
 
 it('does not tell a guest about a number from a project they are not in', async () => {
@@ -315,7 +322,7 @@ it('does not tell a guest about a number from a project they are not in', async 
   await oldKey(ws, id, 'SEC-4');
   const guest = await withClaude(ani);
   expect(await guest.ask('get_task', { task: 'WEB-7' })).toMatchObject({ key: 'WEB-7' });
-  for (const key of ['OPS-3', 'SEC-4', 'OPS-99']) expect(await guest.no('get_task', { task: key })).toBe(GONE('task'));
+  for (const key of ['OPS-3', 'SEC-4', 'OPS-99']) expect(await guest.no('get_task', { task: key })).toBe(GONE_TASK(key));
   await letIn(ani, ops, 'view');
   expect(await guest.ask('get_task', { task: 'OPS-3' })).toMatchObject({ key: 'WEB-7' });
   // A member may know the number, as on the page.
@@ -495,7 +502,7 @@ it('stops as soon as someone loses access', async () => {
   expect((await guest.ask('search_tasks')).total).toBe(1);
   await db().delete(projectMember).where(eq(projectMember.memberId, ani.memberId));
   expect(await guest.ask('search_tasks')).toEqual({ total: 0, tasks: [], next_cursor: null });
-  expect(await guest.no('get_task', { task: 'WEB-1' })).toBe(GONE('task'));
+  expect(await guest.no('get_task', { task: 'WEB-1' })).toBe(GONE_TASK('WEB-1'));
   await db().update(member).set({ status: 'removed' }).where(eq(member.id, ani.memberId));
   expect(await guest.no('list_projects')).toBe(GONE('workspace'));
 });

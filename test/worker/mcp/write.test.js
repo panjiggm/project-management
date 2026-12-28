@@ -15,9 +15,11 @@ import { call, connect, send, withClaude } from '../oauth-helpers.js';
 const db = () => getDb(env);
 const uuid = () => crypto.randomUUID();
 const GONE = what => `That ${what} was deleted or you no longer have access to it.`;
+const GONE_TASK = number => `Task ${number} was deleted or you no longer have access to it.`;
 const FORBIDDEN = "You don't have permission to do that.";
 const STALE = key => `The description of ${key} has changed, or you haven't read it yet. Read it again, then send description_version with your change.`;
 const CLOSED = "One of the people you chose can't open the project. Someone has to share it with them in the app first.";
+const UNCLEAR = 'Something went wrong, and it may have been saved. Look it up before you send it again.';
 const DATES = { start: '2026-12-01', due: '2026-12-31' };
 
 beforeEach(() => {
@@ -147,7 +149,6 @@ it('starts a project with the tasks of a template', async () => {
 
 it('needs the version to replace a description', async () => {
   const { ws, sari, web, budi } = await studio();
-  await db().update(projectMember).set({ perm: 'full' }).where(eq(projectMember.projectId, web));
   await insertTask(ws, web, { key: 'WEB-1', description: '<p>Mine</p>', descriptionBy: ws.memberId });
   await insertTask(ws, web, { key: 'WEB-2' });
   // What an editor leaves behind when everything in it is deleted.
@@ -271,26 +272,27 @@ it('follows the same rules as the page', { timeout: 60_000 }, async () => {
     await insertTask(ws, id, { key: `${key}-2` });
     await insertTask(ws, own, { key: `OWN-${key}` });
     const step = await addSubtask(ws, taskId);
-    // The tool, what it is about, and what the level says about it.
+    // The tool, what it says to someone who can't open the project, and what the level says about it.
+    const [project, first, second] = [GONE('project'), GONE_TASK(`${key}-1`), GONE_TASK(`${key}-2`)];
     const uses = [
-      ['create_task', { project: key, title: 'New' }, 'project', onTasks],
-      ['update_tasks', { changes: [{ task: `${key}-1`, priority: 'high' }] }, 'task', onTasks],
+      ['create_task', { project: key, title: 'New' }, project, onTasks],
+      ['update_tasks', { changes: [{ task: `${key}-1`, priority: 'high' }] }, first, onTasks],
       // One that is closed stops the ones that are not.
-      ['update_tasks', { changes: ['OWN-1', `${key}-1`].map(task => ({ task, title: 'Both' })) }, 'task', onTasks],
-      ['set_tasks_archived', { tasks: [`${key}-1`], archived: true }, 'task', onTasks],
-      ['set_tasks_archived', { tasks: [`${key}-1`], archived: false }, 'task', onTasks],
-      ['add_subtask', { task: `${key}-1`, title: 'Step' }, 'task', onTasks],
-      ['update_subtask', { subtask: step, done: true }, 'task', onTasks],
-      ['move_task', { task: `OWN-${key}`, project: key }, 'project', onTasks],
-      ['move_task', { task: `${key}-2`, project: 'OWN' }, 'task', onTasks],
-      ['update_project', { project: key, status: 'active' }, 'project', onProject],
-      ['set_project_archived', { project: key, archived: true }, 'project', onProject],
-      ['set_project_archived', { project: key, archived: false }, 'project', onProject],
+      ['update_tasks', { changes: ['OWN-1', `${key}-1`].map(task => ({ task, title: 'Both' })) }, first, onTasks],
+      ['set_tasks_archived', { tasks: [`${key}-1`], archived: true }, first, onTasks],
+      ['set_tasks_archived', { tasks: [`${key}-1`], archived: false }, first, onTasks],
+      ['add_subtask', { task: `${key}-1`, title: 'Step' }, first, onTasks],
+      ['update_subtask', { subtask: step, done: true }, GONE('task'), onTasks],
+      ['move_task', { task: `OWN-${key}`, project: key }, project, onTasks],
+      ['move_task', { task: `${key}-2`, project: 'OWN' }, second, onTasks],
+      ['update_project', { project: key, status: 'active' }, project, onProject],
+      ['set_project_archived', { project: key, archived: true }, project, onProject],
+      ['set_project_archived', { project: key, archived: false }, project, onProject],
     ];
-    for (const [tool, args, what, refusal] of uses) {
+    for (const [tool, args, closed, refusal] of uses) {
       seen.push(tool);
       if (!refusal) await claude.ask(tool, args);
-      else expect([level, tool, await refuses(claude, tool, args)]).toEqual([level, tool, refusal === GONE ? GONE(what) : refusal]);
+      else expect([level, tool, await refuses(claude, tool, args)]).toEqual([level, tool, refusal === GONE ? closed : refusal]);
     }
   }
   expect(new Set(seen).size).toBe(8); // every writing tool but create_project
@@ -340,7 +342,23 @@ it('describes every input, with the limits and choices of the app', async () => 
   const { tools } = (await send(accessToken, 'tools/list')).message.result;
   const inputs = Object.fromEntries(tools.map(t => [t.name, t.inputSchema.properties]));
   const change = inputs.update_tasks.changes.items.properties;
-  for (const [name, input] of Object.entries(change)) expect(input.description, name).toBeTruthy();
+  /* Goes through a schema and everything in it, and collects what is missing. */
+  const problems = [];
+  const look = (where, schema) => {
+    for (const [name, input] of Object.entries(schema.properties ?? {})) {
+      if (!input.description) problems.push(`${where}.${name}: no description`);
+      look(`${where}.${name}`, input);
+    }
+    if (schema.type === 'array' && !(schema.maxItems >= 1)) problems.push(`${where}: a list without a maximum`);
+    if (schema.type === 'string' && !schema.enum && !(schema.maxLength >= 1)) problems.push(`${where}: a text without a maximum`);
+    if (schema.items) look(`${where}[]`, schema.items);
+    for (const option of schema.anyOf ?? []) look(where, option);
+  };
+  for (const t of tools) look(t.name, t.inputSchema);
+  expect(problems).toEqual([]);
+  expect(change.waits_for).toMatchObject({ maxItems: LIMITS.blockers, description: expect.stringContaining('100') });
+  expect(inputs.create_task.waits_for.maxItems).toBe(LIMITS.blockers);
+  expect([inputs.update_tasks.changes.maxItems, inputs.set_tasks_archived.tasks.maxItems]).toEqual([LIMITS.toolTasks, LIMITS.toolTasks]);
   const ids = list => list.map(x => x.id);
   const choices = input => (input.anyOf?.[0] ?? input).enum;
   for (const input of [change, inputs.create_task]) {
@@ -362,6 +380,38 @@ it('cleans html', async () => {
   expect(made.description).toBe(clean);
   await budi.ask('update_tasks', { changes: [{ task: made.key, description: `${dirty}!`, description_version: made.description_version }] });
   expect((await budi.ask('get_task', { task: made.key })).description).toBe(`${clean}!`);
+});
+
+it('refuses too many blockers before it looks any of them up', async () => {
+  const { ws, web, budi } = await studio();
+  await insertTask(ws, web, { key: 'WEB-1' });
+  let lookups = 0;
+  const prepare = sql => ((lookups += sql.includes('"task_key_alias"')), env.DB.prepare(sql));
+  const DB = new Proxy(env.DB, { get: (d, name) => (name === 'prepare' ? prepare : d[name].bind(d)) });
+  const use = async (tool, args) => (await call(budi.accessToken, tool, { workspace: ws.slug, ...args }, { bindings: { DB } })).data;
+  const numbers = n => Array.from({ length: n }, (_, i) => `NOPE-${i + 1}`);
+  const uses = n => [
+    ['create_task', { project: 'WEB', title: 'New', waits_for: numbers(n) }],
+    ['update_tasks', { changes: [{ task: 'WEB-1', waits_for: numbers(n) }] }],
+  ];
+  for (const [tool, args] of uses(101)) expect(await use(tool, args)).toContain('<=100');
+  expect(lookups).toBe(0);
+  for (const [tool, args] of uses(100)) expect(await use(tool, args)).toBe(GONE_TASK('NOPE-1'));
+  expect(lookups).toBeGreaterThan(0);
+});
+
+it('says which of many tasks it can not find, as it was written', async () => {
+  const { ws, web, budi } = await studio();
+  await insertTask(ws, web, { key: 'WEB-1' });
+  expect(await refuses(budi, 'set_tasks_archived', { tasks: ['WEB-1', 'web-9'], archived: true })).toBe(GONE_TASK('web-9'));
+  expect(await refuses(budi, 'update_tasks', { changes: [{ task: 'WEB-1', waits_for: ['WEB-8'] }] })).toBe(GONE_TASK('WEB-8'));
+});
+
+it('says in its own words that a number is taken', async () => {
+  const { ws, web, budi } = await studio();
+  await insertTask(ws, web, { key: 'WEB-1' }); // the project doesn't know that this number was given out
+  const answer = await refuses(budi, 'create_task', { project: 'WEB', title: 'New' });
+  expect(answer).toBe('Nothing was saved, because a number or key that this needs is already taken.');
 });
 
 it('takes at most 50 tasks', async () => {
@@ -504,10 +554,10 @@ it('never answers with an error when it was saved', async () => {
     return new Proxy(env.DB, { get: (d, name) => ({ batch, prepare: saved.prepare })[name] ?? d[name].bind(d) });
   };
   const uses = [
-    ['create_project', { name: 'New', description: '', ...DATES }, { project_id: expect.any(String) }],
+    ['create_project', { name: 'New', description: '', ...DATES }, { name: 'New' }],
     ['update_project', { project: 'WEB', status: 'active' }, { project: 'WEB' }],
     ['set_project_archived', { project: 'WEB', archived: false }, { project: 'WEB' }],
-    ['create_task', { project: 'WEB', title: 'Secret plan' }, { task_id: expect.any(String) }],
+    ['create_task', { project: 'WEB', title: 'Secret plan' }, { title: 'Secret plan', project: 'WEB' }],
     ['update_tasks', { changes: [{ task: 'WEB-100', title: 'Secret plan' }] }, { tasks: ['WEB-100'] }],
     ['set_tasks_archived', { tasks: ['WEB-100'], archived: false }, { tasks: ['WEB-100'] }],
     ['add_subtask', { task: 'WEB-100', title: 'Secret plan' }, { subtask: expect.any(String) }],
@@ -552,8 +602,49 @@ it('saves a change once when the answer of the database gets lost', async () => 
   const away = new Proxy(env.DB, {
     get: (d, name) => (name === 'prepare' ? sql => d.prepare(sql.replace('insert into "change_log"', 'insert into "gone"')) : d[name].bind(d)),
   });
-  expect(await create(away)).toMatchObject({ error: true, data: 'Something went wrong, and it may have been saved. Look it up before you send it again.' });
+  expect(await create(away)).toMatchObject({ error: true, data: UNCLEAR });
   expect(await count('task')).toBe(1);
   expect(JSON.stringify(logged.mock.calls)).not.toContain('Secret plan');
   expect((await db().select().from(task).where(eq(task.projectId, web))).length).toBe(1);
+});
+
+/* The database, except that the reply to the first save gets lost. "between" gets what that save would write, and runs right
+   after the second try has looked whether it is there. */
+const lateSave = between => {
+  let saving = false;
+  let late;
+  const prepare = sql => {
+    saving ||= sql.startsWith('insert into "change_log"');
+    return env.DB.prepare(sql);
+  };
+  const batch = async list => {
+    if (saving && !late) {
+      late = list;
+      throw new Error('Network connection lost.');
+    }
+    const result = await env.DB.batch(list);
+    if (late) {
+      await between?.(late);
+      between = null;
+    }
+    return result;
+  };
+  return new Proxy(env.DB, { get: (d, name) => ({ prepare, batch })[name] ?? d[name].bind(d) });
+};
+
+it('never calls it a refusal when the first try may have been saved', async () => {
+  const { ws, sari, web, budi } = await studio();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  await insertTask(ws, web, { key: 'WEB-1', description: '<p>Old</p>' });
+  const use = (values, between) =>
+    call(budi.accessToken, 'update_tasks', { workspace: ws.slug, changes: [{ task: 'WEB-1', ...values }] }, { bindings: { DB: lateSave(between) } });
+
+  // The first try lands after all, so its own change makes the description stale for the second.
+  const values = { description: '<p>New</p>', description_version: textHash('<p>Old</p>') };
+  expect(await use(values, late => env.DB.batch(late))).toMatchObject({ error: true, data: UNCLEAR });
+  expect((await budi.ask('get_task', { task: 'WEB-1' })).description).toBe('<p>New</p>');
+
+  // The same for a person who can't open the project anymore.
+  const close = () => db().update(project).set({ access: 'private' }).where(eq(project.id, web));
+  expect(await use({ assignee: sari.memberId }, close)).toMatchObject({ error: true, data: UNCLEAR });
 });

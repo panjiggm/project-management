@@ -21,21 +21,31 @@ import { logFailure, tool } from './tool.js';
 const UNCLEAR = 'Something went wrong, and it may have been saved. Look it up before you send it again.';
 const SAVED = "This was saved, but it can't be shown: reading it failed, or this person can't open it anymore. Don't send it again.";
 
+/* Some refusals are written for the page: these tools can't share a project, and there is no page to reload. */
+function inOurWords(err) {
+  if (err.message === CANT_OPEN)
+    return new ApiError(err.status, err.code, "One of the people you chose can't open the project. Someone has to share it with them in the app first.");
+  if (err.code === 'ID_TAKEN') return new ApiError(err.status, err.code, 'Nothing was saved, because a number or key that this needs is already taken.');
+  return err;
+}
+
 /* Someone who hears about an error sends the change again, as a new one. So when it isn't clear whether a command was saved,
    the same one goes out once more first: with the same id it is saved only once. */
 async function save(env, membership, type, payload, check) {
   const command = { id: crypto.randomUUID(), type, payload };
-  for (let again = false; ; again = true) {
-    try {
-      return await saveCommand(env, membership, command, { check });
-    } catch (err) {
-      // The page can share a project, and these tools can't.
-      if (err.message === CANT_OPEN)
-        throw new ApiError(err.status, err.code, "One of the people you chose can't open the project. Someone has to share it with them in the app first.");
-      if (err instanceof ApiError) throw err;
-      logFailure(err, type);
-      if (again) throw new ApiError(500, 'INTERNAL', UNCLEAR);
-    }
+  const send = () => saveCommand(env, membership, command, { check });
+  try {
+    return await send();
+  } catch (err) {
+    if (err instanceof ApiError) throw inOurWords(err);
+    logFailure(err, type);
+  }
+  try {
+    return await send();
+  } catch (err) {
+    // A refusal says nothing about the first try either: that one can land just after this one has looked for it.
+    if (!(err instanceof ApiError)) logFailure(err, type);
+    throw new ApiError(500, 'INTERNAL', UNCLEAR);
   }
 }
 
@@ -99,7 +109,6 @@ async function differentTasks(env, membership, ids) {
 }
 
 /* ---------- what a tool can be asked ---------- */
-const MANY = 50;
 const choice = list => z.enum(list);
 const orNone = 'as YYYY-MM-DD, or null for none.';
 const version = from =>
@@ -133,8 +142,9 @@ const taskFields = z
     labels: anyOf(LABELS).describe('All labels of the task. The list replaces the one it has, and an empty list removes them.'),
     waits_for: z
       .array(taskKey)
+      .max(LIMITS.blockers)
       .describe(
-        "Numbers of all tasks that have to be done first. The list replaces the one it has, and an empty list removes them. Tasks that this person can't open are never removed.",
+        `Numbers of all tasks that have to be done first, at most ${LIMITS.blockers}. The list replaces the one it has, and an empty list removes them. Tasks that this person can't open are never removed.`,
       ),
     estimate: choice(ESTIMATES).nullable().describe('How long it takes, or null for no estimate.'),
     repeat: choice(keysOf(RECUR_DAYS)).nullable().describe('How often the task comes back, or null for never.'),
@@ -164,7 +174,7 @@ export function addWriteTools(server, { env, userId }) {
       const membership = await workspaceOf(env, userId, slug);
       const id = crypto.randomUUID();
       const { membership: now } = await save(env, membership, 'project.create', { ...rest, id, desc: description, lead: membership.memberId });
-      return show({ project_id: id }, () => projectDetails(env, now, id));
+      return show({ name: rest.name }, () => projectDetails(env, now, id));
     },
   );
 
@@ -240,7 +250,7 @@ export function addWriteTools(server, { env, userId }) {
         ...taskPatch(membership, fields, blockers),
         ...(subtasks && { subtasks: subtasks.map(name => ({ id: crypto.randomUUID(), title: name })) }),
       });
-      return show({ task_id: id }, () => taskDetails(env, now, id));
+      return show({ title: fields.title, project }, () => taskDetails(env, now, id));
     },
   );
 
@@ -249,13 +259,13 @@ export function addWriteTools(server, { env, userId }) {
     'update_tasks',
     {
       title: 'Change tasks',
-      description: `Changes 1 to ${MANY} tasks, each in its own way. Fields that are left out stay as they are. Either all changes are saved or none. To replace a description, read it with get_task first and pass its description_version. "tasks" are the changed tasks, like in search_tasks. "next_tasks" are new ones, made because a repeating task was done.`,
+      description: `Changes 1 to ${LIMITS.toolTasks} tasks, each in its own way. Fields that are left out stay as they are. Either all changes are saved or none. To replace a description, read it with get_task first and pass its description_version. "tasks" are the changed tasks, like in search_tasks. "next_tasks" are new ones, made because a repeating task was done.`,
       input: z.strictObject({
         workspace,
         changes: z
           .array(z.strictObject({ task: taskKey, ...taskFields, description_version: version('get_task').optional() }))
           .min(1)
-          .max(MANY)
+          .max(LIMITS.toolTasks)
           .describe('One entry for each task, with at least one field to change.'),
       }),
       write: true,
@@ -327,10 +337,10 @@ export function addWriteTools(server, { env, userId }) {
     'set_tasks_archived',
     {
       title: 'Archive or restore tasks',
-      description: `Archives 1 to ${MANY} tasks, or brings them back. Nothing in them is lost. Either all of them change or none. Answers with the tasks like in search_tasks.`,
+      description: `Archives 1 to ${LIMITS.toolTasks} tasks, or brings them back. Nothing in them is lost. Either all of them change or none. Answers with the tasks like in search_tasks.`,
       input: z.strictObject({
         workspace,
-        tasks: z.array(taskKey).min(1).max(MANY).describe('Numbers of the tasks, such as WEB-12.'),
+        tasks: z.array(taskKey).min(1).max(LIMITS.toolTasks).describe('Numbers of the tasks, such as WEB-12.'),
         archived: z.boolean().describe(archiveNote),
       }),
       write: true,
