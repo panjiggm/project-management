@@ -214,12 +214,18 @@ test('shows and disconnects an app', async ({ page, request, context }) => {
   await expect(toast(page, 'Copied to clipboard')).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/api/mcp`);
 
-  // The app chooses its own name, so it must show as plain text.
-  const ask = await appAsks(page, request, '<b>Claude</b>');
-  await page.goto(ask);
-  await press(page, 'Allow');
-  const token = await tokenFor(request, ask, (await answered(page)).get('code'));
-  expect(await useToken(request, token)).toBe(200);
+  // An app chooses its own name, so it must show as plain text, and a long one must not break anything.
+  const connectApp = async name => {
+    const ask = await appAsks(page, request, name);
+    await page.goto(ask);
+    await press(page, 'Allow');
+    const token = await tokenFor(request, ask, (await answered(page)).get('code'));
+    expect(await useToken(request, token)).toBe(200);
+    return token;
+  };
+  const token = await connectApp('<b>Claude</b>');
+  const longName = 'x'.repeat(119);
+  const longToken = await connectApp(longName);
 
   // The list of sessions says that signing out doesn't end this, and leads here.
   await page.goto('/izin-putus/settings/sessions');
@@ -227,26 +233,60 @@ test('shows and disconnects an app', async ({ page, request, context }) => {
   await page.locator('.set-body').getByRole('button', { name: 'Connected apps' }).click();
   await expect(page).toHaveURL('/izin-putus/settings/apps');
   await expect(page.getByText('<b>Claude</b>', { exact: true })).toBeVisible();
-  await expect(page.getByText('localhost:5199 · Connected just now')).toBeVisible();
+  await expect(page.getByText('localhost:5199 · Connected just now')).toHaveCount(2);
 
-  const disconnect = async () => {
-    await press(page, 'Disconnect');
-    await expect(page.getByRole('dialog')).toContainText('It will lose access right away. You can connect it again later.');
-    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
+  const button = name => page.locator('.srow', { hasText: name }).getByRole('button', { name: 'Disconnect', exact: true });
+  const dialog = page.getByRole('dialog');
+  const confirm = () => dialog.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  const disconnect = async name => {
+    await button(name).click();
+    await expect(dialog).toContainText('It will lose access right away. You can connect it again later.');
+    await confirm();
   };
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await button(longName).click();
+  const heading = dialog.getByRole('heading');
+  await expect(heading).toBeVisible();
+  expect(await heading.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
   // When it doesn't work, the app still has access and stays in the list.
   await page.route('**/api/me/connections/*/revoke', r => r.abort());
-  await disconnect();
+  await disconnect('<b>Claude</b>');
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByText('<b>Claude</b>', { exact: true })).toBeVisible();
   expect(await useToken(request, token)).toBe(200);
   await page.unroute('**/api/me/connections/*/revoke');
 
-  await disconnect();
+  // While one is on its way, another one can't be asked for, and the page says so.
+  let release;
+  const held = new Promise(resolve => (release = resolve));
+  await page.route('**/api/me/connections/*/revoke', async r => {
+    await held;
+    await r.continue();
+  });
+  await disconnect('<b>Claude</b>');
+  await button(longName).click();
+  await expect(toast(page, 'Still disconnecting the other app. Try again in a moment.')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await button('<b>Claude</b>').focus();
+  release();
   await expect(toast(page, 'App disconnected')).toBeVisible();
-  await expect(none).toBeVisible();
+  await page.unroute('**/api/me/connections/*/revoke');
+
+  // Only that one is gone.
+  await expect(page.getByText('<b>Claude</b>', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByText(longName, { exact: true })).toBeVisible();
   expect(await useToken(request, token)).toBe(401);
+  expect(await useToken(request, longToken)).toBe(200);
+  await expect(button(longName)).toBeFocused();
+
+  await disconnect(longName);
+  await expect(none).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy address' })).toBeFocused();
+  expect(await useToken(request, longToken)).toBe(401);
 });
 
 test("offers to try again when the list can't be loaded", async ({ page, request }) => {

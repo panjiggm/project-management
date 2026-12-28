@@ -87,7 +87,10 @@ A.revokeAll = () =>
   });
 A.retryDevices = () => start();
 
+/* send() takes one request at a time and drops the others without a word, so a second app has to wait. */
+let disconnecting = false;
 A.disconnectApp = el => {
+  if (disconnecting) return toast('Still disconnecting the other app. Try again in a moment.', { kind: 'info' });
   const { id } = el.dataset;
   confirmDlg({
     title: `Disconnect ${S.ui.apps.find(app => app.id === id).name}?`,
@@ -96,12 +99,25 @@ A.disconnectApp = el => {
     danger: true,
     icon: 'unplug',
     run: async () => {
-      if (!(await sendSignedIn(el.id, () => revokeConnection(id))) || S.ui.auth) return;
-      if (Array.isArray(S.ui.apps)) S.ui.apps = S.ui.apps.filter(app => app.id !== id);
-      S.ui.errors = {};
-      render();
-      toast('App disconnected');
+      disconnecting = true;
+      const done = await sendSignedIn(el.id, () => revokeConnection(id));
+      disconnecting = false;
+      if (done && !S.ui.auth) removeApp(id);
     },
   });
 };
+/* The focused button goes away with its app, so the focus moves to what took its place. */
+function removeApp(id) {
+  const focused = document.activeElement;
+  const held = focused === document.body || focused?.id === `disconnect-${id}`;
+  const list = Array.isArray(S.ui.apps) ? S.ui.apps : [];
+  const at = list.findIndex(app => app.id === id);
+  if (at >= 0) S.ui.apps = list.filter(app => app.id !== id);
+  S.ui.errors = {};
+  render();
+  toast('App disconnected');
+  if (!held || at < 0) return;
+  const next = S.ui.apps[at] ?? S.ui.apps[at - 1];
+  $(next ? `#${CSS.escape(`disconnect-${next.id}`)}` : '.set-body [data-a="copyText"]')?.focus();
+}
 A.retryApps = () => start();
