@@ -104,6 +104,15 @@ it('has no route to add another sign-in to an account', async () => {
   expect([r.status, await count('verification')]).toEqual([404, before]);
 });
 
+/* The app changes a profile through /api/me, which checks the name and the photo. */
+it('has no second route to change a profile', async () => {
+  const cookie = await signedIn('budi@mail.com');
+  const name = () => env.DB.prepare('SELECT name FROM user').first('name');
+  const before = await name();
+  const r = await api('/api/auth/update-user', { method: 'POST', cookie, body: { name: 'x'.repeat(81) } });
+  expect([r.status, await name()]).toEqual([404, before]);
+});
+
 it.each([undefined, '', 'short'])('refuses to start with the secret %s', secret => {
   expect(() => createAuth({ ...env, BETTER_AUTH_SECRET: secret })).toThrow('BETTER_AUTH_SECRET');
 });

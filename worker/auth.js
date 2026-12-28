@@ -67,8 +67,8 @@ export function createAuth(env) {
     session: { expiresIn: 30 * DAY },
     // Codes come from an authenticator app only. The plugin encrypts the keys and locks someone out for 15 minutes after ten wrong codes.
     plugins: [twoFactor({ issuer: APP_NAME }), ...oauthPlugins(env)],
-    // Codes by email, showing the key again after setup, and adding Google from inside an account: the app has none of them.
-    disabledPaths: ['/link-social', '/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri', ...UNUSED_PATHS],
+    // Codes by email, showing the key again after setup, adding Google from inside an account and changing a profile here (/api/me does that): the app uses none of them.
+    disabledPaths: ['/link-social', '/update-user', '/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri', ...UNUSED_PATHS],
     socialProviders: google ? { google: { ...google, mapProfileToUser: ({ picture }) => ({ image: (photo = googlePhoto(picture)) }) } } : {},
     // An unproven address from Google could belong to someone else, such as a person on the allow list.
     user: {
