@@ -1,5 +1,5 @@
 /* =====================================================================
-   ACTIONS: the signed-in person's name, password and sessions
+   ACTIONS: the signed-in person's name, password, sessions and connected apps
    ===================================================================== */
 import { passwordProblem } from '../../shared/password.js';
 import { $ } from '../core/utils.js';
@@ -7,6 +7,7 @@ import { S, me } from '../core/store.js';
 import { start } from '../shell/boot.js';
 import { render } from '../shell/render.js';
 import { changePassword, revokeOthers, revokeSession, saveName } from '../sync/account.js';
+import { revokeConnection } from '../sync/connections.js';
 import { live } from '../sync/live.js';
 import { ask } from '../sync/save.js';
 import { toast } from '../ui/toast.js';
@@ -85,3 +86,22 @@ A.revokeAll = () =>
     },
   });
 A.retryDevices = () => start();
+
+A.disconnectApp = el => {
+  const { id } = el.dataset;
+  confirmDlg({
+    title: `Disconnect ${S.ui.apps.find(app => app.id === id).name}?`,
+    body: 'It will lose access right away. You can connect it again later.',
+    ok: 'Disconnect',
+    danger: true,
+    icon: 'unplug',
+    run: async () => {
+      if (!(await sendSignedIn(el.id, () => revokeConnection(id))) || S.ui.auth) return;
+      if (Array.isArray(S.ui.apps)) S.ui.apps = S.ui.apps.filter(app => app.id !== id);
+      S.ui.errors = {};
+      render();
+      toast('App disconnected');
+    },
+  });
+};
+A.retryApps = () => start();

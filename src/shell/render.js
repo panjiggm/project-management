@@ -13,6 +13,7 @@ import { renderLayer } from '../overlays/drawer.js';
 import { placePop } from '../overlays/popovers.js';
 import { renderAuth } from '../pages/auth.js';
 import { leaveTaskAddress, linkTo, pushAddress } from './address.js';
+import { loadConnections } from '../sync/connections.js';
 import { loadDevices } from '../sync/devices.js';
 import { renderBoot } from './boot.js';
 import { ROUTE_NAMES } from './routes.js';
@@ -46,8 +47,8 @@ export function go(route, params = {}, opt = {}) {
 /* Shows a page without touching the address. */
 export function showPage(route, params, opt = {}) {
   const same = S.ui.route === route && JSON.stringify(S.ui.params) === JSON.stringify(params);
-  // Messages, a typed password, the list of sessions, and keys and codes belong to the page that is closing.
-  if (!same) Object.assign(S.ui, { errors: {}, pwNew: '', pwDone: false, devices: null, tfa: null });
+  // Messages, a typed password, the lists of sessions and apps, and keys and codes belong to the page that is closing.
+  if (!same) Object.assign(S.ui, { errors: {}, pwNew: '', pwDone: false, devices: null, apps: null, tfa: null });
   S.ui.route = route;
   S.ui.params = params;
   S.ui.mnav = false;
@@ -201,6 +202,7 @@ export function afterRender() {
   if (pal && document.activeElement !== pal && !S.ui.pop) pal.focus();
   if ((S.ui.route === 'project' && S.ui.params.tab === 'timeline') || S.ui.route === 'timeline') tlAfter();
   if (!S.ui.auth && S.ui.route === 'settings' && S.ui.params.sec === 'sessions') loadDevices();
+  if (!S.ui.auth && S.ui.route === 'settings' && S.ui.params.sec === 'apps') loadConnections();
 }
 /* Headline numbers count up once when a dashboard is entered. */
 export function countUp() {

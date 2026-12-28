@@ -1,6 +1,9 @@
 /* ---------- apps that ask for access, such as Claude ----------
    The login server sends someone to /connect with the request of the app in the address, signed for ten minutes.
-   "search" is that part of the address. */
+   "search" is that part of the address.
+   S.ui.apps lists those that have access. It is null until they are loaded, and 'error' when that failed. */
+import { S } from '../core/store.js';
+import { render } from '../shell/render.js';
 import { api } from './api.js';
 
 const KEY = 'connect';
@@ -73,3 +76,20 @@ export async function answerRequest(accept, search) {
   const { url } = await api('/api/auth/oauth2/consent', { method: 'POST', body: { accept, oauth_query: search.replace(/^\?/, '') } });
   return url;
 }
+
+let loading = null;
+export async function loadConnections() {
+  const data = S.data;
+  if (S.ui.apps || loading === data) return;
+  loading = data;
+  const apps = await api('/api/me/connections').then(
+    r => r.connections,
+    () => 'error',
+  );
+  if (loading === data) loading = null;
+  // Someone else may have signed in, or another workspace may have opened. That page loads its own list.
+  if (S.data !== data) return;
+  S.ui.apps = apps;
+  render();
+}
+export const revokeConnection = id => api(`/api/me/connections/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: {} });

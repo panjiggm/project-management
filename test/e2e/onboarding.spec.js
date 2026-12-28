@@ -164,6 +164,7 @@ test('hides the pages that are not ready', async ({ page, request }) => {
     'Password',
     'Sessions',
     'Two-factor authentication',
+    'Connected apps',
   ]);
 });
 

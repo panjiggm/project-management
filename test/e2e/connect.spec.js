@@ -1,15 +1,15 @@
 import { totp } from '../totp.js';
-import { PASSWORD, expect, signInThere, test, twoFactorOn, verifiedAccount, workspaceWith } from './helpers.js';
+import { PASSWORD, expect, signInThere, test, toast, twoFactorOn, verifiedAccount, workspaceWith } from './helpers.js';
 
 const ORIGIN = 'http://localhost:5183';
 const CALLBACK = 'http://localhost:5199/callback';
 const post = (request, path, data) => request.post(path, { data, headers: { origin: ORIGIN } });
 
 /* An app on this computer that wants access. Answers with the address it opens in the browser. */
-async function appAsks(page, request) {
+async function appAsks(page, request, name = 'Claude') {
   await page.route(`${CALLBACK}**`, r => r.fulfill({ contentType: 'text/html', body: '<h1>Back in the app</h1>' }));
   const app = await post(request, '/api/auth/oauth2/register', {
-    client_name: 'Claude',
+    client_name: name,
     redirect_uris: [CALLBACK],
     token_endpoint_auth_method: 'none',
     grant_types: ['authorization_code', 'refresh_token'],
@@ -176,4 +176,86 @@ test('explains an address without a request', async ({ page }) => {
   await page.goto('/connect');
   await expect(page.getByRole('heading', { name: 'This request has expired' })).toBeVisible();
   await expect(page.getByText('Go back to Claude and connect again.')).toBeVisible();
+});
+
+const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'; // belongs to the code_challenge above
+/* The app trades the code for a token. */
+async function tokenFor(request, ask, code) {
+  const r = await request.post('/api/auth/oauth2/token', {
+    headers: { origin: ORIGIN },
+    form: {
+      grant_type: 'authorization_code',
+      client_id: new URL(ask, ORIGIN).searchParams.get('client_id'),
+      code,
+      redirect_uri: CALLBACK,
+      code_verifier: VERIFIER,
+      resource: `${ORIGIN}/api/mcp`,
+    },
+  });
+  return (await r.json()).access_token;
+}
+/* The status that the app gets when it uses its token. */
+const useToken = async (request, token) =>
+  (
+    await request.post('/api/mcp', {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} },
+    })
+  ).status();
+
+test('shows and disconnects an app', async ({ page, request, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await workspaceWith(page, request, 'izin-putus');
+  await page.goto('/izin-putus/settings/apps');
+  const none = page.getByText('No apps are connected.');
+  await expect(none).toBeVisible();
+  await expect(page.getByText(`${ORIGIN}/api/mcp`)).toBeVisible();
+  await press(page, 'Copy address');
+  await expect(toast(page, 'Copied to clipboard')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/api/mcp`);
+
+  // The app chooses its own name, so it must show as plain text.
+  const ask = await appAsks(page, request, '<b>Claude</b>');
+  await page.goto(ask);
+  await press(page, 'Allow');
+  const token = await tokenFor(request, ask, (await answered(page)).get('code'));
+  expect(await useToken(request, token)).toBe(200);
+
+  // The list of sessions says that signing out doesn't end this, and leads here.
+  await page.goto('/izin-putus/settings/sessions');
+  await expect(page.getByText('Connected apps stay connected when you sign out.')).toBeVisible();
+  await page.locator('.set-body').getByRole('button', { name: 'Connected apps' }).click();
+  await expect(page).toHaveURL('/izin-putus/settings/apps');
+  await expect(page.getByText('<b>Claude</b>', { exact: true })).toBeVisible();
+  await expect(page.getByText('localhost:5199 · Connected just now')).toBeVisible();
+
+  const disconnect = async () => {
+    await press(page, 'Disconnect');
+    await expect(page.getByRole('dialog')).toContainText('It will lose access right away. You can connect it again later.');
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
+  };
+  // When it doesn't work, the app still has access and stays in the list.
+  await page.route('**/api/me/connections/*/revoke', r => r.abort());
+  await disconnect();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByText('<b>Claude</b>', { exact: true })).toBeVisible();
+  expect(await useToken(request, token)).toBe(200);
+  await page.unroute('**/api/me/connections/*/revoke');
+
+  await disconnect();
+  await expect(toast(page, 'App disconnected')).toBeVisible();
+  await expect(none).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(await useToken(request, token)).toBe(401);
+});
+
+test("offers to try again when the list can't be loaded", async ({ page, request }) => {
+  await workspaceWith(page, request, 'izin-muat');
+  await page.route('**/api/me/connections', r => r.abort());
+  await page.goto('/izin-muat/settings/apps');
+  await expect(page.getByText("We couldn't load your connected apps.")).toBeVisible();
+  await expect(page.getByText('No apps are connected.')).toHaveCount(0);
+  await page.unroute('**/api/me/connections');
+  await press(page, 'Try again');
+  await expect(page.getByText('No apps are connected.')).toBeVisible();
 });
