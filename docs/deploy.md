@@ -1,6 +1,6 @@
 # Deploy
 
-Alamat staging: `https://projects-staging.assistlabs.co`. Alamat produksi: `https://projects.assistlabs.co`, belum dibuat. Kecuali bagian "Produksi", semua di bawah ini tentang staging.
+Alamat staging: `https://projects-staging.assistlabs.co`. Alamat produksi: `https://projects.assistlabs.co`. Kecuali bagian "Produksi", semua di bawah ini tentang staging.
 
 ## Pertama kali di komputer baru
 
@@ -9,7 +9,7 @@ Alamat staging: `https://projects-staging.assistlabs.co`. Alamat produksi: `http
 
 ## Deploy otomatis
 
-Setiap push ke `feat/cloudflare-backend` menjalankan `.github/workflows/staging.yml`: semua pemeriksaan, lalu migrasi, deploy, dan smoke test. Jika satu langkah gagal, langkah berikutnya tidak jalan.
+Setiap push ke `main` menjalankan `.github/workflows/staging.yml`: semua pemeriksaan, lalu migrasi, deploy, dan smoke test. Jika satu langkah gagal, langkah berikutnya tidak jalan.
 
 Pasang dua secret ini **sebelum push pertama**, di GitHub → Settings → Secrets and variables → Actions:
 
@@ -32,16 +32,20 @@ Secret aplikasinya sendiri (isi `.dev.vars.staging`) tidak perlu ada di GitHub, 
 
 ## Produksi
 
-Produksi hanya di-deploy dari komputer pemilik proyek. Push ke GitHub tidak menyentuhnya. Database, bucket, dan secret-nya terpisah dari staging.
+Push ke GitHub tidak menyentuh produksi. Database, bucket, dan secret-nya terpisah dari staging.
 
-Pertama kali:
+Untuk men-deploy: GitHub → Actions → Production → Run workflow, dari `main`. Alurnya (`.github/workflows/production.yml`) menjalankan semua pemeriksaan, mencatat titik pemulihan database, lalu migrasi, deploy, dan smoke test. Titik pemulihan itu ada di log langkah "Note the restore point". Cara memakainya ada di bagian "Memulihkan database". Alur ini memakai dua secret GitHub yang sama dengan staging.
+
+Coba dulu perubahannya di staging. Mengubah secret aplikasi hanya bisa dari komputer sendiri, dengan `--secrets-file .dev.vars.production`.
+
+Yang dilakukan saat produksi pertama kali dibuat, pada 28 Desember 2026:
 
 1. Database `assistlabs-projects` dan bucket `assistlabs-projects-files` sudah dibuat di wilayah APAC, dan ID database-nya sudah tertulis di `cloudflare.config.ts` dan `package.json`. Bucket-nya tidak boleh dibuat publik.
 2. Buat `.dev.vars.production` dengan empat nama yang sama seperti `.dev.vars.staging`. `BETTER_AUTH_SECRET` harus baru, bukan milik staging. Kredensial Google boleh sama. File ini tidak masuk git.
 3. `npm run db:migrate:production`, lalu `npm run deploy:production -- --secrets-file .dev.vars.production`.
 4. `node scripts/smoke.mjs https://projects.assistlabs.co`. Semua baris harus `PASS`.
 
-Sesudah itu cukup `npm run db:migrate:production` jika ada migrasi baru, `npm run deploy:production`, dan smoke test.
+Jika GitHub sedang bermasalah, produksi tetap bisa di-deploy dari komputer sendiri: `npm run db:bookmark:production`, `npm run db:migrate:production`, `npm run deploy:production`, lalu smoke test.
 
 `deploy:production` memakai `--no-provision`. Tanpa itu, `cf deploy` membuat sendiri database atau bucket yang belum ada, dan salah ketik nama bisa membuat aplikasi jalan dengan database kosong.
 

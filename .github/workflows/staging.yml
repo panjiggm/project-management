@@ -3,7 +3,7 @@ name: Staging
 
 on:
   push:
-    branches: [feat/cloudflare-backend]
+    branches: [main]
 
 permissions:
   contents: read

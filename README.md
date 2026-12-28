@@ -193,8 +193,9 @@ build (`.github/workflows/ci.yml`).
 
 ## Deploy
 
-A push to `feat/cloudflare-backend` runs the same checks and then deploys staging.
-[docs/deploy.md](docs/deploy.md) explains the setup (in Indonesian). There is no production environment yet.
+A push to `main` runs the same checks and then deploys staging. Production is deployed by hand: Actions →
+Production → Run workflow.
+[docs/deploy.md](docs/deploy.md) explains the setup (in Indonesian).
 
 ## License
 

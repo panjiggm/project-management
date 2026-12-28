@@ -20,6 +20,7 @@
     "db:migrate:staging": "cf d1 migrations apply 208e2316-01be-49c7-8d25-a476571ca6cb",
     "deploy:staging": "cf deploy --mode staging",
     "db:migrate:production": "cf d1 migrations apply e65a99c6-2157-4ba8-911a-58986a839746",
+    "db:bookmark:production": "cf d1 time-travel get-bookmark e65a99c6-2157-4ba8-911a-58986a839746",
     "deploy:production": "cf deploy --mode production --no-provision"
   },
   "engines": {
