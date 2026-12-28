@@ -38,14 +38,15 @@ delete columns.description;
 
 /* The tasks that fit every filter that is given, the newest first: { total, rows, next }. "total" counts all pages.
    The rows are like those of shapeTasks, but without what only one task on its own needs: the description, subtasks and blockers.
-   assigneeId: null finds tasks of nobody. An empty list of statuses, priorities or labels is no filter. */
-export async function searchTasks(env, membership, { text, projectId, status, priority, label, assigneeId, dueFrom, dueTo, archived, cursor, limit }) {
+   only: ids, for just these tasks. assigneeId: null finds tasks of nobody. An empty list of statuses, priorities or labels is no filter. */
+export async function searchTasks(env, membership, { only, text, projectId, status, priority, label, assigneeId, dueFrom, dueTo, archived, cursor, limit }) {
   const db = getDb(env);
   const oneOf = (column, list) => (list?.length ? inList(column, list) : undefined);
   // With the workspace, or this would read the labels of everyone.
   const withLabel = and(eq(taskLabel.workspaceId, membership.id), inList(taskLabel.label, label ?? []));
   const labelled = label?.length ? db.select({ id: taskLabel.taskId }).from(taskLabel).where(withLabel) : undefined;
   const filters = [
+    only && inList(task.id, only),
     text ? or(contains(task.title, text), contains(task.key, text)) : undefined,
     projectId ? eq(task.projectId, projectId) : undefined,
     oneOf(task.status, status),

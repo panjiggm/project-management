@@ -95,3 +95,21 @@ export async function call(token, tool, args = {}, options) {
   const error = !result || result.isError === true;
   return { status, error, data: error ? (text ?? message?.error?.message) : JSON.parse(text) };
 }
+
+/* Someone with Claude connected. ask() uses a tool in the workspace of "who" and expects an answer, no() a refusal. */
+export async function withClaude(who) {
+  const { accessToken } = await connect(who.cookie);
+  const use = (tool, args) => call(accessToken, tool, { workspace: who.slug, ...args });
+  const ask = async (tool, args) => {
+    const { error, data } = await use(tool, args);
+    if (error) throw new Error(`${tool}: ${data}`);
+    return data;
+  };
+  const no = async (tool, args) => {
+    const { error, data } = await use(tool, args);
+    if (!error) throw new Error(`${tool} answered: ${JSON.stringify(data)}`);
+    return data;
+  };
+  const find = async args => (await ask('search_tasks', args)).tasks.map(t => t.key).sort();
+  return { ...who, accessToken, ask, no, find };
+}

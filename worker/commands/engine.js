@@ -126,15 +126,25 @@ export async function saveChange(env, { workspaceId, memberId, commandId = crypt
   throw new ApiError(503, 'BUSY', 'The server is busy. Try again.');
 }
 
-/* Runs a command from a browser, and answers with the final version of everything it touched. */
-export async function runCommand(env, { id: workspaceId, memberId }, { id: commandId, type, payload }) {
+/* Runs a command and answers like saveChange. check(ctx) can refuse with an ApiError what the command itself would allow.
+   It runs before the command at every attempt, so it sees what this attempt works from. A command that was already saved
+   isn't checked again. */
+export async function saveCommand(env, { id: workspaceId, memberId }, { id: commandId, type, payload }, { check } = {}) {
   const command = Object.hasOwn(COMMANDS, type) ? COMMANDS[type] : null;
   if (!command) throw new ApiError(400, 'UNKNOWN_COMMAND', 'This page is out of date. Reload it and try again.');
   const input = command.payload.safeParse(payload);
   if (!input.success) throw new ApiError(400, 'INVALID', input.error.issues[0].message);
 
-  const { seq, rows, membership, reply } = await saveChange(env, { workspaceId, memberId, commandId }, ctx => command.run(ctx, input.data));
-  const mine = rows.filter(r => !r.onlyMemberId || r.onlyMemberId === memberId);
+  return saveChange(env, { workspaceId, memberId, commandId }, async ctx => {
+    await check?.(ctx);
+    await command.run(ctx, input.data);
+  });
+}
+
+/* The same for a browser: the answer is the final version of everything it touched. */
+export async function runCommand(env, person, command, options) {
+  const { seq, rows, membership, reply } = await saveCommand(env, person, command, options);
+  const mine = rows.filter(r => !r.onlyMemberId || r.onlyMemberId === person.memberId);
   const refs = mine.map(r => ({ entity: r.entity, id: r.entityId, op: r.op, projectId: r.projectId }));
   return { seq, changes: await readEntities(env, membership, refs), ...(reply && { reply }) };
 }

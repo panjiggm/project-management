@@ -1,9 +1,12 @@
 import { env } from 'cloudflare:workers';
+import { eq } from 'drizzle-orm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { COMMANDS } from '../../../worker/commands/index.js';
 import { api, count } from '../helpers.js';
 import { runCommand } from '../../../worker/commands/engine.js';
+import { task } from '../../../worker/db/schema.js';
+import { ApiError } from '../../../worker/http.js';
 import { aProject, aTask, bootstrap, cmd, everything, memberOf, withProject, workspaceFor } from '../data-helpers.js';
 
 const BUDI = 'budi@mail.com';
@@ -190,4 +193,38 @@ it('runs work after saving once, and only when it was saved', async () => {
   const all = await Promise.all([cmd(ws, 'test.any', {}), cmd(ws, 'test.any', {}), cmd(ws, 'test.any', {})]);
   expect(all.map(r => [r.status, r.json.reply])).toEqual(Array(3).fill([200, { note: 'hi' }]));
   expect(done.sort()).toEqual([1, 2, 3]);
+});
+
+it('runs the check again when another change came first', async () => {
+  const { ws, project } = await withProject();
+  const { payload: t } = await cmd(ws, 'task.create', aTask(project, { title: 'Old' }));
+  const seen = [];
+  const check = async ctx => {
+    const [row] = await ctx.db.select().from(task).where(eq(task.id, t.id));
+    seen.push([ctx.seq, row.title]);
+    if (seen.length === 1) await cmd(ws, 'task.update', { id: t.id, patch: { title: 'New' } });
+  };
+  const command = { id: crypto.randomUUID(), type: 'task.update', payload: { id: t.id, patch: { priority: 'high' } } };
+  const { seq } = await runCommand(env, ws, command, { check });
+  expect(seen).toEqual([
+    [2, 'Old'],
+    [3, 'New'],
+  ]);
+  expect(seq).toBe(4);
+  // Sent again it is already saved, so there is nothing left to refuse.
+  expect((await runCommand(env, ws, command, { check })).seq).toBe(4);
+  expect(seen).toHaveLength(2);
+});
+
+it('saves nothing when the check refuses', async () => {
+  const ws = await workspaceFor(BUDI);
+  const before = await everything();
+  const run = vi.spyOn(COMMANDS['project.create'], 'run');
+  const check = async () => {
+    throw new ApiError(409, 'STALE', 'Read it again.');
+  };
+  const command = { id: crypto.randomUUID(), type: 'project.create', payload: aProject(ws) };
+  await expect(runCommand(env, ws, command, { check })).rejects.toMatchObject({ status: 409, code: 'STALE' });
+  expect(run).not.toHaveBeenCalled();
+  expect(await everything()).toEqual(before);
 });

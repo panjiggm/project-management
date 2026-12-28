@@ -18,7 +18,7 @@ import { tool } from './tool.js';
    What can be long comes last, so an app that cuts an answer short loses only that. */
 
 /* Looks people up by id: { id, name }, or null for nobody. "rows" are from peopleQuery, so only people this person may see. */
-function peopleIn(membership, rows) {
+export function peopleIn(membership, rows) {
   const people = new Map(shapePeople(membership, rows).map(({ id, name }) => [id, { id, name }]));
   return id => people.get(id) ?? null;
 }
@@ -53,7 +53,7 @@ async function openProjects(env, membership, ids) {
   return { person: peopleIn(membership, people), projects: shapeProjects(membership, rows).filter(p => !p.locked) };
 }
 
-async function projectDetails(env, membership, projectId) {
+export async function projectDetails(env, membership, projectId) {
   const [{ person, projects }, tasksByStatus] = await Promise.all([openProjects(env, membership, [projectId]), countByStatus(env, membership, projectId)]);
   const [p] = projects;
   if (!p) throw missing('project');
@@ -69,7 +69,7 @@ async function projectDetails(env, membership, projectId) {
   };
 }
 
-async function taskDetails(env, membership, taskId) {
+export async function taskDetails(env, membership, taskId) {
   const db = getDb(env);
   const [people, order, ...rows] = await db.batch([peopleQuery(db, membership), orderQuery(db, membership), ...taskQueries(db, membership, [taskId])]);
   const visible = new Set(shapeOrder(membership, order));
@@ -95,13 +95,29 @@ async function taskDetails(env, membership, taskId) {
   };
 }
 
+/* These tasks as search_tasks lists them, in the order of "ids", also the archived ones. */
+export async function taskList(env, membership, ids) {
+  const db = getDb(env);
+  const [[people, order], { rows }] = await Promise.all([
+    db.batch([peopleQuery(db, membership), orderQuery(db, membership)]),
+    searchTasks(env, membership, { only: ids, archived: true, limit: ids.length }),
+  ]);
+  const person = peopleIn(membership, people);
+  const keys = new Map(order.map(p => [p.id, p.key]));
+  const found = new Map(rows.map(t => [t.id, taskRow(t, person, keys.get(t.project))]));
+  return ids.map(id => {
+    if (!found.has(id)) throw missing('task');
+    return found.get(id);
+  });
+}
+
 /* ---------- what a tool can be asked ---------- */
-const ref = z.string().max(100);
-const workspace = ref.describe('Slug of the workspace, from list_workspaces.');
-const projectKey = ref.describe('Key of the project, such as WEB.');
-const taskKey = ref.describe('Number of the task, such as WEB-12. A number it had before it moved to another project also works.');
-const date = z.string().max(10).refine(isDate, 'Write the date as YYYY-MM-DD');
-const anyOf = list => z.array(z.enum(list.map(x => x.id))).max(list.length);
+export const ref = z.string().max(100);
+export const workspace = ref.describe('Slug of the workspace, from list_workspaces.');
+export const projectKey = ref.describe('Key of the project, such as WEB.');
+export const taskKey = ref.describe('Number of the task, such as WEB-12. A number it had before it moved to another project also works.');
+export const date = z.string().max(10).refine(isDate, 'Write the date as YYYY-MM-DD');
+export const anyOf = list => z.array(z.enum(list.map(x => x.id))).max(list.length);
 
 /* Strict, so that a filter with a wrong name is refused. Left out, the answer would look like the filter was used. */
 const searchInput = z.strictObject({

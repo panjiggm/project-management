@@ -10,7 +10,7 @@ import { outbox } from '../../../worker/email/send.js';
 import { taskIdsOf } from '../../../worker/mcp/refs.js';
 import { countByStatus, searchTasks } from '../../../worker/read/search.js';
 import { bootstrap, insertComment, insertProject, insertTask, letIn, memberOf, workspaceFor } from '../data-helpers.js';
-import { call, connect, send } from '../oauth-helpers.js';
+import { connect, send, withClaude } from '../oauth-helpers.js';
 
 const db = () => getDb(env);
 const uuid = () => crypto.randomUUID();
@@ -20,23 +20,6 @@ beforeEach(() => {
   outbox.length = 0;
 });
 
-/* Someone with Claude connected. ask() uses a tool in the workspace of "who" and expects an answer, no() a refusal. */
-async function withClaude(who) {
-  const { accessToken } = await connect(who.cookie);
-  const use = (tool, args) => call(accessToken, tool, { workspace: who.slug, ...args });
-  const ask = async (tool, args) => {
-    const { error, data } = await use(tool, args);
-    if (error) throw new Error(`${tool}: ${data}`);
-    return data;
-  };
-  const no = async (tool, args) => {
-    const { error, data } = await use(tool, args);
-    if (!error) throw new Error(`${tool} answered: ${JSON.stringify(data)}`);
-    return data;
-  };
-  const find = async args => (await ask('search_tasks', args)).tasks.map(t => t.key).sort();
-  return { ...who, accessToken, ask, no, find };
-}
 const labelled = (ws, taskId, ...labels) =>
   db()
     .insert(taskLabel)

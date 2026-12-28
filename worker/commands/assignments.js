@@ -4,6 +4,8 @@ import { inList } from '../db/index.js';
 import { member, project, projectMember, subtask, task } from '../db/schema.js';
 import { ApiError } from '../http.js';
 
+export const CANT_OPEN = "They can't open this project. Share it with them first.";
+
 /* ---------- who a task can be given to ----------
    Only people who can open its project. A member who gets a task in an open project joins it, so that they can work on it. */
 
@@ -44,7 +46,7 @@ export async function assign(ctx, items) {
       [...wanted].map(id => people.get(id)),
       permOf,
     );
-    if (able.size < wanted.size) throw new ApiError(400, 'INVALID', "They can't open this project. Share it with them first.");
+    if (able.size < wanted.size) throw new ApiError(400, 'INVALID', CANT_OPEN);
   }
   return people;
 }

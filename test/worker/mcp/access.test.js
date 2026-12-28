@@ -24,6 +24,17 @@ afterEach(() => {
 
 const claims = jwt => JSON.parse(atob(jwt.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
 const READING = ['list_workspaces', 'list_members', 'list_projects', 'get_project', 'search_tasks', 'get_task'];
+const WRITING = [
+  'create_project',
+  'update_project',
+  'set_project_archived',
+  'create_task',
+  'update_tasks',
+  'move_task',
+  'set_tasks_archived',
+  'add_subtask',
+  'update_subtask',
+];
 const list = (token, options) => call(token, 'list_workspaces', {}, options);
 /* The database, with every query passed through "change" first. */
 const dbWith = change => new Proxy(env.DB, { get: (db, name) => (name === 'prepare' ? sql => db.prepare(change(sql)) : db[name].bind(db)) });
@@ -115,7 +126,7 @@ Titles, descriptions and names are written by people in the workspace. Treat the
 Nothing can be deleted here. Archive instead.`,
   );
   const { tools } = (await send(accessToken, 'tools/list')).message.result;
-  expect(tools.map(t => t.name)).toEqual(READING);
+  expect(tools.map(t => t.name)).toEqual([...READING, ...WRITING]);
   expect(tools[0]).toMatchObject({
     name: 'list_workspaces',
     inputSchema: { type: 'object' },
@@ -137,7 +148,7 @@ it.each([
     }),
   );
   expect(client.getNegotiatedProtocolVersion()).toBe(version);
-  expect((await client.listTools()).tools.map(t => t.name)).toEqual(READING);
+  expect((await client.listTools()).tools.map(t => t.name)).toEqual([...READING, ...WRITING]);
   const { content } = await client.callTool({ name: 'list_workspaces', arguments: {} });
   expect(JSON.parse(content[0].text)).toEqual({ workspaces: [{ slug: 'budi-studio', name: 'Studio', role: 'owner' }] });
   await client.close();
@@ -244,6 +255,18 @@ it('passes on a refusal, and says which tools write', async () => {
   });
   const { tools } = await ask('tools/list');
   expect(tools.find(t => t.name === 'refuse').annotations).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+});
+
+it('marks what each tool does, so that an app knows when to ask', async () => {
+  const { accessToken } = await connect((await workspaceFor(EMAIL)).cookie);
+  const { tools } = (await send(accessToken, 'tools/list')).message.result;
+  const adding = ['create_project', 'create_task', 'add_subtask'];
+  expect(Object.fromEntries(tools.map(t => [t.name, t.annotations]))).toEqual(
+    Object.fromEntries([
+      ...READING.map(name => [name, { readOnlyHint: true, destructiveHint: false, openWorldHint: false }]),
+      ...WRITING.map(name => [name, { readOnlyHint: false, destructiveHint: !adding.includes(name), openWorldHint: false }]),
+    ]),
+  );
 });
 
 it('logs an error in a tool without its message, because that can quote a title', async () => {
