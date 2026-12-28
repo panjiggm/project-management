@@ -1,0 +1,7 @@
+# Sent with every page and file. Answers from /api come from the Worker and don't get these.
+# Profile photos come from lh3.googleusercontent.com (see worker/profile.js).
+# 'unsafe-inline' is for styles only, because the templates use style attributes.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

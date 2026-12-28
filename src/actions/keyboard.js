@@ -1,6 +1,7 @@
 /* ---------- keyboard ---------- */
 import { $, $$ } from '../core/utils.js';
 import { STATUSES } from '../core/constants.js';
+import { routeReady } from '../core/features.js';
 import { S } from '../core/store.js';
 import { go, render } from '../shell/render.js';
 import { closeModal } from '../overlays/modals.js';
@@ -15,6 +16,7 @@ document.addEventListener('keydown', e => {
   const pl = S.ui.palette;
   if (mod && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    if (!S.data || S.ui.auth) return;
     pl ? A.closePalette() : A.openPalette();
     return;
   }
@@ -174,7 +176,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (typing || mod || e.altKey) return;
-  if (S.ui.auth) return;
+  if (S.ui.auth || !S.data) return;
   // number keys inside status popover
   if (S.ui.pop?.type === 'status' && /^[1-5]$/.test(e.key)) {
     A.popPick({ dataset: { v: STATUSES[+e.key - 1].id } });
@@ -184,7 +186,7 @@ document.addEventListener('keydown', e => {
   if (gPending && Date.now() - gPending < 1200) {
     gPending = 0;
     const map = { h: 'home', t: 'mytasks', p: 'projects', i: 'inbox', c: 'calendar', s: 'settings', n: 'notifications', a: 'activity', m: 'members' };
-    if (map[k.toLowerCase()]) {
+    if (routeReady(map[k.toLowerCase()])) {
       e.preventDefault();
       go(map[k.toLowerCase()]);
     }

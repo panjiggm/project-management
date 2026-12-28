@@ -1,8 +1,25 @@
 /* ---------------- POPOVERS ---------------- */
+import { PROTOTYPE } from '../core/features.js';
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
-import { LABELS, PRIOS, PSTAT, STATUSES } from '../core/constants.js';
-import { D, S, allTasks, canSee, me, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
+import { LABELS, PRIOS, PSTAT, STATUSES, REACTIONS } from '../core/constants.js';
+import {
+  D,
+  S,
+  allTasks,
+  assignable,
+  canAddTo,
+  canCreateProject,
+  canEditTask,
+  editableProjects,
+  isAdmin,
+  me,
+  mem,
+  offered,
+  pColor,
+  proj,
+  task,
+} from '../core/store.js';
 import { av, avStack, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { FIELDS, viewOf } from '../shell/view-engine.js';
@@ -19,6 +36,7 @@ export function openPop(el, extra = {}) {
     id: d.id,
     key: d.key,
     i: d.i != null ? +d.i : undefined,
+    sid: d.sid,
     field: d.field,
     date: d.date,
     x: r.left,
@@ -30,7 +48,7 @@ export function openPop(el, extra = {}) {
   };
   if (d.pop === 'date') {
     const tk = task(d.id);
-    const cur = S.ui.pop.id === '__form' ? S.ui.form[d.field] : d.field === 'subdue' ? tk?.subtasks[+d.i]?.due : tk?.[d.field];
+    const cur = S.ui.pop.id === '__form' ? S.ui.form[d.field] : d.field === 'subdue' ? tk?.subtasks.find(s => s.id === d.sid)?.due : tk?.[d.field];
     S.ui.pop.m = iso(cur ? parse(cur) : TODAY);
   }
   render();
@@ -86,9 +104,16 @@ export function miniCal(p, val) {
         const ds = iso(d);
         const on = ds === val;
         const today = diffD(d, TODAY) === 0;
-        return `<button data-a="popPick" data-v="${ds}" style="height:30px;border-radius:6px;font-size:12px;${on ? 'background:var(--accent);color:var(--on-accent);font-weight:600' : today ? 'color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent-line)' : d.getMonth() !== m.getMonth() ? 'color:var(--text-3)' : ''}" onmouseover="if(!this.style.background)this.style.background='var(--surface-2)'" onmouseout="if(this.style.background==='var(--surface-2)')this.style.background=''" aria-label="${fmtDate(ds, true)}" class="num">${d.getDate()}</button>`;
+        return `<button data-a="popPick" data-v="${ds}" style="height:30px;border-radius:6px;font-size:12px;${on ? 'background:var(--accent);color:var(--on-accent);font-weight:600' : today ? 'color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent-line)' : d.getMonth() !== m.getMonth() ? 'color:var(--text-3)' : ''}" aria-label="${fmtDate(ds, true)}" class="num${on ? '' : ' cal-day'}">${d.getDate()}</button>`;
       })
       .join('')}</div></div>`;
+}
+/* The people who can be given a task in every one of these projects. */
+function people(projects, chosen) {
+  const able = projects.map(id => assignable(proj(id)));
+  return D()
+    .members.filter(m => able.every(list => list.includes(m)))
+    .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: chosen === m.id }));
 }
 export function popHtml(p) {
   let inner = '',
@@ -97,22 +122,16 @@ export function popHtml(p) {
   const t = ['status', 'priority', 'assignee', 'labels', 'date', 'project', 'deps', 'recur', 'estimate'].includes(p.type) ? tgt(p) : null;
   switch (p.type) {
     case 'create':
-      inner = `<div class="mh">Create</div><button class="mi" data-a="newTask">${ic('circle-check', 15)}Task<span class="r"><kbd>N</kbd></span></button><button class="mi" data-a="newProject">${ic('folder-plus', 15)}Project<span class="r"><kbd>P</kbd></span></button><button class="mi" data-a="newTeam">${ic('users', 15)}Team</button><div class="msep"></div><button class="mi" data-a="invite">${ic('user-plus', 15)}Invite member</button>`;
+      inner = `<div class="mh">Create</div>${canAddTo() ? `<button class="mi" data-a="newTask">${ic('circle-check', 15)}Task<span class="r"><kbd>N</kbd></span></button>` : ''}${canCreateProject() ? `<button class="mi" data-a="newProject">${ic('folder-plus', 15)}Project<span class="r"><kbd>P</kbd></span></button>` : ''}${isAdmin() ? `<button class="mi" data-a="newTeam">${ic('users', 15)}Team</button>` : ''}${isAdmin() ? `<div class="msep"></div><button class="mi" data-a="invite">${ic('user-plus', 15)}Invite member</button>` : ''}`;
       style = 'width:220px';
       break;
     case 'subassignee': {
       const tk = task(p.id);
-      const sb = tk?.subtasks[p.i];
+      const sb = tk?.subtasks.find(s => s.id === p.sid);
       if (!sb) break;
-      inner = popList(
-        [
-          { id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !sb.assignee },
-          ...D()
-            .members.filter(m => m.status !== 'deactivated')
-            .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: sb.assignee === m.id })),
-        ],
-        { search: 'Assign subtask to…' },
-      );
+      inner = popList([{ id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !sb.assignee }, ...people([tk.project], sb.assignee)], {
+        search: 'Assign subtask to…',
+      });
       break;
     }
     case 'status':
@@ -122,15 +141,9 @@ export function popHtml(p) {
       inner = popList(PRIOS.map(x => ({ id: x.id, name: x.name, html: prIcon(x.id), on: t?.priority === x.id })));
       break;
     case 'assignee':
-      inner = popList(
-        [
-          { id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !t?.assignee },
-          ...D()
-            .members.filter(m => m.status !== 'deactivated')
-            .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: t?.assignee === m.id })),
-        ],
-        { search: 'Assign to…' },
-      );
+      inner = popList([{ id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !t?.assignee }, ...people([t?.project], t?.assignee)], {
+        search: 'Assign to…',
+      });
       break;
     case 'labels':
       inner = popList(
@@ -146,8 +159,8 @@ export function popHtml(p) {
       break;
     case 'project':
       inner = popList(
-        visibleProjects()
-          .filter(q => canSee(q) && q.status !== 'complete')
+        editableProjects()
+          .filter(q => q.status !== 'complete')
           .map(q => ({ id: q.id, name: q.name, html: `<span class="pdot" style="--c:${pColor(q)}"></span>`, on: t?.project === q.id })),
         { search: 'Move to project…' },
       );
@@ -178,7 +191,7 @@ export function popHtml(p) {
       break;
     }
     case 'date': {
-      const val = p.field === 'subdue' ? t?.subtasks[p.i]?.due : t?.[p.field];
+      const val = p.field === 'subdue' ? t?.subtasks.find(s => s.id === p.sid)?.due : t?.[p.field];
       const q = [
         ['Today', 0],
         ['Tomorrow', 1],
@@ -208,7 +221,7 @@ export function popHtml(p) {
         ['Admin', 'Member', 'Guest']
           .map(
             r =>
-              `<button class="mi" data-a="popPick" data-v="${r}" style="height:auto;padding:7px 8px;align-items:flex-start"><div class="grow" style="white-space:normal"><div style="font-weight:500">${r}</div><div class="faint" style="font-size:11.5px">${{ Admin: 'Manage members, settings, and all projects', Member: 'Create projects and work on tasks', Guest: 'Only sees projects they are invited to' }[r]}</div></div>${m.role === r ? `<span class="ck">${ic('check', 14)}</span>` : ''}</button>`,
+              `<button class="mi" data-a="setRole" data-id="${m.id}" data-v="${r}" style="height:auto;padding:7px 8px;align-items:flex-start"><div class="grow" style="white-space:normal"><div style="font-weight:500">${r}</div><div class="faint" style="font-size:11.5px">${{ Admin: 'Manages people, settings, and every open project', Member: 'Works on projects they are added to', Guest: 'Only sees projects they are added to, and can comment' }[r]}</div></div>${m.role === r ? `<span class="ck">${ic('check', 14)}</span>` : ''}</button>`,
           )
           .join('');
       style = 'width:300px';
@@ -222,7 +235,7 @@ export function popHtml(p) {
         )
         .join(
           '',
-        )}<div class="msep"></div><button class="mi" data-a="newWorkspace">${ic('plus', 15)}Create workspace</button><button class="mi" data-a="go" data-r="settings" data-sec="workspace">${ic('settings', 15)}Workspace settings</button><button class="mi" data-a="invite">${ic('user-plus', 15)}Invite members</button><div class="msep"></div><button class="mi" data-a="signOut">${ic('log-out', 15)}Sign out</button>`;
+        )}<div class="msep"></div><button class="mi" data-a="newWorkspace">${ic('plus', 15)}Create workspace</button>${offered('workspace') ? `<button class="mi" data-a="go" data-r="settings" data-sec="workspace">${ic('settings', 15)}Workspace settings</button>` : ''}${isAdmin() ? `<button class="mi" data-a="invite">${ic('user-plus', 15)}Invite members</button>` : ''}<div class="msep"></div><button class="mi" data-a="signOut">${ic('log-out', 15)}Sign out</button>`;
       style = 'width:260px';
       break;
     case 'user':
@@ -242,8 +255,12 @@ export function popHtml(p) {
       style = 'width:260px';
       break;
     case 'help':
-      inner = `<div class="mh">Help & resources</div><button class="mi" data-a="shortcuts">${ic('keyboard', 15)}Keyboard shortcuts<span class="r"><kbd>?</kbd></span></button><button class="mi" data-a="openPalette">${ic('command', 15)}Command menu<span class="r"><kbd>${MOD}K</kbd></span></button><button class="mi" data-a="go" data-r="system">${ic('component', 15)}Design system</button><button class="mi" data-a="go" data-r="states">${ic('layers', 15)}System states</button>
-      <div class="msep"></div><div class="mh">Prototype</div><button class="mi" data-a="startOnboarding">${ic('sparkles', 15)}Replay onboarding</button><button class="mi" data-a="toggleOffline">${ic(S.ui.offline ? 'wifi' : 'wifi-off', 15)}${S.ui.offline ? 'Go back online' : 'Simulate offline'}</button><button class="mi" data-a="go" data-r="nowhere">${ic('file-question', 15)}Open a broken link</button><button class="mi" data-a="resetDemo">${ic('rotate-ccw', 15)}Reset demo data</button>`;
+      inner = `<div class="mh">Help & resources</div><button class="mi" data-a="shortcuts">${ic('keyboard', 15)}Keyboard shortcuts<span class="r"><kbd>?</kbd></span></button><button class="mi" data-a="openPalette">${ic('command', 15)}Command menu<span class="r"><kbd>${MOD}K</kbd></span></button>${
+        PROTOTYPE
+          ? `<button class="mi" data-a="go" data-r="system">${ic('component', 15)}Design system</button><button class="mi" data-a="go" data-r="states">${ic('layers', 15)}System states</button>
+      <div class="msep"></div><div class="mh">Prototype</div><button class="mi" data-a="go" data-r="nowhere">${ic('file-question', 15)}Open a broken link</button>`
+          : ''
+      }`;
       style = 'width:260px';
       break;
     case 'sort': {
@@ -331,7 +348,7 @@ export function popHtml(p) {
         evs
           .map(
             e =>
-              `<button class="mi" data-a="go" data-r="project" data-id="${e.project}" data-tab="calendar">${ic('clock', 14)}${esc(e.title)}<span class="r">${e.time}</span></button>`,
+              `<button class="mi" data-a="go" data-r="project" data-id="${e.project}" data-tab="calendar">${ic('clock', 14)}${esc(e.title)}<span class="r">${esc(e.time)}</span></button>`,
           )
           .join('') +
         ts
@@ -346,12 +363,12 @@ export function popHtml(p) {
     case 'event': {
       const e = D().events.find(x => x.id === p.id);
       const pr = proj(e.project);
-      inner = `<div style="padding:10px 10px 6px"><div class="row" style="gap:8px;margin-bottom:6px"><span class="pdot" style="--c:${pColor(pr)};border-radius:50%"></span><b style="font-size:14px;font-weight:600">${esc(e.title)}</b></div><div class="muted" style="font-size:12.5px;display:flex;flex-direction:column;gap:4px"><span class="row" style="gap:6px">${ic('calendar', 13)}${fmtDate(e.date, true)} · ${e.time}</span><span class="row" style="gap:6px">${ic('folder', 13)}${esc(pr.name)}</span><span class="row" style="gap:6px">${ic('users', 13)}${avStack(pr.members, 5)}</span></div></div><div class="msep"></div><button class="mi" data-a="go" data-r="project" data-id="${pr.id}" data-tab="overview">${ic('arrow-up-right', 14)}Open project</button>`;
+      inner = `<div style="padding:10px 10px 6px"><div class="row" style="gap:8px;margin-bottom:6px"><span class="pdot" style="--c:${pColor(pr)};border-radius:50%"></span><b style="font-size:14px;font-weight:600">${esc(e.title)}</b></div><div class="muted" style="font-size:12.5px;display:flex;flex-direction:column;gap:4px"><span class="row" style="gap:6px">${ic('calendar', 13)}${fmtDate(e.date, true)} · ${esc(e.time)}</span><span class="row" style="gap:6px">${ic('folder', 13)}${esc(pr.name)}</span><span class="row" style="gap:6px">${ic('users', 13)}${avStack(pr.members, 5)}</span></div></div><div class="msep"></div><button class="mi" data-a="go" data-r="project" data-id="${pr.id}" data-tab="overview">${ic('arrow-up-right', 14)}Open project</button>`;
       style = 'width:270px';
       break;
     }
     case 'emoji':
-      inner = `<div class="row" style="gap:2px;padding:2px">${['👍', '🎉', '❤️', '👀', '🚀', '✅'].map(e => `<button class="ibtn" data-a="react" data-id="${p.id}" data-e="${e}" style="font-size:16px" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
+      inner = `<div class="row" style="gap:2px;padding:2px">${REACTIONS.map(e => `<button class="ibtn" data-a="react" data-id="${p.id}" data-e="${e}" style="font-size:16px" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
       style = 'min-width:0';
       break;
     case 'ctx':
@@ -364,7 +381,17 @@ export function popHtml(p) {
       inner = PRIOS.map(s => `<button class="mi" data-a="bulkSet" data-f="priority" data-v="${s.id}">${prIcon(s.id)}${s.name}</button>`).join('');
       break;
     case 'bulk-assignee':
-      inner = [{ id: '', name: 'Unassigned' }, ...D().members]
+      inner = [
+        { id: '', name: 'Unassigned' },
+        ...people([
+          ...new Set(
+            [...S.ui.sel]
+              .map(task)
+              .filter(canEditTask)
+              .map(x => x.project),
+          ),
+        ]),
+      ]
         .map(m => `<button class="mi" data-a="bulkSet" data-f="assignee" data-v="${m.id}">${av(m.id || null, 'sm', false)}${esc(m.name)}</button>`)
         .join('');
       break;

@@ -1,22 +1,24 @@
 /* ---------------- COMMAND PALETTE ---------------- */
 import { MOD, clamp, esc } from '../core/utils.js';
 import { LOGO, ic, wsLogo } from '../core/icons.js';
+import { routeReady } from '../core/features.js';
 import { PSTAT } from '../core/constants.js';
-import { D, S, allTasks, pColor, proj, save, task } from '../core/store.js';
-import { FT, av, hl, stIcon } from '../ui/helpers.js';
+import { D, S, allTasks, canAddTo, canCreateProject, isAdmin, offered, pColor, proj, save, task } from '../core/store.js';
+import { FT, av, fileType, fsize, hl, stIcon } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { go, render } from '../shell/render.js';
 import { sortTasks } from '../shell/view-engine.js';
-import { searchAll } from '../pages/search.js';
+import { searchAll, searchCats } from '../pages/search.js';
 import { openModal } from './modals.js';
 import { A } from '../actions/actions.js';
 
 export function commands() {
   return [
-    { id: 'c-task', name: 'Create task', icon: 'plus', kbd: 'N', run: () => A.newTask(document.body) },
-    { id: 'c-proj', name: 'Create project', icon: 'folder-plus', kbd: 'P', run: () => A.newProject() },
+    { id: 'c-task', needs: 'tasks', may: canAddTo(), name: 'Create task', icon: 'plus', kbd: 'N', run: () => A.newTask(document.body) },
+    { id: 'c-proj', needs: 'projects', may: canCreateProject(), name: 'Create project', icon: 'folder-plus', kbd: 'P', run: () => A.newProject() },
     {
       id: 'c-search',
+      needs: 'search',
       name: 'Search workspace',
       icon: 'search',
       kbd: '/',
@@ -26,12 +28,13 @@ export function commands() {
       },
     },
     { id: 'c-home', name: 'Go to Home', icon: 'house', kbd: 'G H', run: () => go('home') },
-    { id: 'c-inbox', name: 'Go to Inbox', icon: 'inbox', kbd: 'G I', run: () => go('inbox') },
-    { id: 'c-my', name: 'Go to My Tasks', icon: 'circle-check', kbd: 'G T', run: () => go('mytasks') },
-    { id: 'c-projs', name: 'Go to Projects', icon: 'folder-kanban', kbd: 'G P', run: () => go('projects') },
-    { id: 'c-cal', name: 'Go to Calendar', icon: 'calendar', kbd: 'G C', run: () => go('calendar') },
-    { id: 'c-tl', name: 'Go to Timeline', icon: 'chart-gantt', run: () => go('timeline') },
-    { id: 'c-mem', name: 'Go to Members', icon: 'users', run: () => go('members') },
+    { id: 'c-inbox', needs: 'inbox', name: 'Go to Inbox', icon: 'inbox', kbd: 'G I', run: () => go('inbox') },
+    { id: 'c-my', needs: 'mytasks', name: 'Go to My Tasks', icon: 'circle-check', kbd: 'G T', run: () => go('mytasks') },
+    { id: 'c-projs', needs: 'projects', name: 'Go to Projects', icon: 'folder-kanban', kbd: 'G P', run: () => go('projects') },
+    { id: 'c-cal', needs: 'calendar', name: 'Go to Calendar', icon: 'calendar', kbd: 'G C', run: () => go('calendar') },
+    { id: 'c-tl', needs: 'timeline', name: 'Go to Timeline', icon: 'chart-gantt', run: () => go('timeline') },
+    { id: 'c-mem', needs: 'members', may: offered('members'), name: 'Go to Members', icon: 'users', run: () => go('members') },
+    { id: 'c-teams', needs: 'teams', may: offered('teams'), name: 'Go to Teams', icon: 'users-round', run: () => go('teams') },
     { id: 'c-set', name: 'Open settings', icon: 'settings', kbd: 'G S', run: () => go('settings') },
     { id: 'c-app', name: 'Appearance settings', icon: 'palette', run: () => go('settings', { sec: 'appearance' }) },
     {
@@ -50,11 +53,11 @@ export function commands() {
       kbd: MOD + ' ⇧ L',
       run: () => A.toggleDark(),
     },
-    { id: 'c-inv', name: 'Invite member', icon: 'user-plus', run: () => A.invite() },
+    { id: 'c-inv', needs: 'members', may: isAdmin(), name: 'Invite member', icon: 'user-plus', run: () => A.invite() },
     { id: 'c-side', name: 'Toggle sidebar', icon: 'panel-left', kbd: '[', run: () => A.toggleSide() },
     { id: 'c-keys', name: 'Keyboard shortcuts', icon: 'keyboard', kbd: '?', run: () => A.shortcuts() },
     { id: 'c-out', name: 'Sign out', icon: 'log-out', run: () => A.signOut() },
-  ];
+  ].filter(c => (!c.needs || routeReady(c.needs)) && c.may !== false);
 }
 export function paletteItems() {
   const pl = S.ui.palette;
@@ -73,7 +76,7 @@ export function paletteItems() {
   if (pl.mode === 'cmd') {
     const cmds = commands().filter(c => !q || c.name.toLowerCase().includes(ql));
     if (!q) {
-      groups.push({ name: 'Suggestions', items: cmds.slice(0, 3).concat(cmds.filter(c => c.id === 'c-dark' || c.id === 'c-ws')) });
+      groups.push({ name: 'Suggestions', items: [...new Set([...cmds.slice(0, 3), ...cmds.filter(c => c.id === 'c-dark' || c.id === 'c-ws')])] });
       const recent = sortTasks(
         allTasks().filter(t => t.assignee === D().me || t.fav),
         { f: 'updated', dir: 1 },
@@ -88,8 +91,8 @@ export function paletteItems() {
           run: () => A.openTask({ dataset: { id: t.id } }),
         })),
       });
-      groups.push({ name: 'Navigation', items: cmds.filter(c => c.id.startsWith('c-') && c.name.startsWith('Go to')) });
-      return groups;
+      groups.push({ name: 'Navigation', items: cmds.filter(c => c.name.startsWith('Go to')) });
+      return groups.filter(g => g.items.length);
     }
     if (cmds.length) groups.push({ name: 'Commands', items: cmds.slice(0, 5) });
   }
@@ -99,7 +102,7 @@ export function paletteItems() {
   if (pl.mode === 'search' && !q) {
     groups.push({
       name: 'Recent searches',
-      items: D().recentSearches.map(s => ({
+      items: S.recent.map(s => ({
         icon: 'history',
         name: s,
         run: () => {
@@ -114,14 +117,6 @@ export function paletteItems() {
       items: [
         { icon: 'clock-alert', name: 'Overdue tasks', run: () => A.goTasks({ dataset: { f: 'overdue' } }) },
         { icon: 'user', name: 'Tasks assigned to me', run: () => go('mytasks') },
-        {
-          icon: 'signal-high',
-          name: 'High priority in Website Redesign',
-          run: () => {
-            go('project', { id: 'p1', tab: 'v:v1' });
-          },
-        },
-        { icon: 'paperclip', name: 'Files in Website Redesign', run: () => go('project', { id: 'p1', tab: 'files' }) },
       ],
     });
     return groups;
@@ -153,11 +148,11 @@ export function paletteItems() {
     groups.push({
       name: 'Files',
       items: r.files.slice(0, lim).map(f => ({
-        icon: FT[f.type].i,
+        icon: FT[fileType(f.name)].i,
         name: f.name,
         sub: proj(f.project).name,
-        r: f.size,
-        run: () => openModal({ type: 'filePreview', file: f, tid: f.task }),
+        r: fsize(f.size),
+        run: () => openModal({ type: 'filePreview', id: f.id }),
       })),
     });
   if (sc === 'all' || sc === 'comments')
@@ -177,8 +172,8 @@ export function paletteItems() {
         run: () => {
           S.ui.searchQ = q;
           S.ui.searchCat = sc;
-          if (!D().recentSearches.includes(q)) D().recentSearches.unshift(q);
-          D().recentSearches = D().recentSearches.slice(0, 5);
+          if (!S.recent.includes(q)) S.recent.unshift(q);
+          S.recent = S.recent.slice(0, 5);
           save();
           go('search');
         },
@@ -194,19 +189,12 @@ export function paletteHtml() {
   pl._flat = flat;
   pl.hl = clamp(pl.hl, 0, Math.max(flat.length - 1, 0));
   let idx = 0;
-  const ph = pl.mode === 'search' ? 'Search tasks, projects, people, files, comments…' : pl.mode === 'ws' ? 'Find a workspace…' : 'Type a command or search…';
+  const ph = pl.mode === 'search' ? 'Search tasks and projects' : pl.mode === 'ws' ? 'Find a workspace…' : 'Type a command or search…';
   return `<div class="palette" role="dialog" aria-modal="true" aria-label="Command menu">
     <div class="pal-in">${ic(pl.mode === 'search' ? 'search' : 'command', 17)}${pl.mode !== 'cmd' ? `<span class="badge" style="flex-shrink:0">${pl.mode === 'search' ? 'Search' : 'Workspace'}</span>` : ''}<input id="pal-in" data-in="palQ" value="${esc(pl.q)}" placeholder="${ph}" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pi-${pl.hl}"><kbd>Esc</kbd></div>
     ${
       pl.mode === 'search'
-        ? `<div class="pal-scope" role="tablist">${[
-            ['all', 'All', 'layers'],
-            ['tasks', 'Tasks', 'circle-check'],
-            ['projects', 'Projects', 'folder'],
-            ['people', 'People', 'users'],
-            ['files', 'Files', 'paperclip'],
-            ['comments', 'Comments', 'message-square'],
-          ]
+        ? `<div class="pal-scope" role="tablist">${searchCats()
             .map(([k, n, i]) => `<button role="tab" class="${pl.scope === k ? 'on' : ''}" data-a="palScope" data-v="${k}">${ic(i, 12)}${n}</button>`)
             .join('')}</div>`
         : ''

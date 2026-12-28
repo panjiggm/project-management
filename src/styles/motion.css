@@ -122,6 +122,10 @@
   display: flex;
   flex-direction: column;
 }
+/* Centered, but never narrower than there is room for. */
+.pbody > .page {
+  width: 100%;
+}
 .pbody.fx-tab > * {
   animation: riseIn 0.26s var(--ease) both;
 }

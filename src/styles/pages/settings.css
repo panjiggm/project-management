@@ -206,3 +206,47 @@
   height: 100%;
   background: var(--accent);
 }
+
+/* two-factor sign-in */
+.tfa-scan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 18px;
+}
+.qr {
+  width: 184px;
+  height: 184px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.qr svg {
+  display: block;
+}
+.tfa-key {
+  margin: 8px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tfa-code {
+  width: 150px;
+  letter-spacing: 0.2em;
+  font-size: 15px;
+}
+.tfa-code.input-lg {
+  width: 100%;
+  text-align: center;
+}
+.codes {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 6px 28px;
+  padding: 14px;
+  font-size: 13px;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  user-select: all;
+}

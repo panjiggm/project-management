@@ -4,6 +4,7 @@
 import { $$ } from '../core/utils.js';
 import { S } from '../core/store.js';
 import { render } from '../shell/render.js';
+import { isGone } from '../shell/tidy.js';
 import { A, BLUR, DBL, IN } from './actions.js';
 
 document.addEventListener(
@@ -32,6 +33,7 @@ document.addEventListener(
     }
     if (!el) return;
     if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && el.type === 'checkbox' && el.dataset.a)) e.preventDefault();
+    if (isGone(el.dataset.id)) return render();
     const fn = A[el.dataset.a];
     if (fn) {
       e.stopPropagation();

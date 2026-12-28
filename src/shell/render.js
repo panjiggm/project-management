@@ -1,6 +1,7 @@
 /* =====================================================================
    SHELL: render loop, router, sidebar, topbar, skeletons, filter engine
    ===================================================================== */
+import { APP_NAME } from '../../shared/app-name.js';
 import { $, $$ } from '../core/utils.js';
 import { D, S, mem, proj, team } from '../core/store.js';
 import { applyPrefs } from '../core/theme.js';
@@ -11,29 +12,11 @@ import { tlAfter } from '../views/timeline.js';
 import { renderLayer } from '../overlays/drawer.js';
 import { placePop } from '../overlays/popovers.js';
 import { renderAuth } from '../pages/auth.js';
+import { leaveTaskAddress, linkTo, pushAddress } from './address.js';
+import { loadDevices } from '../sync/devices.js';
+import { renderBoot } from './boot.js';
+import { ROUTE_NAMES } from './routes.js';
 
-export const ROUTE_NAMES = {
-  home: 'Home',
-  inbox: 'Inbox',
-  mytasks: 'My Tasks',
-  favorites: 'Favorites',
-  notifications: 'Notifications',
-  search: 'Search',
-  overview: 'Overview',
-  projects: 'Projects',
-  tasks: 'Tasks',
-  calendar: 'Calendar',
-  timeline: 'Timeline',
-  members: 'Members',
-  member: 'Member',
-  teams: 'Teams',
-  team: 'Team',
-  activity: 'Activity',
-  settings: 'Settings',
-  system: 'Design system',
-  states: 'System states',
-  archive: 'Archive',
-};
 export const ROUTE_ICONS = {
   home: 'house',
   inbox: 'inbox',
@@ -57,8 +40,14 @@ export const ROUTE_ICONS = {
 
 export function go(route, params = {}, opt = {}) {
   if (route === 'project' && !params.tab) params.tab = 'board';
-  if (!opt.back) S.ui.history.push({ route: S.ui.route, params: S.ui.params });
+  pushAddress(linkTo(route, params));
+  showPage(route, params, opt);
+}
+/* Shows a page without touching the address. */
+export function showPage(route, params, opt = {}) {
   const same = S.ui.route === route && JSON.stringify(S.ui.params) === JSON.stringify(params);
+  // Messages, a typed password, the list of sessions, and keys and codes belong to the page that is closing.
+  if (!same) Object.assign(S.ui, { errors: {}, pwNew: '', pwDone: false, devices: null, tfa: null });
   S.ui.route = route;
   S.ui.params = params;
   S.ui.mnav = false;
@@ -107,7 +96,7 @@ export function tryFocus(key) {
 }
 export function pageTitle() {
   const u = S.ui;
-  if (u.auth) return 'Gr8r Studio';
+  if (u.auth || !D()) return APP_NAME;
   let t = ROUTE_NAMES[u.route] || 'Not found';
   if (u.route === 'project' && proj(u.params.id)) t = `${(PTABS.find(x => x[0] === u.params.tab) || [0, 'Saved view'])[1]} · ${proj(u.params.id).name}`;
   if (u.route === 'member' && mem(u.params.id)) t = mem(u.params.id).name;
@@ -124,13 +113,22 @@ export function makeFocusable() {
 }
 export function render() {
   applyPrefs();
+  if (S.ui.boot !== 'ready') {
+    $('#app').innerHTML = renderBoot();
+    $('#layer').innerHTML = '';
+    document.title = APP_NAME;
+    return;
+  }
+  // Without a workspace there is nothing to show but onboarding.
+  if (!S.data && !S.ui.auth) S.ui.auth = 'onboarding';
+  if (S.data && !S.ui.auth) leaveTaskAddress();
   const prevOv = render._ov || {};
   const ov = { pop: !!S.ui.pop, modals: S.ui.modals.length, drawer: S.ui.drawer, pal: !!S.ui.palette, sub: !!S.ui.subOpen };
   // Entrances animate only on the render where the surface first appears.
   const fx = S.ui.fx || (S.ui.fx = {});
   if (ov.drawer && prevOv.drawer !== ov.drawer) fx.drawer = true;
   if (ov.modals > (prevOv.modals || 0)) fx.modal = ov.modals;
-  const popSig = S.ui.pop ? [S.ui.pop.type, S.ui.pop.id, S.ui.pop.i, S.ui.pop.field, S.ui.pop.ctx, S.ui.pop.key].join('|') : '';
+  const popSig = S.ui.pop ? [S.ui.pop.type, S.ui.pop.id, S.ui.pop.i, S.ui.pop.sid, S.ui.pop.field, S.ui.pop.ctx, S.ui.pop.key].join('|') : '';
   if (popSig && popSig !== render._popSig) fx.pop = true;
   render._popSig = popSig;
   if (S.ui.sel.size && !render._selN) fx.bulk = true;
@@ -202,6 +200,7 @@ export function afterRender() {
   const pal = $('#pal-in');
   if (pal && document.activeElement !== pal && !S.ui.pop) pal.focus();
   if ((S.ui.route === 'project' && S.ui.params.tab === 'timeline') || S.ui.route === 'timeline') tlAfter();
+  if (!S.ui.auth && S.ui.route === 'settings' && S.ui.params.sec === 'sessions') loadDevices();
 }
 /* Headline numbers count up once when a dashboard is entered. */
 export function countUp() {

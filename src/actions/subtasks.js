@@ -2,10 +2,11 @@
    ACTIONS · SUBTASKS: open, navigate, rename, notes, promote
    ===================================================================== */
 import { $, esc } from '../core/utils.js';
-import { S, logAct, save, task } from '../core/store.js';
-import { mutate, toast } from '../ui/toast.js';
+import { S, task } from '../core/store.js';
+import { toast } from '../ui/toast.js';
+import { typed } from '../sync/text.js';
 import { render } from '../shell/render.js';
-import { A, BLUR, IN, createTask } from './actions.js';
+import { A, BLUR, IN, addTask, taskEl, updateSubtask } from './actions.js';
 
 export const subOf = (t, sid) => t && t.subtasks.find(s => s.id === sid);
 A.openSub = el => {
@@ -38,43 +39,30 @@ BLUR.commitSubTitle = el => {
   const t = task(el.dataset.id);
   const s = subOf(t, el.dataset.sid);
   const v = el.value.trim();
-  if (s && v && v !== s.title)
-    mutate(() => {
-      s.title = v;
-      t.updated = Date.now();
-    });
+  if (s && v && v !== s.title) updateSubtask(t.id, s.id, { title: v });
 };
 IN.subNote = el => {
-  const t = task(el.dataset.id);
-  const s = subOf(t, el.dataset.sid);
-  if (s) {
-    s.note = el.value;
-    save();
-  }
+  if (subOf(task(el.dataset.id), el.dataset.sid)) typed('subtask', el.dataset.sid, el.value);
 };
 A.promoteSub = el => {
-  const t = task(el.dataset.id);
-  const s = subOf(t, el.dataset.sid);
+  const parent = task(el.dataset.id);
+  const s = subOf(parent, el.dataset.sid);
   if (!s) return;
-  let n;
-  if (
-    !mutate(() => {
-      n = createTask({
-        title: s.title,
-        project: t.project,
-        status: s.done ? 'done' : 'todo',
-        assignee: s.assignee || t.assignee,
-        priority: t.priority,
-        due: s.due || null,
-        labels: [...t.labels],
-        desc: s.note ? `<p>${esc(s.note)}</p>` : '',
-      });
-      t.subtasks = t.subtasks.filter(x => x !== s);
-      logAct('converted a subtask of', t, `into ${n.key}`);
-    })
-  )
-    return;
   S.ui.subOpen = null;
-  render();
-  toast(`Converted to ${n.key}`, { action: 'Open', onAction: () => A.openTask({ dataset: { id: n.id } }) });
+  parent.subtasks = parent.subtasks.filter(x => x !== s);
+  const t = addTask(
+    {
+      title: s.title,
+      project: parent.project,
+      status: s.done ? 'done' : 'todo',
+      completedAt: s.done ? Date.now() : null,
+      assignee: s.assignee ?? parent.assignee,
+      priority: parent.priority,
+      due: s.due,
+      labels: [...parent.labels],
+      desc: s.note ? `<p>${esc(s.note)}</p>` : '',
+    },
+    ({ id: newId }) => ({ type: 'subtask.promote', payload: { id: s.id, newId } }),
+  );
+  toast(`Converted “${s.title}” to a task`, { action: 'Open', onAction: () => A.openTask(taskEl(t.id)) });
 };

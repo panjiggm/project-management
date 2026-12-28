@@ -185,6 +185,10 @@
 .ttl-edit:hover {
   background: var(--surface-2);
 }
+.ttl-edit.ro {
+  background: none;
+  overflow-wrap: anywhere;
+}
 .ttl-edit:focus {
   background: var(--surface-2);
   box-shadow: 0 0 0 1px var(--border-strong);
@@ -468,6 +472,9 @@
 }
 .pop.enter {
   animation: popIn 0.16s var(--ease) both;
+}
+.cal-day:hover {
+  background: var(--surface-2);
 }
 .pop .pin {
   padding: 4px 4px 6px;

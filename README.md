@@ -1,22 +1,30 @@
-# Gr8r Studio
+# Assist Projects
 
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
 
-Built with plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). There is no
-UI framework and no runtime dependency.
+The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
+UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1 and files in R2.
 
-![Gr8r Studio home dashboard](docs/preview.png)
+![Assist Projects home dashboard](docs/preview.png)
 
 ## Getting started
 
-Requires Node.js 18 or newer (`.nvmrc` pins 22).
+Requires Node.js 22.19+ or 24+ (`.nvmrc` pins 22).
+
+1. Run `npm install`.
+2. Copy `.dev.vars.example` to `.dev.vars` and fill in both values. Only the emails listed there, and people who
+   were invited to a workspace, can sign up.
+3. Run `npm run db:migrate:local`, and again whenever there is a new migration.
+4. Run `npm run dev` and open http://localhost:5173.
+
+Emails are not sent on your computer. Open http://localhost:5173/api/dev/outbox to find the links for
+verifying an address or accepting an invitation.
 
 ```bash
-npm install
-npm run dev       # http://localhost:5173 with hot reload
-npm run build     # production build in dist/
-npm run preview   # serve the production build locally
+npm run build     # production build
+npm test          # unit and Worker tests
+npm run test:e2e  # browser tests on a built copy; run "npx playwright install chromium" once first
 npm run lint      # ESLint
 npm run format    # Prettier
 ```
@@ -25,10 +33,14 @@ npm run format    # Prettier
 
 ```
 index.html              HTML entry; loads src/main.js
-public/favicon.svg      brand mark
+public/                 brand mark, and the security headers (_headers)
+cloudflare.config.ts    the Worker: one configuration per environment
+migrations/             D1 migrations, made with "npm run db:generate"
+shared/                 rules that the browser and the Worker both use
+test/                   unit, worker and e2e tests
 vite.config.js          Vite config, including the Lucide icon-subset plugin
 eslint.config.js        lint rules (ESLint flat config); formatting by Prettier (.prettierrc.json)
-.github/workflows/      CI: lint, format check, build
+.github/workflows/      CI, and the staging deploy
 docs/preview.png        README screenshot
 src/
   main.js               entry: imports styles and modules, then boots the app
@@ -39,7 +51,7 @@ src/
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
   core/                 utilities, constants, icons, store (state + lookups), theme
-  data/seed.js          demo workspace data
+  sync/                 talks to the API: session, account, preferences, the queue of changes, live updates
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer
@@ -48,16 +60,116 @@ src/
   overlays/             task drawer, modals, popovers, context menu, command palette
   features/             teams, subtasks, archive (rendering)
   actions/              user actions, event wiring, keyboard shortcuts, drag and drop
+worker/
+  index.js              the API entry; everything under /api
+  auth.js  session.js   sign-in with Better Auth
+  routes/               one module per group of addresses
+  access.js             who may see and change what
+  invites.js            invitations by email
+  html.js               cleans task descriptions
+  read/                 turns rows into the data that the pages use
+  commands/             every change a browser can ask for
+  db/                   Drizzle schema
+  email/                templates and sending
+  files.js              the only module that touches the bucket with files
+  live.js               the live connection
+  cleanup.js  purge.js  every day: old records, and what was deleted a week ago
+  room.js               Durable Object that tells browsers about changes, and who is online
 ```
 
 ### Layers
 
 Dependencies point downward:
 
-1. `core/` and `data/` depend on nothing else in the app.
+1. `core/` depends on nothing else in the app.
 2. `ui/`, `shell/`, `components/`, `pages/`, `views/`, `overlays/` and `features/` render HTML from state.
 3. `actions/` change state and re-render. Each action module registers its handlers on the
    shared action table (`A`) when it loads, so `main.js` imports them after `actions/actions.js`.
+
+## People and access
+
+| In a workspace                             | Owner | Admin | Member                                   | Guest |
+| ------------------------------------------ | ----- | ----- | ---------------------------------------- | ----- |
+| Create projects                            | yes   | yes   | if the workspace allows it               | no    |
+| Invite people                              | yes   | yes   | guests to their own projects, if allowed | no    |
+| Change roles, teams and workspace settings | yes   | yes   | no                                       | no    |
+| Delete the workspace                       | yes   | no    | no                                       | no    |
+
+In a project someone can **view**, **comment**, **edit** or have **full access**; each includes the ones before it.
+The lead has full access, and so do owners and admins, except in private projects that they aren't in. Members can
+comment in every project that isn't private. Guests see only the projects they were added to, and can at most
+comment. They get no email addresses, teams or other people. `worker/access.js` decides all of this; the browser
+only hides what would be refused (`src/actions/rights.js`).
+
+An invitation is a link in an email that works for 7 days, only for that address, and lets that address sign up.
+A workspace can send 50 a day, and so can a person in all their workspaces together, 20 at a time and one per minute to the same person.
+
+Someone who is mentioned, gets a task, or has a task that was commented on or moved gets a notification in the app.
+Settings → Notifications turns each kind off. There are no emails about these.
+
+### Two-factor authentication
+
+Settings → Two-factor authentication asks for a code from an authenticator app at every sign-in with a password.
+Ten recovery codes, each for one sign-in, are for when the phone is gone. Without those either, only the owner of
+the server can open the account again ([docs/deploy.md](docs/deploy.md)). Signing in with Google doesn't ask for a code.
+
+## Data
+
+| What                                                                               | Where                                                |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Accounts, workspaces, members, teams, projects, tasks, comments, notifications     | D1                                                   |
+| The contents of files                                                              | R2                                                   |
+| Theme, notification choices and other preferences                                  | D1, with your account                                |
+| How a view is sorted, filtered and grouped, the collapsed sidebar, recent searches | `localStorage`, on this device                       |
+| Changes that are not saved yet, unsent comments, and uploads                       | Memory only. The browser warns before the tab closes |
+
+`GET /api/w/:slug/bootstrap` fills `S.data` with everything the person may see. After that the page changes
+`S.data` first, shows it, and sends a command to `POST /api/w/:slug/commands`. Commands wait in one queue
+(`src/sync/queue.js`), go out in order, and are tried again until the server answers. Each has an id, so
+sending it twice changes nothing twice. The answer holds the final version of everything that changed. When the
+server refuses a command, the page explains why and loads the data again.
+
+### Files
+
+A file belongs to a project, and can be attached to a task. `PUT /api/w/:slug/files/:id/content` streams it to R2, up
+to 50 MB a file and 2 GB a workspace. `worker/files.js` first writes a row that counts towards the space, then stores
+the contents, checks the access again, and only then shows the file to others. The browser picks the id, so trying
+again after a lost connection gives one file. Cancelling gives the space back. Renaming, attaching and deleting are commands like any other.
+
+The bucket has no public address. Every download goes through the Worker, which checks the access each time and decides
+the type from the name: common images and PDFs open in the browser, everything else is downloaded.
+
+### Deleting
+
+Deleting hides something and Undo brings it back. A week later the daily job (`worker/purge.js`) removes it for good,
+with everything in it. Archiving keeps everything. For files the contents go first and the row after that, so nothing
+stays in the bucket without a row. The database refuses to remove a task or project that still has files.
+
+### Live updates
+
+After a command is saved, the Worker tells the workspace's Durable Object (`worker/room.js`) its number, and the
+room passes that on to every open browser over a WebSocket (`GET /api/w/:slug/live`). The number is all it carries.
+A browser that is behind asks `GET /api/w/:slug/changes?since=…`, which checks what that person may see. The room
+also says who is online.
+
+The WebSocket only makes things faster. The page also asks when it connects, when the tab is opened again, and every
+minute while it is visible. `change_log` keeps seven days; after a longer absence the page loads everything again.
+Changes from elsewhere wait until our own are saved, and the page isn't redrawn while someone types or drags.
+
+Names, theme and other preferences still need a reload in other tabs.
+
+### Adding a command
+
+1. In `worker/commands/`, add `'thing.verb': { payload, run }` to the module of that thing. `payload` is a strict
+   Zod schema made from `fields.js`.
+2. In `run(ctx, payload)`, first look the thing up through `access.js`, which refuses what this person may not
+   touch. This also goes for every other id in the payload. Then collect the statements with `ctx.write()`, name
+   what changed with `ctx.changed()`, and add a line to the activity with `ctx.log()`. The engine runs all of it as
+   one transaction.
+3. A new kind of entity also needs a reader in `worker/read/entities.js` and a place in `src/sync/changes.js`.
+4. Test it in `test/worker/commands/`, and add its ids to `foreign-ids.test.js`, which tries ids from another
+   workspace.
+5. In `src/actions/`, call `mutate(change, commands)`. Use `undoToast()` when it can be undone.
 
 ## Conventions
 
@@ -65,6 +177,8 @@ Dependencies point downward:
   (`S`). `render()` rebuilds the shell and keeps focus and scroll positions.
 - **Interactions:** elements declare `data-a="actionName"`. `actions/events.js` delegates the
   click to `A.actionName`. Inputs use `data-in`, blur handlers use `data-blur`.
+- **Text from people:** wrap it in `esc()` where it enters HTML, never when saving it.
+  `test/unit/xss.test.js` checks every page, menu and dialog.
 - **Layout:** every page edge uses `var(--gutter)`, so the breadcrumb, page header, toolbar,
   list, table and board start on the same line.
 - **Dropdowns:** write a normal `<select class="select">`. `ui/select.js` renders it as the
@@ -74,13 +188,15 @@ Dependencies point downward:
 
 ## Continuous integration
 
-Every push and pull request runs lint, the format check and a production build
-(`.github/workflows/ci.yml`).
+Every pull request and every push to `main` runs lint, the format check, all tests and a production
+build (`.github/workflows/ci.yml`).
 
 ## Deploy
 
-`vercel.json` builds with Vite and serves `dist/`.
+A push to `main` runs the same checks and then deploys staging. Production is deployed by hand: Actions →
+Production → Run workflow.
+[docs/deploy.md](docs/deploy.md) explains the setup (in Indonesian).
 
 ## License
 
-[MIT](LICENSE) © 2026 Gr8r Studio
+[MIT](LICENSE)

@@ -1,11 +1,13 @@
 /* ---------- drag & drop ---------- */
 import { $, $$, addD, diffD, fmtDate, iso, parse } from '../core/utils.js';
 import { PR, ST } from '../core/constants.js';
-import { D, S, proj, save, task } from '../core/store.js';
-import { mutate, toast } from '../ui/toast.js';
+import { D, S, canEditTask, may, proj, save, task } from '../core/store.js';
+import { sendFiles } from '../sync/uploads.js';
+import { refuse, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
-import { applyPatch, handleFiles, updateTask } from './actions.js';
+import { orderProjects, updateTask } from './actions.js';
+import { addToForm } from './files.js';
 
 export let DRAG = null;
 export function clearDropMarks() {
@@ -48,12 +50,15 @@ document.addEventListener('dragend', () => {
   DRAG = null;
   clearDropMarks();
 });
+const FILE_ZONES = '[data-dropzone],[data-dropzone-task],[data-dropzone-form],.drawer';
 document.addEventListener('dragover', e => {
   const hasFiles = e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   if (hasFiles) {
-    const dz = e.target.closest?.('[data-dropzone],[data-dropzone-task],.drawer');
+    // Anywhere else the browser would leave the app to open the file.
+    e.preventDefault();
+    const dz = e.target.closest?.(FILE_ZONES);
+    e.dataTransfer.dropEffect = dz ? 'copy' : 'none';
     if (dz) {
-      e.preventDefault();
       $$('.dropzone.over').forEach(x => x !== dz && x.classList.remove('over'));
       dz.classList?.add('over');
     }
@@ -117,15 +122,15 @@ document.addEventListener('dragleave', e => {
 document.addEventListener('drop', e => {
   const files = e.dataTransfer?.files;
   if (files && files.length && !DRAG) {
-    const dz = e.target.closest?.('[data-dropzone],[data-dropzone-task],.drawer');
-    if (!dz) return;
     e.preventDefault();
     clearDropMarks();
-    if (dz.dataset.dropzone) handleFiles(files, { project: dz.dataset.dropzone });
-    else {
-      const t = task(dz.dataset.dropzoneTask || S.ui.drawer);
-      if (t) handleFiles(files, { project: t.project, task: t.id });
-    }
+    const dz = e.target.closest?.(FILE_ZONES);
+    if (!dz) return;
+    if (dz.dataset.dropzoneForm) return addToForm(files);
+    const t = !dz.dataset.dropzone && task(S.ui.drawer);
+    const project = dz.dataset.dropzone || t?.project;
+    if (!may(proj(project), 'edit')) return refuse();
+    sendFiles(files, { project, task: t?.id });
     return;
   }
   if (!DRAG) return;
@@ -133,28 +138,32 @@ document.addEventListener('drop', e => {
   const d = DRAG;
   DRAG = null;
   clearDropMarks();
+  // It may have been deleted elsewhere while it was dragged.
+  if (!(d.type === 'proj' ? proj(d.id) : task(d.id))) return render();
+  if (d.type !== 'proj' && !canEditTask(task(d.id))) {
+    refuse();
+    return render();
+  }
   if (d.type === 'card' && d.col) {
     const t = task(d.id);
     const colTs = D()
       .tasks.filter(x => x.status === d.col && x.id !== t.id && !x.archived)
       .sort((a, b) => a.order - b.order);
     let order;
-    if (d.before) {
-      const i = colTs.findIndex(x => x.id === d.before);
+    const i = colTs.findIndex(x => x.id === d.before);
+    if (i >= 0) {
       const prev = colTs[i - 1];
       const nx = colTs[i];
       order = prev ? (prev.order + nx.order) / 2 : nx.order - 1;
     } else order = colTs.length ? colTs[colTs.length - 1].order + 1 : t.order;
     const moved = t.status !== d.col;
     fxSet({ moved: t.id });
-    mutate(() => {
-      t.order = order;
-      if (moved) applyPatch(t, { status: d.col });
-    });
+    updateTask(t.id, { order, status: d.col });
     if (moved) toast(`Moved “${t.title}” to ${ST[d.col].name}`, { ms: 2200 });
   } else if (d.type === 'row' && d.target) {
     const t = task(d.id),
       tg = task(d.target);
+    if (!tg) return render();
     const key = d.lkey;
     const v = key ? viewOf(key) : null;
     const all = D()
@@ -169,17 +178,11 @@ document.addEventListener('drop', e => {
       if (g === 'status' && ST[d.group]) patch.status = d.group;
       if (g === 'priority' && PR[d.group]) patch.priority = d.group;
       if (g === 'assignee') patch.assignee = d.group === 'none' ? null : d.group;
-      if (g === 'project' && proj(d.group)) patch.project = d.group;
+      if (g === 'project' && may(proj(d.group), 'edit')) patch.project = d.group;
     }
-    let switched = false;
-    mutate(() => {
-      t.order = order;
-      applyPatch(t, patch);
-      if (v && v.sort.f !== 'manual') {
-        v.sort = { f: 'manual', dir: 1 };
-        switched = true;
-      }
-    });
+    const switched = v && v.sort.f !== 'manual';
+    if (switched) v.sort = { f: 'manual', dir: 1 };
+    updateTask(t.id, { ...patch, order });
     if (switched) toast('Sorted manually to keep your order', { kind: 'info', ms: 2200 });
   } else if (d.type === 'cal' && d.day) {
     const t = task(d.id);
@@ -188,12 +191,10 @@ document.addEventListener('drop', e => {
     fxSet({ moved: t.id });
     updateTask(t.id, { due: d.day, ...(len != null ? { start: iso(addD(parse(d.day), -len)) } : {}) });
     toast(`Rescheduled “${t.title}” to ${fmtDate(d.day)}`, { ms: 2200 });
-  } else if (d.type === 'proj' && d.before && d.before !== d.id) {
+  } else if (d.type === 'proj' && proj(d.before) && d.before !== d.id) {
     const o = D().projOrder.filter(x => x !== d.id);
     o.splice(o.indexOf(d.before), 0, d.id);
-    D().projOrder = o;
-    save();
-    render();
+    orderProjects(o);
   }
 });
 
@@ -257,7 +258,7 @@ document.addEventListener('pointerdown', e => {
     }, 60);
     const days = Math.round((ev.clientX - x0) / dw);
     const t = task(b.dataset.bar);
-    if (!days) {
+    if (!days || !canEditTask(t)) {
       render();
       return;
     }

@@ -1,90 +1,92 @@
-/* ---------- seed data ---------- */
-import { dOff, minsAgo, uid } from '../core/utils.js';
+/* The sample workspace the prototype shipped with. Only tests use it, as the reference for the shape of S.data. */
+import { dOff, minsAgo } from '../../src/core/utils.js';
+
+const uid = p => p + Math.random().toString(36).slice(2, 8);
 
 export function seed() {
   const members = [
     {
       id: 'm1',
       name: 'Tanjim Islam',
-      email: 'hello@gr8rstudio.com',
+      email: 'hello@example.com',
       role: 'Owner',
       team: 'product',
       title: 'Head of Product',
       c: '#5A67D8',
       status: 'active',
-      last: 0,
+      lastSeen: minsAgo(0),
       tz: 'San Francisco',
     },
     {
       id: 'm2',
       name: 'Sarah Chen',
-      email: 'sarah@gr8rstudio.com',
+      email: 'sarah@example.com',
       role: 'Admin',
       team: 'design',
       title: 'Design Lead',
       c: '#C54B78',
       status: 'active',
-      last: 4,
+      lastSeen: minsAgo(4),
       tz: 'New York',
     },
     {
       id: 'm3',
       name: 'John Carter',
-      email: 'john@gr8rstudio.com',
+      email: 'john@example.com',
       role: 'Member',
       team: 'eng',
       title: 'Frontend Engineer',
       c: '#3B82C4',
       status: 'active',
-      last: 22,
+      lastSeen: minsAgo(22),
       tz: 'London',
     },
     {
       id: 'm4',
       name: 'Emma Wilson',
-      email: 'emma@gr8rstudio.com',
+      email: 'emma@example.com',
       role: 'Member',
       team: 'design',
       title: 'Product Designer',
       c: '#23918A',
       status: 'active',
-      last: 9,
+      lastSeen: minsAgo(9),
       tz: 'Berlin',
     },
     {
       id: 'm5',
       name: 'Priya Patel',
-      email: 'priya@gr8rstudio.com',
+      email: 'priya@example.com',
       role: 'Member',
       team: 'mkt',
       title: 'Content Strategist',
       c: '#C48A1E',
       status: 'active',
-      last: 95,
+      lastSeen: minsAgo(95),
       tz: 'Toronto',
     },
     {
       id: 'm6',
       name: 'Marcus Lee',
-      email: 'marcus@gr8rstudio.com',
+      email: 'marcus@example.com',
       role: 'Member',
       team: 'eng',
       title: 'Backend Engineer',
       c: '#8662C9',
       status: 'active',
-      last: 240,
+      lastSeen: minsAgo(240),
       tz: 'Singapore',
     },
     {
       id: 'm7',
       name: 'Lena Fischer',
-      email: 'lena@gr8rstudio.com',
+      email: 'lena@example.com',
       role: 'Admin',
       team: 'product',
       title: 'QA Lead',
       c: '#3D8E5F',
       status: 'active',
-      last: 1500,
+      lastSeen: minsAgo(1500),
       tz: 'Munich',
     },
     {
@@ -96,7 +98,7 @@ export function seed() {
       title: 'Freelance Copywriter',
       c: '#C0612B',
       status: 'invited',
-      last: null,
+      lastSeen: null,
       tz: 'Madrid',
     },
   ];
@@ -114,13 +116,13 @@ export function seed() {
       start: dOff(-30),
       fav: true,
       members: ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'],
-      desc: 'Rebuild gr8rstudio.com with a clearer information architecture, a responsive component library, and a faster CMS-driven blog.',
+      desc: 'Rebuild the company website with a clearer information architecture, a responsive component library, and a faster CMS-driven blog.',
       milestones: [
         { name: 'Wireframes signed off', date: dOff(2) },
         { name: 'Dev handoff', date: dOff(14) },
         { name: 'Public launch', date: dOff(24) },
       ],
-      last: 12,
+      lastSeen: minsAgo(12),
     },
     {
       id: 'p2',
@@ -140,7 +142,7 @@ export function seed() {
         { name: 'Beta build', date: dOff(9) },
         { name: 'App Store submission', date: dOff(45) },
       ],
-      last: 48,
+      lastSeen: minsAgo(48),
     },
     {
       id: 'p3',
@@ -160,7 +162,7 @@ export function seed() {
         { name: 'Creative lock', date: dOff(12) },
         { name: 'Campaign live', date: dOff(21) },
       ],
-      last: 130,
+      lastSeen: minsAgo(130),
     },
     {
       id: 'p4',
@@ -180,7 +182,7 @@ export function seed() {
         { name: 'Go / no-go', date: dOff(11) },
         { name: 'Launch day', date: dOff(12) },
       ],
-      last: 35,
+      lastSeen: minsAgo(35),
     },
     {
       id: 'p5',
@@ -197,7 +199,7 @@ export function seed() {
       members: ['m2', 'm3', 'm4'],
       desc: 'Shared tokens, components, and documentation used by web and mobile teams.',
       milestones: [{ name: 'v2 tokens', date: dOff(3) }],
-      last: 300,
+      lastSeen: minsAgo(300),
     },
     {
       id: 'p6',
@@ -215,7 +217,7 @@ export function seed() {
       private: true,
       desc: 'Self-serve billing and support portal for enterprise customers. Restricted during contract review.',
       milestones: [],
-      last: 2880,
+      lastSeen: minsAgo(2880),
     },
     {
       id: 'p7',
@@ -232,7 +234,7 @@ export function seed() {
       members: ['m1', 'm3', 'm5'],
       desc: 'Launch site for the spring release. Shipped and handed to the web team for maintenance.',
       milestones: [],
-      last: 26000,
+      lastSeen: minsAgo(26000),
     },
   ];
   let n = 0;
@@ -254,7 +256,6 @@ export function seed() {
           start: due == null ? null : dOff(due - (x.len || 4)),
           labels,
           subtasks: [],
-          attachments: [],
           deps: [],
           desc: '',
           estimate: x.est || null,
@@ -281,10 +282,6 @@ export function seed() {
       { id: 's2', title: 'Tablet layout', done: true },
       { id: 's3', title: 'Mobile layout', done: true },
       { id: 's4', title: 'Annotate interactions', done: false },
-    ],
-    attachments: [
-      { id: 'a1', name: 'homepage-wireframes-v3.fig', type: 'fig', size: '4.2 MB', by: 'm2', at: minsAgo(300) },
-      { id: 'a2', name: 'nav-audit-findings.pdf', type: 'pdf', size: '860 KB', by: 'm2', at: minsAgo(8000) },
     ],
   });
   t('p1', 'Finalize navigation', 'progress', 'm3', 'high', 0, ['design', 'frontend'], {
@@ -474,18 +471,18 @@ export function seed() {
     { id: 'n10', type: 'update', by: null, task: 't28', text: 'is due today', snippet: 'Triage beta tester feedback', at: minsAgo(20), read: false },
   ];
   const files = [
-    { id: 'f1', project: 'p1', name: 'homepage-wireframes-v3.fig', type: 'fig', size: '4.2 MB', by: 'm2', at: minsAgo(300), task: 't3' },
-    { id: 'f2', project: 'p1', name: 'nav-audit-findings.pdf', type: 'pdf', size: '860 KB', by: 'm2', at: minsAgo(8000), task: 't3' },
-    { id: 'f3', project: 'p1', name: 'brand-photography-set.zip', type: 'zip', size: '128 MB', by: 'm4', at: minsAgo(3000) },
-    { id: 'f4', project: 'p1', name: 'hero-exploration.png', type: 'img', size: '2.1 MB', by: 'm4', at: minsAgo(1400) },
-    { id: 'f5', project: 'p1', name: 'content-inventory.xlsx', type: 'sheet', size: '310 KB', by: 'm5', at: minsAgo(9000) },
-    { id: 'f6', project: 'p1', name: 'sitemap-v2.pdf', type: 'pdf', size: '540 KB', by: 'm1', at: minsAgo(12000) },
-    { id: 'f7', project: 'p1', name: 'interview-notes.docx', type: 'doc', size: '96 KB', by: 'm1', at: minsAgo(20000) },
-    { id: 'f8', project: 'p1', name: 'analytics-events.json', type: 'code', size: '12 KB', by: 'm6', at: minsAgo(700) },
-    { id: 'f9', project: 'p2', name: 'onboarding-flow.fig', type: 'fig', size: '6.8 MB', by: 'm4', at: minsAgo(500) },
-    { id: 'f10', project: 'p2', name: 'beta-feedback.xlsx', type: 'sheet', size: '220 KB', by: 'm1', at: minsAgo(900) },
-    { id: 'f11', project: 'p3', name: 'campaign-brief.pdf', type: 'pdf', size: '1.1 MB', by: 'm5', at: minsAgo(4000) },
-    { id: 'f12', project: 'p4', name: 'launch-plan.docx', type: 'doc', size: '180 KB', by: 'm1', at: minsAgo(6000) },
+    { id: 'f1', project: 'p1', name: 'homepage-wireframes-v3.fig', size: 4404019, by: 'm2', at: minsAgo(300), task: 't3' },
+    { id: 'f2', project: 'p1', name: 'nav-audit-findings.pdf', size: 880640, by: 'm2', at: minsAgo(8000), task: 't3' },
+    { id: 'f3', project: 'p1', name: 'brand-photography-set.zip', size: 134217728, by: 'm4', at: minsAgo(3000) },
+    { id: 'f4', project: 'p1', name: 'hero-exploration.png', size: 2202009, by: 'm4', at: minsAgo(1400) },
+    { id: 'f5', project: 'p1', name: 'content-inventory.xlsx', size: 317440, by: 'm5', at: minsAgo(9000) },
+    { id: 'f6', project: 'p1', name: 'sitemap-v2.pdf', size: 552960, by: 'm1', at: minsAgo(12000) },
+    { id: 'f7', project: 'p1', name: 'interview-notes.docx', size: 98304, by: 'm1', at: minsAgo(20000) },
+    { id: 'f8', project: 'p1', name: 'analytics-events.json', size: 12288, by: 'm6', at: minsAgo(700) },
+    { id: 'f9', project: 'p2', name: 'onboarding-flow.fig', size: 7130316, by: 'm4', at: minsAgo(500) },
+    { id: 'f10', project: 'p2', name: 'beta-feedback.xlsx', size: 225280, by: 'm1', at: minsAgo(900) },
+    { id: 'f11', project: 'p3', name: 'campaign-brief.pdf', size: 1153433, by: 'm5', at: minsAgo(4000) },
+    { id: 'f12', project: 'p4', name: 'launch-plan.docx', size: 184320, by: 'm1', at: minsAgo(6000) },
   ];
   const events = [
     { id: 'e1', title: 'Design review', date: dOff(1), time: '10:00', project: 'p1' },
@@ -498,9 +495,9 @@ export function seed() {
   const tmp = tk('t3');
   tmp.updated = minsAgo(38);
   return {
-    ws: { name: 'Gr8r Studio', url: 'gr8rstudio', c: '#1D1C1A', brand: true },
+    ws: { name: 'My Workspace', url: 'my-workspace', c: '#1D1C1A' },
     workspaces: [
-      { id: 'w1', name: 'Gr8r Studio', c: '#1D1C1A', plan: 'Team', brand: true },
+      { id: 'w1', name: 'My Workspace', c: '#1D1C1A', plan: 'Team' },
       { id: 'w2', name: 'Personal', c: '#3D8E5F', plan: 'Free' },
       { id: 'w3', name: 'Acme Labs', c: '#3B82C4', plan: 'Business' },
     ],
@@ -515,10 +512,9 @@ export function seed() {
     events,
     projOrder: projects.map(p => p.id),
     savedViews: [{ id: 'v1', project: 'p1', name: 'High priority', type: 'list', filters: [{ f: 'priority', op: 'is', v: ['urgent', 'high'] }] }],
-    recentSearches: ['homepage', 'Sarah', 'wireframes'],
     sessions: [
       { id: 'se1', dev: 'MacBook Pro · Chrome', loc: 'San Francisco, US', at: 'Active now', cur: true },
-      { id: 'se2', dev: 'iPhone 15 · Gr8r app', loc: 'San Francisco, US', at: '2 hours ago' },
+      { id: 'se2', dev: 'iPhone 15 · Mobile app', loc: 'San Francisco, US', at: '2 hours ago' },
       { id: 'se3', dev: 'Windows · Edge', loc: 'Oakland, US', at: 'Sep 12' },
     ],
     invoices: [
@@ -527,7 +523,6 @@ export function seed() {
       { id: 'INV-2026-007', date: dOff(-84), amt: '$80.00', st: 'Paid' },
       { id: 'INV-2026-006', date: dOff(-114), amt: '$80.00', st: 'Paid' },
     ],
-    tfa: false,
     notifPrefs: {
       email_mention: true,
       email_assign: true,
