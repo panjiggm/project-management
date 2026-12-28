@@ -130,7 +130,8 @@ Connected apps shows it with a copy button while nothing is connected.
   claude mcp add --transport http assist-projects https://projects.assistlabs.co/api/mcp
   ```
 
-The browser opens, you sign in as usual and press Allow. Only Claude on the web and apps on your own computer can connect.
+The browser opens, you sign in as usual and press Allow. Only Claude on the web, and apps on your own computer that take the answer over `http` on `localhost`, `127.0.0.1` or
+`[::1]`, can connect. A desktop app with its own scheme, such as `cursor://…`, is refused too.
 
 | Tool                   | What it does                                                              |
 | ---------------------- | ------------------------------------------------------------------------- |
@@ -151,7 +152,8 @@ The browser opens, you sign in as usual and press Allow. Only Claude on the web 
 | `update_subtask`       | title, done, person and due date of a subtask                             |
 
 Claude can't delete anything, and it can't touch comments, files, members, teams, access or workspace settings. It can
-read milestones and subtask notes but not change them, and it can't change who leads a project.
+read milestones and subtask notes but not change them, and it can't change who leads a project. One change to access
+comes with assigning: as in the app, a member who gets a task or subtask in a project that is open to the workspace joins it.
 
 A connection acts as you: it sees and changes what you may, in every workspace you are in now or join later, and the
 changes carry your name. Disconnect it in Settings → Connected apps, which takes effect at once. A new password (changed
