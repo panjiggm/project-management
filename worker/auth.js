@@ -24,24 +24,18 @@ const log = (level, message) => (console[level] ?? console.log)(`Auth: ${String(
 export const socialProviders = ({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret }) =>
   clientId && clientSecret ? { google: { clientId, clientSecret } } : {};
 
-/* A new password also ends the access of every app. The password is already saved here, so when this fails the person has to
-   hear what is left to do. */
-async function endConnections(env, userId) {
-  try {
-    await disconnect(env, userId);
-  } catch (err) {
-    log('error', `connections not ended: ${err.message}`);
-    throw new APIError('INTERNAL_SERVER_ERROR', {
-      code: 'STILL_CONNECTED',
-      message: 'Your password is changed, but connected apps still have access. Disconnect them in Settings.',
-    });
-  }
-}
-
 /* Built per request, because bindings and secrets only exist inside one. */
 export function createAuth(env) {
   // What Google says about the photo of whoever is signing in with this request. Stays undefined for every other way in.
   let photo;
+  // A new password also ends the access of every app. It is already saved by then, so a failure waits here until the answer
+  // is ready. Throwing at once would lose the cookie of the new session.
+  let stillConnected = false;
+  const endConnections = userId =>
+    disconnect(env, userId).catch(err => {
+      stillConnected = true;
+      log('error', `connections not ended: ${err.message}`);
+    });
   const { google } = socialProviders(env);
   // Without this, Better Auth would sign with a default secret that anyone can look up.
   if (!(env.BETTER_AUTH_SECRET?.length >= 32)) throw new Error('BETTER_AUTH_SECRET must be at least 32 characters');
@@ -57,7 +51,7 @@ export function createAuth(env) {
       maxPasswordLength: PASSWORD.max,
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
-      onPasswordReset: ({ user }) => endConnections(env, user.id),
+      onPasswordReset: ({ user }) => endConnections(user.id),
       sendResetPassword: ({ user, url }) => sendEmail(env, { to: user.email, ...resetEmail({ name: user.name, url }) }),
     },
     emailVerification: {
@@ -94,6 +88,15 @@ export function createAuth(env) {
         },
         delete: { after: async ended => disconnectSession(env, ended) },
       },
+      // Changing the password also makes a new session. When that fails the password stays, so this can't wait for the answer.
+      // Signing in with Google updates an account too, and a reset doesn't say here whose it is.
+      account: {
+        update: {
+          after: async ({ userId }, ctx) => {
+            if (ctx?.path === '/change-password') await endConnections(userId);
+          },
+        },
+      },
     },
     // Better Auth turns a refusal from the hook above into a fake success on this route, so check here too.
     hooks: {
@@ -127,10 +130,12 @@ export function createAuth(env) {
         if (problem) throw new APIError('BAD_REQUEST', { code: 'WEAK_PASSWORD', message: problem });
         if (signingUp && typeof name === 'string' && password.length <= PASSWORD.max) await dropPendingSignup(env, email);
       }),
-      // Runs after a refusal too, but then "returned" is the error, which has no user.
-      after: createAuthMiddleware(async ctx => {
-        const changed = ctx.path === '/change-password' && ctx.context.returned?.user;
-        if (changed) await endConnections(env, changed.id);
+      after: createAuthMiddleware(async () => {
+        if (stillConnected)
+          throw new APIError('INTERNAL_SERVER_ERROR', {
+            code: 'STILL_CONNECTED',
+            message: 'Your password is changed, but connected apps still have access. Disconnect them in Settings.',
+          });
       }),
     },
     // Better Auth only turns this on by itself when NODE_ENV is "production", which Workers don't set.

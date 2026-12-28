@@ -69,7 +69,8 @@ export async function isConnected(env, { userId, clientId, issuedAt }) {
   return found.length > 0;
 }
 
-/* The apps that someone allowed, newest first. The app chose its own name, so "host" says where it really is. */
+/* The apps that someone allowed, newest first. The app chose its own name. "host" is the first address it registered, and
+   allowedRedirect limits those. */
 export async function connectionsOf(env, userId) {
   const { oauthClient, oauthConsent } = schema;
   const rows = await getDb(env)

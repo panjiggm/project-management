@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { outbox } from '../../worker/email/send.js';
-import { api, count, linkIn, signedIn } from './helpers.js';
+import { api, count, googleSignIn, linkIn, signedIn } from './helpers.js';
 import { answer, authorize, call, CLAUDE, connect, redeem, refresh, register } from './oauth-helpers.js';
 
 const EMAIL = 'budi@mail.com';
@@ -30,6 +30,15 @@ async function access(connection) {
 }
 const ON = [200, 200];
 const OFF = [401, 'invalid_grant'];
+
+/* The database, with every query passed through "change" first. */
+const dbWith = change => new Proxy(env.DB, { get: (db, name) => (name === 'prepare' ? sql => db.prepare(change(sql)) : db[name].bind(db)) });
+/* These queries fail, and really in D1. */
+const failing = (...queries) => dbWith(sql => (queries.some(q => sql.startsWith(q)) ? 'select * from gone' : sql));
+const watchErrors = () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  return () => spy.mock.calls.flat().join(' ');
+};
 
 /* An app that was just allowed and still holds its code. */
 async function allowed(cookie, clientId) {
@@ -120,7 +129,10 @@ it.each(NEW_PASSWORDS)('ends every connection with a new password: %s', async (_
   const cookie = await signedIn(EMAIL);
   const connections = [await connect(cookie), await connect(cookie)];
   const others = await connect(await signedIn('sari@mail.com'));
-  expect((await setPassword(cookie)).status).toBe(200);
+  let times = 0;
+  const DB = dbWith(sql => ((times += sql.startsWith('delete from "oauth_consent"')), sql));
+  expect((await setPassword(cookie, { bindings: { DB } })).status).toBe(200);
+  expect(times).toBe(1);
   for (const connection of connections) expect(await access(connection)).toEqual(OFF);
   expect(await access(others)).toEqual(ON);
 });
@@ -146,23 +158,50 @@ it('keeps connections when the password stays the same', async () => {
   expect(await access(connection)).toEqual(ON);
 });
 
-it.each(NEW_PASSWORDS)('says so when connections could not be ended: %s', async (_, setPassword) => {
+it.each(NEW_PASSWORDS)('says so when connections could not be ended: %s', async (way, setPassword) => {
   const cookie = await signedIn(EMAIL);
   const connection = await connect(cookie);
-  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-  // Only this query fails, and really in D1.
-  const prepare = sql => env.DB.prepare(sql.replace('delete from "oauth_consent"', 'delete from "gone"'));
-  const DB = new Proxy(env.DB, { get: (db, name) => (name === 'prepare' ? prepare : db[name].bind(db)) });
-  const r = await setPassword(cookie, { bindings: { DB } });
+  const logged = watchErrors();
+  const r = await setPassword(cookie, { bindings: { DB: failing('delete from "oauth_consent"') } });
   expect([r.status, r.json]).toEqual([
     500,
     { code: 'STILL_CONNECTED', message: 'Your password is changed, but connected apps still have access. Disconnect them in Settings.' },
   ]);
-  expect(logged.mock.calls.flat().join(' ')).toContain('connections not ended');
+  expect(logged()).toContain('connections not ended');
   expect((await post('/sign-in/email', { email: EMAIL, password: NEW_PASSWORD })).status).toBe(200);
   // All or nothing, so what Settings shows is true.
   expect(await access(connection)).toEqual(ON);
-  if (r.cookie) expect(await list(r.cookie)).toHaveLength(1);
+  if (way === 'resetting') return;
+  // The new session came along with the refusal, so the person can go to Settings.
+  expect(r.cookie).toContain('session_token');
+  expect(await list(r.cookie)).toHaveLength(1);
+});
+
+/* D1 can't undo the password when a later step fails. */
+it('ends every connection when the password is saved but the rest fails', async () => {
+  const cookie = await signedIn(EMAIL);
+  const connection = await connect(cookie);
+  watchErrors();
+  expect((await change(cookie, {}, { bindings: { DB: failing('insert into "session"') } })).status).toBe(500);
+  expect((await post('/sign-in/email', { email: EMAIL, password: NEW_PASSWORD })).status).toBe(200);
+  expect(await access(connection)).toEqual(OFF);
+});
+
+it('logs that connections were not ended when the rest fails too', async () => {
+  const cookie = await signedIn(EMAIL);
+  await connect(cookie);
+  const logged = watchErrors();
+  expect((await change(cookie, {}, { bindings: { DB: failing('insert into "session"', 'delete from "oauth_consent"') } })).status).toBe(500);
+  expect(logged()).toContain('connections not ended');
+});
+
+it('keeps connections when someone signs in with Google again', async () => {
+  const connection = await connect(await signedIn(EMAIL));
+  await googleSignIn({ email: EMAIL });
+  expect(await count('account')).toBe(2);
+  // From now on Better Auth updates that account at every sign-in.
+  await googleSignIn({ email: EMAIL });
+  expect(await access(connection)).toEqual(ON);
 });
 
 it.each(['/sign-out', '/revoke-other-sessions'])('survives signing out: %s', async path => {
