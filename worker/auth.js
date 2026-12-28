@@ -8,7 +8,7 @@ import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
 import { disconnectSession } from './live.js';
 import { resetEmail, verifyEmail } from './email/templates.js';
-import { allowedRedirect, namesAddressToCall, oauthPlugins, UNUSED_PATHS } from './oauth.js';
+import { allowedRedirect, disconnect, namesAddressToCall, oauthPlugins, UNUSED_PATHS } from './oauth.js';
 import { googlePhoto, savePhoto } from './profile.js';
 import { assertSignupAllowed, dropPendingSignup } from './signup.js';
 
@@ -23,6 +23,20 @@ const log = (level, message) => (console[level] ?? console.log)(`Auth: ${String(
 /* Google stays off until both credentials are set. */
 export const socialProviders = ({ GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret }) =>
   clientId && clientSecret ? { google: { clientId, clientSecret } } : {};
+
+/* A new password also ends the access of every app. The password is already saved here, so when this fails the person has to
+   hear what is left to do. */
+async function endConnections(env, userId) {
+  try {
+    await disconnect(env, userId);
+  } catch (err) {
+    log('error', `connections not ended: ${err.message}`);
+    throw new APIError('INTERNAL_SERVER_ERROR', {
+      code: 'STILL_CONNECTED',
+      message: 'Your password is changed, but connected apps still have access. Disconnect them in Settings.',
+    });
+  }
+}
 
 /* Built per request, because bindings and secrets only exist inside one. */
 export function createAuth(env) {
@@ -43,6 +57,7 @@ export function createAuth(env) {
       maxPasswordLength: PASSWORD.max,
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
+      onPasswordReset: ({ user }) => endConnections(env, user.id),
       sendResetPassword: ({ user, url }) => sendEmail(env, { to: user.email, ...resetEmail({ name: user.name, url }) }),
     },
     emailVerification: {
@@ -111,6 +126,11 @@ export function createAuth(env) {
         const problem = passwordProblem(password);
         if (problem) throw new APIError('BAD_REQUEST', { code: 'WEAK_PASSWORD', message: problem });
         if (signingUp && typeof name === 'string' && password.length <= PASSWORD.max) await dropPendingSignup(env, email);
+      }),
+      // Runs after a refusal too, but then "returned" is the error, which has no user.
+      after: createAuthMiddleware(async ctx => {
+        const changed = ctx.path === '/change-password' && ctx.context.returned?.user;
+        if (changed) await endConnections(env, changed.id);
       }),
     },
     // Better Auth only turns this on by itself when NODE_ENV is "production", which Workers don't set.

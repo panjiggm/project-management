@@ -1,11 +1,12 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
-import { pruneAccounts, pruneChanges, pruneNotifications } from '../../worker/cleanup.js';
+import { pruneAccounts, pruneChanges, pruneConnections, pruneNotifications } from '../../worker/cleanup.js';
 import { getDb, insertMany } from '../../worker/db/index.js';
 import { changeLog, workspace } from '../../worker/db/schema.js';
 import worker from '../../worker/index.js';
 import { insertNotification, withTask } from './data-helpers.js';
 import { api, count, signedIn } from './helpers.js';
+import { call, connect, refresh, register } from './oauth-helpers.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -101,4 +102,47 @@ it('forgets expired sessions and old attempts, and keeps the rest', async () => 
   await env.DB.prepare("update session set expires_at = 0 where id = 'open'").run();
   await worker.scheduled({}, env);
   expect(await left('session')).toEqual([mine.id]);
+});
+
+it('forgets what ran out', async () => {
+  const connection = await connect(await signedIn('budi@mail.com'));
+  const newClient = async () => (await register()).json.client_id;
+  const [unused, recent] = [await newClient(), await newClient()];
+  const run = (sql, ...values) =>
+    env.DB.prepare(sql)
+      .bind(...values)
+      .run();
+  const setAge = (id, days) => run('update oauth_client set created_at = ? where client_id = ?', NOW - days * DAY, id);
+  await setAge(connection.clientId, 8);
+  await setAge(unused, 8);
+  await setAge(recent, 6);
+  const { id: current, userId } = await env.DB.prepare('select id, user_id as "userId" from oauth_refresh_token').first();
+  for (const [id, ends] of [
+    ['old', NOW - 1],
+    ['open', NOW + MINUTE],
+  ]) {
+    for (const table of ['oauth_refresh_token', 'oauth_access_token'])
+      await run(
+        `insert into ${table} (id, token, client_id, user_id, expires_at, created_at, scopes) values (?, ?, ?, ?, ?, 0, '[]')`,
+        id,
+        id,
+        connection.clientId,
+        userId,
+        ends,
+      );
+    await run('insert into oauth_client_assertion (id, expires_at) values (?, ?)', id, ends);
+  }
+  const left = async (table, column = 'id') => (await env.DB.prepare(`select ${column} as id from ${table}`).all()).results.map(r => r.id).sort();
+  await pruneConnections(env, NOW);
+  expect(await left('oauth_client', 'client_id')).toEqual([connection.clientId, recent].sort());
+  // What belongs to the client goes along.
+  expect(await left('oauth_client_resource', 'client_id')).toEqual([connection.clientId, recent].sort());
+  expect(await left('oauth_refresh_token')).toEqual([current, 'open'].sort());
+  expect([await left('oauth_access_token'), await left('oauth_client_assertion')]).toEqual([['open'], ['open']]);
+  expect((await call(connection.accessToken, 'list_workspaces')).status).toBe(200);
+  expect((await refresh(connection)).status).toBe(200);
+  // And every day.
+  await setAge(recent, 8);
+  await worker.scheduled({}, env);
+  expect(await left('oauth_client', 'client_id')).toEqual([connection.clientId]);
 });

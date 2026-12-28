@@ -1,6 +1,6 @@
 import { mcp } from '@better-auth/mcp';
 import { jwt } from 'better-auth/plugins/jwt';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
 import { getDb, schema } from './db/index.js';
 
 /* Lets apps such as Claude act for someone, after that person has signed in here and allowed it. */
@@ -57,13 +57,51 @@ const CALLED = ['backchannel_logout_uri', 'jwks_uri'];
 export const namesAddressToCall = body => CALLED.some(field => field in body);
 
 /* Whether this person still allows this app. A token stays valid for an hour, so without asking this an app that was
-   disconnected could go on until then. Callers also pass "issuedAt", in seconds, which nothing here uses yet. */
-export async function isConnected(env, { userId, clientId }) {
+   disconnected could go on until then. A token from before the permission belongs to an earlier connection, and connecting
+   again must not bring it back. "issuedAt" is in whole seconds. */
+export async function isConnected(env, { userId, clientId, issuedAt }) {
   const { oauthConsent } = schema;
   const found = await getDb(env)
     .select({ id: oauthConsent.id })
     .from(oauthConsent)
-    .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)))
+    .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId), lt(oauthConsent.createdAt, new Date((issuedAt + 1) * 1000))))
     .limit(1);
   return found.length > 0;
+}
+
+/* The apps that someone allowed, newest first. The app chose its own name, so "host" says where it really is. */
+export async function connectionsOf(env, userId) {
+  const { oauthClient, oauthConsent } = schema;
+  const rows = await getDb(env)
+    .select({ id: oauthConsent.id, name: oauthClient.name, redirectUris: oauthClient.redirectUris, createdAt: oauthConsent.createdAt })
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .where(eq(oauthConsent.userId, userId))
+    .orderBy(desc(oauthConsent.createdAt));
+  return rows.map(({ id, name, redirectUris, createdAt }) => {
+    // Better Auth stores the list as text inside the JSON column.
+    const { host } = new URL(JSON.parse(redirectUris)[0]);
+    return { id, name: name ?? host, host, connectedAt: createdAt.getTime() };
+  });
+}
+
+/* Ends one connection, or all of them without consentId. Codes that weren't used yet go too: one of those would still give
+   a refresh token, and that would work again as soon as the person connects the same app. */
+export async function disconnect(env, userId, consentId) {
+  const { oauthAccessToken, oauthConsent, oauthRefreshToken, verification } = schema;
+  const db = getDb(env);
+  const clients = db
+    .select({ id: oauthConsent.clientId })
+    .from(oauthConsent)
+    .where(and(eq(oauthConsent.id, consentId), eq(oauthConsent.userId, userId)));
+  const ended = (owner, client) => and(eq(owner, userId), consentId === undefined ? undefined : inArray(client, clients));
+  // This table also holds values that aren't JSON.
+  const inCode = path => sql`case when json_valid(${verification.value}) then json_extract(${verification.value}, ${path}) end`;
+  await db.batch([
+    db.delete(oauthAccessToken).where(ended(oauthAccessToken.userId, oauthAccessToken.clientId)),
+    db.delete(oauthRefreshToken).where(ended(oauthRefreshToken.userId, oauthRefreshToken.clientId)),
+    db.delete(verification).where(and(eq(inCode('$.type'), 'authorization_code'), ended(inCode('$.userId'), inCode('$.query.client_id')))),
+    // Last, because the others look up the app here.
+    db.delete(oauthConsent).where(ended(oauthConsent.userId, oauthConsent.clientId)),
+  ]);
 }
