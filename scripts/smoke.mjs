@@ -3,13 +3,26 @@ const base = process.argv[2]?.replace(/\/$/, '');
 if (!base) throw new Error('Pass the address to check');
 let failed = 0;
 
+/* Right after a deploy, some of Cloudflare's servers still answer with the previous version. So a check that fails is
+   tried again, until 45 seconds after the start for all of them together. Sign-in allows 5 tries a minute, and more would
+   only show that limit. */
+const PAUSE = 10_000;
+const giveUp = Date.now() + 45_000;
+
 async function check(name, fn) {
-  try {
-    const detail = await fn();
-    console.log('PASS', name, detail ?? '');
-  } catch (err) {
-    failed++;
-    console.log('FAIL', name, '-', err.message);
+  for (let tries = 1; ; tries++) {
+    try {
+      await fn();
+      return console.log('PASS', name, tries > 1 ? `(try ${tries})` : '');
+    } catch (err) {
+      if (Date.now() + PAUSE < giveUp) {
+        console.log('WAIT', name, '-', err.message);
+        await new Promise(done => setTimeout(done, PAUSE));
+        continue;
+      }
+      failed++;
+      return console.log('FAIL', name, '-', err.message);
+    }
   }
 }
 const expect = (ok, message) => {
