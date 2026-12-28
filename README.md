@@ -1,7 +1,8 @@
 # Assist Projects
 
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
-board / list / table / calendar / timeline / files views, members, teams, activity and settings.
+board / list / table / calendar / timeline / files views, members, teams, activity and settings. Claude can read and
+change projects and tasks too ([Connecting Claude](#connecting-claude)).
 
 The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
 UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1 and files in R2.
@@ -51,7 +52,7 @@ src/
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
   core/                 utilities, constants, icons, store (state + lookups), theme
-  sync/                 talks to the API: session, account, preferences, the queue of changes, live updates
+  sync/                 talks to the API: session, account, preferences, connected apps, the queue of changes, live updates
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer
@@ -61,8 +62,10 @@ src/
   features/             teams, subtasks, archive (rendering)
   actions/              user actions, event wiring, keyboard shortcuts, drag and drop
 worker/
-  index.js              the API entry; everything under /api
+  index.js              the API entry; everything under /api and /.well-known
   auth.js  session.js   sign-in with Better Auth
+  oauth.js              lets apps such as Claude act for someone, and ends that
+  mcp/                  what Claude talks to (/api/mcp): the tools
   routes/               one module per group of addresses
   access.js             who may see and change what
   invites.js            invitations by email
@@ -113,6 +116,48 @@ Settings → Two-factor authentication asks for a code from an authenticator app
 Ten recovery codes, each for one sign-in, are for when the phone is gone. Without those either, only the owner of
 the server can open the account again ([docs/deploy.md](docs/deploy.md)). Signing in with Google doesn't ask for a code.
 
+## Connecting Claude
+
+Claude can work with your projects and tasks over [MCP](https://modelcontextprotocol.io). The address is
+`https://projects.assistlabs.co/api/mcp` (staging: `https://projects-staging.assistlabs.co/api/mcp`). Settings →
+Connected apps shows it with a copy button while nothing is connected.
+
+- **Claude on the web:** in Claude's settings, under Connectors, add a custom connector and paste the address. The menu
+  names change now and then. The connector then also works in the desktop and phone apps.
+- **Claude Code:** run the command below, then `/mcp` inside Claude Code to sign in.
+
+  ```bash
+  claude mcp add --transport http assist-projects https://projects.assistlabs.co/api/mcp
+  ```
+
+The browser opens, you sign in as usual and press Allow. Only Claude on the web and apps on your own computer can connect.
+
+| Tool                   | What it does                                                              |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `list_workspaces`      | your workspaces and your role in each                                     |
+| `list_members`         | the people you may see, to give them tasks                                |
+| `list_projects`        | the projects you can open                                                 |
+| `get_project`          | one project with its description, milestones and task counts              |
+| `search_tasks`         | tasks by title or number, project, status, priority, label, person or due |
+| `get_task`             | one task with its description, subtasks and what it waits for             |
+| `create_project`       | a new project, led by you, from a template if you like                    |
+| `update_project`       | name, description, status, icon, color and dates                          |
+| `set_project_archived` | archive or restore a project                                              |
+| `create_task`          | a new task, with subtasks                                                 |
+| `update_tasks`         | change 1 to 50 tasks, all or none                                         |
+| `move_task`            | move a task to another project                                            |
+| `set_tasks_archived`   | archive or restore 1 to 50 tasks                                          |
+| `add_subtask`          | add a subtask                                                             |
+| `update_subtask`       | title, done, person and due date of a subtask                             |
+
+Claude can't delete anything, and it can't touch comments, files, members, teams, access or workspace settings. It can
+read milestones and subtask notes but not change them, and it can't change who leads a project.
+
+A connection acts as you: it sees and changes what you may, in every workspace you are in now or join later, and the
+changes carry your name. Disconnect it in Settings → Connected apps, which takes effect at once. A new password (changed
+or reset) ends every connection. Signing out doesn't, also not "Sign out of all other sessions". After 30 days without
+use Claude has to connect again. Each person can make 120 requests a minute.
+
 ## Data
 
 | What                                                                               | Where                                                |
@@ -120,6 +165,7 @@ the server can open the account again ([docs/deploy.md](docs/deploy.md)). Signin
 | Accounts, workspaces, members, teams, projects, tasks, comments, notifications     | D1                                                   |
 | The contents of files                                                              | R2                                                   |
 | Theme, notification choices and other preferences                                  | D1, with your account                                |
+| Which apps you connected, and their tokens                                         | D1                                                   |
 | How a view is sorted, filtered and grouped, the collapsed sidebar, recent searches | `localStorage`, on this device                       |
 | Changes that are not saved yet, unsent comments, and uploads                       | Memory only. The browser warns before the tab closes |
 
