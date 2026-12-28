@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createMcpHandler } from '@modelcontextprotocol/server';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -23,6 +23,14 @@ afterEach(() => {
 
 const claims = jwt => JSON.parse(atob(jwt.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
 const list = (token, options) => call(token, 'list_workspaces', {}, options);
+/* The database, with every query passed through "change" first. */
+const dbWith = change => new Proxy(env.DB, { get: (db, name) => (name === 'prepare' ? sql => db.prepare(change(sql)) : db[name].bind(db)) });
+/* Everything that is logged from here on, as one text. */
+function watchLog() {
+  const logged = [];
+  for (const level of ['error', 'warn', 'log', 'info', 'debug']) vi.spyOn(console, level).mockImplementation((...args) => logged.push(...args.map(String)));
+  return () => logged.join(' ');
+}
 const challenge = async token => (await send(token, 'tools/list')).headers.get('www-authenticate');
 
 it('asks to sign in without a token', async () => {
@@ -138,6 +146,37 @@ it('stops after too many requests', async () => {
   expect(limit.mock.calls).toEqual([[{ key: claims(accessToken).sub }]]);
 });
 
+it('takes one message at a time', async () => {
+  const { accessToken } = await connect(await signedIn(EMAIL));
+  let used = 0;
+  const DB = dbWith(sql => ((used += sql.includes('from "member"')), sql));
+  const one = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_workspaces', arguments: {} } };
+  const post = rawBody => send(accessToken, '', {}, { rawBody, bindings: { DB } });
+  for (const body of [[one, { ...one, id: 2 }], [one], []]) {
+    const r = await post(JSON.stringify(body));
+    expect(r.status).toBe(400);
+    expect(r.message).toEqual({ jsonrpc: '2.0', error: { code: -32600, message: 'Send one message at a time.' }, id: null });
+  }
+  // The byte order mark is skipped when the text is read, so it must not hide a list.
+  expect((await post(`\uFEFF ${JSON.stringify([one])}`)).message.error.code).toBe(-32600);
+  expect(used).toBe(0);
+  expect((await post(JSON.stringify(one))).status).toBe(200);
+  expect(used).toBe(1);
+  // Someone without access hears about that and nothing else.
+  expect((await send(undefined, '', {}, { body: [one] })).status).toBe(401);
+});
+
+it('refuses a body that is too large or not JSON', async () => {
+  const { accessToken } = await connect(await signedIn(EMAIL));
+  const status = async rawBody => (await send(accessToken, '', {}, { rawBody })).status;
+  const large = 'x'.repeat(1_000_000);
+  expect(await status(JSON.stringify({ large }))).toBe(413);
+  expect(await status(JSON.stringify([large]))).toBe(413);
+  expect(await status(' '.repeat(1_000_001))).toBe(413);
+  expect(await status('{"title": oops')).toBe(400);
+  expect(await status('')).toBe(400);
+});
+
 it.each(['GET', 'DELETE', 'PUT'])('answers %s with 405', async method => {
   const r = await api('/api/mcp', { method });
   expect([r.status, r.headers.get('allow')]).toEqual([405, 'POST']);
@@ -145,18 +184,30 @@ it.each(['GET', 'DELETE', 'PUT'])('answers %s with 405', async method => {
 
 it('hides unexpected errors', async () => {
   const { accessToken } = await connect(await signedIn(EMAIL));
-  const logged = [];
-  for (const level of ['error', 'warn', 'log', 'info', 'debug']) vi.spyOn(console, level).mockImplementation((...args) => logged.push(...args.map(String)));
+  const logged = watchLog();
   // Only the query of the tool fails, and really in D1, so the error is the one that production would see.
-  const DB = new Proxy(env.DB, {
-    get: (db, name) => (name === 'prepare' ? sql => db.prepare(sql.replace('from "member"', 'from "gone"')) : db[name].bind(db)),
-  });
+  const DB = dbWith(sql => sql.replace('from "member"', 'from "gone"'));
   expect(await list(accessToken, { bindings: { DB } })).toEqual({ status: 200, error: true, data: 'Something went wrong. Try again.' });
-  const log = logged.join(' ');
+  const log = logged();
   expect(log).toContain('list_workspaces');
   expect(log).toContain('no such table: gone');
   expect(log).not.toContain(accessToken);
   expect(log).not.toContain(claims(accessToken).sub);
+});
+
+it('logs that the SDK failed, without its message', async () => {
+  const { accessToken } = await connect(await signedIn(EMAIL));
+  const logged = watchLog();
+  // A mistake in the request is not a failure here, and the message of such an error can quote it.
+  for (const rawBody of ['{"title": "Secret plan" oops', '{"title": "Secret plan"}']) {
+    expect((await send(accessToken, '', {}, { rawBody })).status).toBe(400);
+  }
+  expect(logged()).toBe('');
+  vi.spyOn(McpServer.prototype, 'connect').mockRejectedValue(new TypeError('Cannot read {"title": "Secret plan"}'));
+  const r = await send(accessToken, 'tools/call', { name: 'Secret plan' });
+  expect(r.status).toBe(500);
+  expect(JSON.stringify(r.message)).not.toContain('Secret plan');
+  expect(logged()).toBe('MCP request failed TypeError');
 });
 
 it('passes on a refusal, and says which tools write', async () => {
