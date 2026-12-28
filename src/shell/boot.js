@@ -5,6 +5,7 @@ import { D, S, canSee, proj } from '../core/store.js';
 import { toast } from '../ui/toast.js';
 import { page404, stateFailed } from '../pages/errors.js';
 import { acceptInvite, googleProblem, previewInvite } from '../sync/account.js';
+import { asksToSignIn, keepRequest, keptRequest, loadRequest, restartUrl, takeRequest } from '../sync/connections.js';
 import { rescueDrafts } from '../ui/drafts.js';
 import { live } from '../sync/live.js';
 import { loadSession } from '../sync/session.js';
@@ -21,6 +22,26 @@ async function loadInvite(token) {
     return { ...(await previewInvite(token)), token };
   } catch (err) {
     return err.code === 'INVITE_INVALID' ? { token, failed: true } : null;
+  }
+}
+
+/* What to do at /connect. show: what the page is about, again: the address that starts the request again. Someone who
+   still has to sign in gets neither, and null means that the server couldn't be asked. */
+async function openRequest(search, guest) {
+  const arrived = restartUrl(search) !== null;
+  const request = arrived ? search : keptRequest();
+  if (!request) return { show: { expired: true } };
+  if (guest) {
+    keepRequest(request);
+    return {};
+  }
+  try {
+    const show = await loadRequest(request);
+    if (!show) return { show: { expired: true } };
+    // After signing in the server has to sign the request again, because the old signature may be too old by now.
+    return arrived && !asksToSignIn(request) ? { show } : { again: restartUrl(request) };
+  } catch {
+    return null;
   }
 }
 
@@ -41,7 +62,8 @@ export async function start() {
   render();
   const here = parsePath(location.pathname);
   // Someone who just signed in continues where they wanted to go.
-  const next = here.auth && !['onboarding', 'invite'].includes(here.auth) ? nextPath() : null;
+  const connecting = here.auth === 'connect';
+  const next = connecting ? '/connect' : here.auth && !['onboarding', 'invite'].includes(here.auth) ? nextPath() : null;
   const path = next?.split(/[?#]/)[0] ?? location.pathname;
   const target = next ? parsePath(path) : here;
   const file = new URLSearchParams(next ? next.split('#')[0].split('?')[1] : location.search).get('file');
@@ -62,7 +84,18 @@ export async function start() {
       return start();
     }
   }
+  const guest = result === 'guest';
+  const asked = target.auth === 'connect' && result !== 'error' && (!guest || connecting);
+  const request = asked ? await openRequest(connecting ? location.search : '', guest) : {};
+  if (call !== newest) return 'stale';
+  // It is about to be answered, or it can't be.
+  if (request?.again || request?.show) takeRequest();
+  if (request?.again) {
+    location.replace(request.again);
+    return result;
+  }
   S.ui.invite = invite;
+  S.ui.connect = request?.show ?? null;
   if (invite?.email) S.ui.af.email = invite.email;
   S.ui.boot = result === 'error' || result === 'missing' ? result : 'ready';
   Object.assign(S.ui, { auth: null, ...noMessages() });
@@ -83,6 +116,13 @@ export async function start() {
     render();
     return result;
   }
+  if (!request || request.show) {
+    if (request) S.ui.auth = 'connect';
+    else S.ui.boot = 'error';
+    if (!connecting) replaceAddress(path);
+    render();
+    return result;
+  }
   if (result === 'missing') replaceAddress(path);
   if (result === 'onboarding' || (result === 'ready' && here.auth === 'onboarding')) {
     S.ui.auth = 'onboarding';
@@ -93,7 +133,7 @@ export async function start() {
     replaceAddress(target.slug ? path : linkTo(route, params));
     if (file) openLinkedFile(file);
   } else if (result === 'guest') {
-    let screen = here.auth && here.auth !== 'onboarding' ? here.auth : 'login';
+    let screen = here.auth && !['onboarding', 'connect'].includes(here.auth) ? here.auth : 'login';
     if (screen === 'verify' && failed) S.ui.linkFailed = true;
     else if (screen === 'verify' && query.has('done')) {
       screen = 'login';
@@ -115,7 +155,7 @@ export function openAddress() {
     const { route, params, drawer = null } = pageAt(here);
     Object.assign(S.ui, { drawer, drawerFull: !!drawer && S.prefs.openTasks === 'full' });
     showPage(route, params, { keepDrawer: true });
-  } else if (ready && here.auth && here.auth !== 'invite' && (!S.data || here.auth === 'onboarding')) {
+  } else if (ready && here.auth && !['invite', 'connect'].includes(here.auth) && (!S.data || here.auth === 'onboarding')) {
     Object.assign(S.ui, { auth: here.auth, ...noMessages() });
     if (here.auth === 'reset') S.ui.linkFailed = !new URLSearchParams(location.search).get('token');
     render();

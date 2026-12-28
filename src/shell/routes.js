@@ -21,7 +21,7 @@ export const ROUTE_NAMES = {
   states: 'System states',
   archive: 'Archive',
 };
-const AUTH = ['login', 'signup', 'forgot', 'reset', 'verify', 'onboarding'];
+const AUTH = ['login', 'signup', 'forgot', 'reset', 'verify', 'onboarding', 'connect'];
 /* What may follow the page name. Pages about one thing need the first part. */
 const PARTS = { settings: ['sec'], project: ['key', 'tab'], task: ['key'], member: ['id'], team: ['id'] };
 const NEEDS_ONE = ['project', 'task', 'member', 'team'];

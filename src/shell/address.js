@@ -52,8 +52,8 @@ export function leaveTaskAddress() {
 const SCREEN_AT = { 'forgot-sent': 'forgot', 'reset-done': 'login', code: 'login' };
 export function setAuth(screen) {
   const here = parsePath(location.pathname);
-  // Also for one that doesn't work: after signing in it may turn out that this person already used it.
-  const next = here.auth === 'invite' ? location.pathname : here.auth && nextPath();
+  // Also for an invitation that doesn't work: after signing in it may turn out that this person already used it.
+  const next = ['invite', 'connect'].includes(here.auth) ? location.pathname : here.auth && nextPath();
   S.ui.auth = screen;
   pushAddress(loginPath(SCREEN_AT[screen] ?? screen, next));
 }

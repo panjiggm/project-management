@@ -37,8 +37,8 @@ function answerOf(status, text, retryAfter) {
     throw new ApiFailure(status, 'UNKNOWN', FALLBACK);
   }
   if (status >= 200 && status < 300) return data;
-  // The app wraps its errors in "error". Better Auth doesn't.
-  const { code = 'UNKNOWN', message = FALLBACK } = data?.error ?? data ?? {};
+  // The app wraps its errors in "error". Better Auth doesn't, and its OAuth part puts only a code there.
+  const { code = 'UNKNOWN', message = FALLBACK } = typeof data?.error === 'string' ? { code: data.error } : (data?.error ?? data ?? {});
   throw new ApiFailure(status, code, message, Number(retryAfter) || null);
 }
 

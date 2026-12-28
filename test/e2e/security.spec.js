@@ -2,7 +2,7 @@ import { test as plain } from '@playwright/test';
 import { createWorkspace, expect, signInThere, test, verifiedAccount, workspaceWith } from './helpers.js';
 
 test('sends the security headers with every page', async ({ request }) => {
-  for (const path of ['/', '/login', '/kopi/settings/profile']) {
+  for (const path of ['/', '/login', '/connect?client_id=x', '/kopi/settings/profile']) {
     const headers = (await request.get(path, { headers: { accept: 'text/html' } })).headers();
     const policy = headers['content-security-policy'];
     expect(policy, path).toContain("default-src 'self'");
