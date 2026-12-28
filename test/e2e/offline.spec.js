@@ -48,9 +48,12 @@ test('makes one task when the answer got lost', async ({ page, request }) => {
 
 test('explains a refused change and shows what the server has', async ({ page, request }) => {
   const { command, tasks } = await workspaceWith(page, request, 'ditolak', { tasks: TASKS });
-  await page.routeWebSocket('**/live', () => {}); // or the row would be gone before anyone could click it
+  // The row has to stay until the click. So the page hears nothing live, and has asked for news before the task is deleted.
+  await page.routeWebSocket('**/live', () => {});
+  const connected = page.waitForResponse('**/changes?*');
   await page.goto('/ditolak/project/WR/list');
   await expect(page.locator('.trow')).toHaveCount(3);
+  await connected;
   await command('task.delete', { ids: [tasks[1]] });
   await complete(page, 'Two');
   await expect(toast(page, 'That task was deleted or you no longer have access to it.')).toBeVisible();
