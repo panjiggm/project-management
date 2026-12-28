@@ -42,7 +42,9 @@ delete columns.description;
 export async function searchTasks(env, membership, { text, projectId, status, priority, label, assigneeId, dueFrom, dueTo, archived, cursor, limit }) {
   const db = getDb(env);
   const oneOf = (column, list) => (list?.length ? inList(column, list) : undefined);
-  const labelled = label?.length ? db.select({ id: taskLabel.taskId }).from(taskLabel).where(inList(taskLabel.label, label)) : undefined;
+  // With the workspace, or this would read the labels of everyone.
+  const withLabel = and(eq(taskLabel.workspaceId, membership.id), inList(taskLabel.label, label ?? []));
+  const labelled = label?.length ? db.select({ id: taskLabel.taskId }).from(taskLabel).where(withLabel) : undefined;
   const filters = [
     text ? or(contains(task.title, text), contains(task.key, text)) : undefined,
     projectId ? eq(task.projectId, projectId) : undefined,

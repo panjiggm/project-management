@@ -247,13 +247,17 @@ it('passes on a refusal, and says which tools write', async () => {
 });
 
 it('logs an error in a tool without its message, because that can quote a title', async () => {
+  let cause;
   const ask = withTool('break', { input: z.object({ title: z.string() }) }, async ({ title }) => {
-    throw new TypeError(`Cannot read "${title}"`);
+    throw new TypeError(`Cannot read "${title}"`, { cause });
   });
   const logged = watchLog();
-  expect(await ask('tools/call', { name: 'break', arguments: { title: 'Secret plan' } })).toEqual({
-    content: [{ type: 'text', text: 'Something went wrong. Try again.' }],
-    isError: true,
-  });
-  expect(logged()).toBe('Unhandled error MCP break TypeError');
+  // A cause without a message is no help either.
+  for (cause of [undefined, 'a text', { code: 7 }]) {
+    expect(await ask('tools/call', { name: 'break', arguments: { title: 'Secret plan' } })).toEqual({
+      content: [{ type: 'text', text: 'Something went wrong. Try again.' }],
+      isError: true,
+    });
+  }
+  expect(logged()).toBe(Array(3).fill('Unhandled error MCP break TypeError').join(' '));
 });

@@ -12,8 +12,8 @@ export function tool(server, name, { title, description, input, write = false },
     } catch (err) {
       if (err instanceof ApiError) return text(err.message, true);
       // The SDK would answer with the message of the error, and a failed query has its values in there.
-      // Without a cause there is only that message, which can quote a title, so the name has to do.
-      if (err.cause) logUnexpected(err, 'MCP', name);
+      // Without a cause that says something there is only that message, which can quote a title, so the name has to do.
+      if (err.cause?.message) logUnexpected(err, 'MCP', name);
       else console.error('Unhandled error', 'MCP', name, err.name);
       return text(UNEXPECTED, true);
     }

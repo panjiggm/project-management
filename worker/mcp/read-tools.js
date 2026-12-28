@@ -14,7 +14,8 @@ import { countByStatus, searchTasks } from '../read/search.js';
 import { personOf, projectIdOf, taskIdsOf, workspaceOf } from './refs.js';
 import { tool } from './tool.js';
 
-/* ---------- what a tool answers ---------- */
+/* ---------- what a tool answers ----------
+   What can be long comes last, so an app that cuts an answer short loses only that. */
 
 /* Looks people up by id: { id, name }, or null for nobody. "rows" are from peopleQuery, so only people this person may see. */
 function peopleIn(membership, rows) {
@@ -58,13 +59,13 @@ async function projectDetails(env, membership, projectId) {
   if (!p) throw missing('project');
   return {
     ...projectRow(p, person),
-    description: p.desc,
     description_version: textHash(p.desc),
     icon: p.icon,
     color: p.color,
     milestones: p.milestones.map(({ name, date }) => ({ name, date })),
     tasks_by_status: tasksByStatus,
     url: addressOf(env, membership, 'project', p.key),
+    description: p.desc,
   };
 }
 
@@ -83,14 +84,14 @@ async function taskDetails(env, membership, taskId) {
   const person = peopleIn(membership, people);
   return {
     ...taskRow(t, person, order.find(p => p.id === t.project).key),
-    description: t.desc,
     description_version: textHash(t.desc),
     estimate: t.estimate,
     repeat: t.recur,
-    subtasks: t.subtasks.map(s => ({ id: s.id, title: s.title, done: s.done, assignee: person(s.assignee), due: s.due, note: s.note })),
     waits_for: t.deps.filter(id => keys.has(id)).map(id => keys.get(id)),
     archived: t.archived,
     url: addressOf(env, membership, 'task', t.key),
+    subtasks: t.subtasks.map(s => ({ id: s.id, title: s.title, done: s.done, assignee: person(s.assignee), due: s.due, note: s.note })),
+    description: t.desc,
   };
 }
 
@@ -99,13 +100,20 @@ const ref = z.string().max(100);
 const workspace = ref.describe('Slug of the workspace, from list_workspaces.');
 const projectKey = ref.describe('Key of the project, such as WEB.');
 const taskKey = ref.describe('Number of the task, such as WEB-12. A number it had before it moved to another project also works.');
-const date = z.string().refine(isDate, 'Write the date as YYYY-MM-DD');
+const date = z.string().max(10).refine(isDate, 'Write the date as YYYY-MM-DD');
 const anyOf = list => z.array(z.enum(list.map(x => x.id))).max(list.length);
 
 /* Strict, so that a filter with a wrong name is refused. Left out, the answer would look like the filter was used. */
 const searchInput = z.strictObject({
   workspace,
-  text: z.string().trim().max(LIMITS.title).describe('Words to find in the title or number, as one piece. Descriptions are not searched.').optional(),
+  text: z
+    .string()
+    .trim()
+    .max(LIMITS.title)
+    .describe(
+      'Words to find in the title or number, as one piece. Empty means no filter. Capitals are ignored for A to Z but not for other letters, so try both "École" and "école". Descriptions are not searched.',
+    )
+    .optional(),
   project: projectKey.optional(),
   status: anyOf(STATUSES).describe('Tasks with any of these statuses.').optional(),
   priority: anyOf(PRIOS).describe('Tasks with any of these priorities.').optional(),

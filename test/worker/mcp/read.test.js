@@ -8,7 +8,7 @@ import { getDb, insertMany } from '../../../worker/db/index.js';
 import { member, milestone, project, projectMember, subtask, task, taskDep, taskKeyAlias, taskLabel } from '../../../worker/db/schema.js';
 import { outbox } from '../../../worker/email/send.js';
 import { taskIdsOf } from '../../../worker/mcp/refs.js';
-import { countByStatus } from '../../../worker/read/search.js';
+import { countByStatus, searchTasks } from '../../../worker/read/search.js';
 import { bootstrap, insertComment, insertProject, insertTask, letIn, memberOf, workspaceFor } from '../data-helpers.js';
 import { call, connect, send } from '../oauth-helpers.js';
 
@@ -205,6 +205,27 @@ it('answers a full page with every filter at once', async () => {
   expect((await ask('search_tasks', { ...everything, cursor: page.next_cursor })).tasks).toHaveLength(1);
 });
 
+it('reads only the rows of one workspace', async () => {
+  const { ws, web } = await studio();
+  const used = [];
+  const prepare = sql => ({ bind: (...values) => (used.push([sql, values]), env.DB.prepare(sql).bind(...values)) });
+  const DB = new Proxy(env.DB, { get: (d, name) => (name === 'prepare' ? prepare : d[name].bind(d)) });
+  const filters = { text: 'a', status: ['todo'], priority: ['none'], label: ['bug'], dueFrom: '2026-12-01', dueTo: '2026-12-31', limit: 50 };
+  const cursor = btoa('[1,"x"]');
+  await searchTasks({ DB }, { ...ws, role: 'owner' }, { ...filters, cursor });
+  await searchTasks({ DB }, { ...ws, role: 'owner' }, { ...filters, cursor, projectId: web, assigneeId: ws.memberId });
+  await countByStatus({ DB }, { ...ws, role: 'owner' }, web);
+  expect(used).toHaveLength(7);
+  for (const [sql, values] of used) {
+    const { results } = await env.DB.prepare(`explain query plan ${sql}`)
+      .bind(...values)
+      .all();
+    // A list of values may be read from start to end, a table may not: that would be the rows of everyone.
+    const scans = results.map(r => r.detail).filter(detail => detail.startsWith('SCAN') && !detail.startsWith('SCAN json_each'));
+    expect(scans, sql).toEqual([]);
+  }
+});
+
 it('refuses a broken cursor, and shows nothing more with the one of someone else', async () => {
   const { ws, ani, web, sec } = await studio();
   await insertTask(ws, web, { key: 'WEB-1', createdAt: 1 });
@@ -213,6 +234,9 @@ it('refuses a broken cursor, and shows nothing more with the one of someone else
   const [budi, guest] = [await withClaude(ws), await withClaude(ani)];
   for (const cursor of ['nonsense', '', '!', btoa('[]'), btoa('{"at":1}'), btoa('["1","x"]'), btoa('[1,2]'), btoa('null'), btoa('[1e999,"x"]')])
     expect(await budi.no('search_tasks', { cursor })).toBe('That cursor is not valid. Search again without it.');
+  // The filters of the search it is used with decide, not those of the search it came from.
+  const { next_cursor: secret } = await budi.ask('search_tasks', { project: 'SEC', limit: 1 });
+  expect(await budi.ask('search_tasks', { project: 'WEB', cursor: secret })).toMatchObject({ total: 1, tasks: [{ key: 'WEB-1' }], next_cursor: null });
   const { next_cursor: cursor } = await budi.ask('search_tasks', { limit: 1 });
   expect(await guest.ask('search_tasks', { cursor })).toMatchObject({ total: 1, tasks: [{ key: 'WEB-1' }], next_cursor: null });
 });
@@ -472,7 +496,12 @@ it('agrees with the page', async () => {
     [2, 3],
     [1, 2],
   ]);
-  const { url } = await (await withClaude(ws)).ask('get_task', { task: 'WEB-1' });
+  const { ask } = await withClaude(ws);
+  const answer = await ask('get_task', { task: 'WEB-1' });
+  // The long parts come last, so an app that cuts a long answer loses those.
+  expect(Object.keys(answer).slice(-5)).toEqual(['waits_for', 'archived', 'url', 'subtasks', 'description']);
+  expect(Object.keys(await ask('get_project', { project: 'WEB' })).at(-1)).toBe('description');
+  const { url } = answer;
   expect(parsePath(new URL(url).pathname)).toEqual({ slug: ws.slug, route: 'task', params: { key: 'WEB-1' } });
 });
 
@@ -497,7 +526,8 @@ it('marks every reading tool as read-only', async () => {
   // Every input says what to pass, and the choices are those of the app.
   for (const t of tools)
     for (const [name, input] of Object.entries(t.inputSchema.properties ?? {})) expect(input.description, `${t.name}.${name}`).toBeTruthy();
-  const { status, priority, label, limit } = tools.find(t => t.name === 'search_tasks').inputSchema.properties;
+  const { status, priority, label, limit, due_from: date } = tools.find(t => t.name === 'search_tasks').inputSchema.properties;
   expect([status, priority, label].map(x => x.items.enum)).toEqual([STATUSES, PRIOS, LABELS].map(list => list.map(x => x.id)));
+  expect(date.maxLength).toBe(10);
   expect(limit).toMatchObject({ minimum: 1, maximum: 100, default: 50 });
 });
