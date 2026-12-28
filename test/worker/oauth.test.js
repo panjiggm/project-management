@@ -72,6 +72,36 @@ it('accepts addresses that are only kept', async () => {
   expect((await register({ logo_uri: 'https://claude.ai/logo.png', client_uri: 'https://claude.ai' })).status).toBe(201);
 });
 
+/* The limit is on the whole registration, so it doesn't matter which field is large. */
+it.each([
+  ['a long name', { client_name: 'x'.repeat(4000) }],
+  ['many addresses', { redirect_uris: Array.from({ length: 200 }, (_, i) => `http://localhost:${i + 1}/callback`) }],
+  ['a large field that is otherwise ignored', { something_else: { deep: ['x'.repeat(4000)] } }],
+  // 1,500 characters, but three bytes each.
+  ['a name that is only too large in bytes', { client_name: '名'.repeat(1500) }],
+])('refuses a registration with %s', async (_, body) => {
+  const r = await register(body);
+  expect([r.status, r.json.error]).toEqual([400, 'invalid_client_metadata']);
+  expect(await count('oauth_client')).toBe(0);
+});
+
+it('accepts a registration up to the limit', async () => {
+  const size = body => new TextEncoder().encode(JSON.stringify(body)).length;
+  // What register() sends besides the name.
+  const rest = {
+    redirect_uris: [CLAUDE],
+    token_endpoint_auth_method: 'none',
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+  };
+  const room = 4000 - size({ client_name: '', ...rest });
+  expect((await register({ client_name: 'x'.repeat(room + 1) })).status).toBe(400);
+  expect(await count('oauth_client')).toBe(0);
+  expect((await register({ client_name: 'x'.repeat(room) })).status).toBe(201);
+  expect((await register()).status).toBe(201);
+  expect(await count('oauth_client')).toBe(2);
+});
+
 it('connects someone who is signed in', async () => {
   const cookie = await signedIn(EMAIL);
   const { location } = await authorize(cookie, await newClient());

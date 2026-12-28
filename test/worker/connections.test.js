@@ -237,6 +237,15 @@ it('lists name, address and date', async () => {
   expect(ago).toBeLessThan(5 * SECONDS);
 });
 
+/* Otherwise a program on someone's own computer could look like Claude on the web. */
+it('shows the address on this computer when an app registered both', async () => {
+  const cookie = await signedIn(EMAIL);
+  const uris = [CLAUDE, 'http://localhost:1/x', 'http://127.0.0.1:2/x'];
+  const { client_id: clientId } = (await register({ redirect_uris: uris })).json;
+  await connect(cookie, { clientId, redirect: uris[1] });
+  expect(await list(cookie)).toMatchObject([{ name: 'Claude', host: 'localhost:1' }]);
+});
+
 it('lists an app without a name by its address', async () => {
   const cookie = await signedIn(EMAIL);
   const { client_id: clientId } = (await register({ client_name: undefined })).json;

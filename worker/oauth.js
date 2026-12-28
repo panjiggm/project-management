@@ -56,6 +56,11 @@ export const allowedRedirect = uri => typeof uri === 'string' && (uri === CLAUDE
 const CALLED = ['backchannel_logout_uri', 'jwks_uri'];
 export const namesAddressToCall = body => CALLED.some(field => field in body);
 
+/* Anyone can register, and every registration is stored. The database has a hard maximum, and once it is full nobody can
+   save anything. In bytes, because that is what fills it. Claude needs about 200. */
+const MAX_REGISTRATION = 4000;
+export const isTooLarge = body => new TextEncoder().encode(JSON.stringify(body)).length > MAX_REGISTRATION;
+
 /* Whether this person still allows this app. A token stays valid for an hour, so without asking this an app that was
    disconnected could go on until then. A token from before the permission belongs to an earlier connection, and connecting
    again must not bring it back. "issuedAt" is in whole seconds. */
@@ -69,8 +74,9 @@ export async function isConnected(env, { userId, clientId, issuedAt }) {
   return found.length > 0;
 }
 
-/* The apps that someone allowed, newest first. The app chose its own name. "host" is the first address it registered, and
-   allowedRedirect limits those. */
+/* The apps that someone allowed, newest first. The app chose its own name. "host" is an address it registered, and
+   allowedRedirect limits those. One on the person's own computer goes first: otherwise a program there could also register
+   Claude's address and look like Claude on the web. */
 export async function connectionsOf(env, userId) {
   const { oauthClient, oauthConsent } = schema;
   const rows = await getDb(env)
@@ -81,7 +87,8 @@ export async function connectionsOf(env, userId) {
     .orderBy(desc(oauthConsent.createdAt));
   return rows.map(({ id, name, redirectUris, createdAt }) => {
     // Better Auth stores the list as text inside the JSON column.
-    const { host } = new URL(JSON.parse(redirectUris)[0]);
+    const uris = JSON.parse(redirectUris);
+    const { host } = new URL(uris.find(uri => THIS_COMPUTER.test(uri)) ?? uris[0]);
     return { id, name: name ?? host, host, connectedAt: createdAt.getTime() };
   });
 }

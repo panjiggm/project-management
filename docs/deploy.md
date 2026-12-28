@@ -88,6 +88,8 @@ Jadwalnya ada di `cloudflare.config.ts`, dan ikut terpasang saat deploy. Log-nya
 
 Untuk orang yang kehilangan ponsel **dan** semua kode cadangannya. Pastikan dulu bahwa orang itu memang pemilik akunnya, misalnya lewat telepon atau bertemu langsung. Email saja tidak cukup, karena orang yang menguasai emailnya bisa mengganti password dan hanya tertahan oleh 2FA.
 
+Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
+
 Ganti `EMAIL` dengan alamatnya dalam huruf kecil:
 
 ```bash
@@ -128,7 +130,9 @@ Yang boleh menyambung hanya Claude di web, dan aplikasi di komputer pengguna sen
 
 **Hati-hati.** Siapa pun bisa mendaftar dengan alamat itu dan nama apa pun. Kalau alamatnya salah atau dikuasai orang lain, satu klik "Allow" memberi orang itu akses ke semua yang boleh dibuka dan diubah korbannya. Tulis alamat lengkap yang dicocokkan persis, seperti milik Claude. Jangan pakai pola, awalan, atau seluruh domain.
 
-Menghapus alamat dari kode hanya menolak pendaftaran baru. Koneksi yang sudah ada tetap jalan, jadi hapus juga client-nya Token dan izinnya ikut terhapus.
+Menurut Anthropic, alamat Claude sendiri suatu saat bisa pindah ke `https://claude.com/api/mcp/auth_callback`. Tandanya: koneksi baru dari Claude di web ditolak saat mendaftar. Kalau itu terjadi, cukup tambahkan satu baris di `allowedRedirect`. Alamat itu sengaja belum diizinkan sekarang.
+
+Menghapus alamat dari kode hanya menolak pendaftaran baru. Koneksi yang sudah ada tetap jalan, jadi hapus juga client-nya. Token dan izinnya ikut terhapus.
 
 Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
 
@@ -202,6 +206,8 @@ Ubah `SIGNUP_ALLOWLIST` di `.dev.vars.staging`, lalu jalankan `npm run deploy:st
 Orang yang diundang ke workspace tidak perlu ada di daftar ini. Undangan membuka pendaftaran untuk alamat itu saja, selama undangannya masih berlaku (7 hari). Siapa yang boleh mengundang diatur di workspace, jadi orang di daftar ini bisa membawa orang lain masuk.
 
 Mengganti `BETTER_AUTH_SECRET` membuat semua orang harus login ulang. Claude juga berhenti bisa menyambung, karena kunci penanda tokennya tersimpan di database dan terenkripsi dengan secret itu. Sesudah deploy, hapus kunci lama (yang baru dibuat sendiri), lalu jalankan perintah "putus semua orang" di bagian "Memutus koneksi Claude".
+
+Orang yang memakai 2FA **terkunci** setelah secret-nya diganti, karena kunci 2FA dan kode cadangannya juga terenkripsi dengan secret itu. Sesudah password, kode dari ponsel maupun kode cadangan dijawab dengan kesalahan server (500). Mereka baru bisa masuk lagi dengan Google, atau setelah 2FA-nya dihapus dengan perintah di bagian "Membuka akun yang kehilangan 2FA". Hapus hanya untuk orang yang memintanya dan sudah dipastikan identitasnya, seperti dijelaskan di sana.
 
 Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
 

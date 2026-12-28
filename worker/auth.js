@@ -8,7 +8,7 @@ import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
 import { disconnectSession } from './live.js';
 import { resetEmail, verifyEmail } from './email/templates.js';
-import { allowedRedirect, disconnect, namesAddressToCall, oauthPlugins, UNUSED_PATHS } from './oauth.js';
+import { allowedRedirect, disconnect, isTooLarge, namesAddressToCall, oauthPlugins, UNUSED_PATHS } from './oauth.js';
 import { googlePhoto, savePhoto } from './profile.js';
 import { assertSignupAllowed, dropPendingSignup } from './signup.js';
 
@@ -121,6 +121,11 @@ export function createAuth(env) {
             throw new APIError('BAD_REQUEST', {
               error: 'invalid_client_metadata',
               error_description: "This server doesn't call addresses that an app chooses.",
+            });
+          if (isTooLarge(ctx.body))
+            throw new APIError('BAD_REQUEST', {
+              error: 'invalid_client_metadata',
+              error_description: 'This registration is too large.',
             });
         }
         const signingUp = ctx.path === '/sign-up/email';
