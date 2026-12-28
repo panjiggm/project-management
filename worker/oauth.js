@@ -48,3 +48,8 @@ export const UNUSED_PATHS = [
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
 const THIS_COMPUTER = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/;
 export const allowedRedirect = uri => typeof uri === 'string' && (uri === CLAUDE || THIS_COMPUTER.test(uri));
+
+/* The server would send a request to these: one when someone signs out, the other to fetch the app's keys. Anyone can
+   register, so a stranger would decide what it calls. */
+const CALLED = ['backchannel_logout_uri', 'jwks_uri'];
+export const namesAddressToCall = body => CALLED.some(field => field in body);

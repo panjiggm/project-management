@@ -61,6 +61,17 @@ it('refuses a list with one bad address', async () => {
   expect(await count('oauth_client')).toBe(0);
 });
 
+/* On our own address, because the plugin itself already refuses keys from most others. */
+it.each(['backchannel_logout_uri', 'jwks_uri'])('refuses an app that names an address for the server to call: %s', async field => {
+  const r = await register({ [field]: `${env.APP_URL}/called` });
+  expect([r.status, r.json.error]).toEqual([400, 'invalid_client_metadata']);
+  expect(await count('oauth_client')).toBe(0);
+});
+
+it('accepts addresses that are only kept', async () => {
+  expect((await register({ logo_uri: 'https://claude.ai/logo.png', client_uri: 'https://claude.ai' })).status).toBe(201);
+});
+
 it('connects someone who is signed in', async () => {
   const cookie = await signedIn(EMAIL);
   const { location } = await authorize(cookie, await newClient());
