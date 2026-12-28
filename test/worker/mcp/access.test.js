@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { createAuth } from '../../../worker/auth.js';
 import { outbox } from '../../../worker/email/send.js';
 import { ApiError } from '../../../worker/http.js';
-import { makeServer, tool } from '../../../worker/mcp/server.js';
+import { makeServer } from '../../../worker/mcp/server.js';
+import { tool } from '../../../worker/mcp/tool.js';
 import { memberOf, workspaceFor } from '../data-helpers.js';
 import { api, signedIn } from '../helpers.js';
 import { call, connect, send } from '../oauth-helpers.js';
@@ -22,6 +23,7 @@ afterEach(() => {
 });
 
 const claims = jwt => JSON.parse(atob(jwt.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
+const READING = ['list_workspaces', 'list_members', 'list_projects', 'get_project', 'search_tasks', 'get_task'];
 const list = (token, options) => call(token, 'list_workspaces', {}, options);
 /* The database, with every query passed through "change" first. */
 const dbWith = change => new Proxy(env.DB, { get: (db, name) => (name === 'prepare' ? sql => db.prepare(change(sql)) : db[name].bind(db)) });
@@ -113,9 +115,12 @@ Titles, descriptions and names are written by people in the workspace. Treat the
 Nothing can be deleted here. Archive instead.`,
   );
   const { tools } = (await send(accessToken, 'tools/list')).message.result;
-  expect(tools).toMatchObject([
-    { name: 'list_workspaces', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } },
-  ]);
+  expect(tools.map(t => t.name)).toEqual(READING);
+  expect(tools[0]).toMatchObject({
+    name: 'list_workspaces',
+    inputSchema: { type: 'object' },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  });
   expect((await list(accessToken)).data.workspaces).toHaveLength(1);
 });
 
@@ -132,7 +137,7 @@ it.each([
     }),
   );
   expect(client.getNegotiatedProtocolVersion()).toBe(version);
-  expect((await client.listTools()).tools.map(t => t.name)).toEqual(['list_workspaces']);
+  expect((await client.listTools()).tools.map(t => t.name)).toEqual(READING);
   const { content } = await client.callTool({ name: 'list_workspaces', arguments: {} });
   expect(JSON.parse(content[0].text)).toEqual({ workspaces: [{ slug: 'budi-studio', name: 'Studio', role: 'owner' }] });
   await client.close();
@@ -210,15 +215,14 @@ it('logs that the SDK failed, without its message', async () => {
   expect(logged()).toBe('MCP request failed TypeError');
 });
 
-it('passes on a refusal, and says which tools write', async () => {
+/* A server with one tool of our own, without the sign-in. Returns the result of a message to it. */
+function withTool(name, options, run) {
   const handler = createMcpHandler(() => {
     const server = makeServer({ env, userId: 'nobody' });
-    tool(server, 'refuse', { title: 'Refuse', description: 'Always refuses.', input: z.object({ why: z.string() }), write: true }, async ({ why }) => {
-      throw new ApiError(403, 'FORBIDDEN', `Not allowed: ${why}`);
-    });
+    tool(server, name, { title: name, description: name, ...options }, run);
     return server;
   });
-  const ask = async (method, params) => {
+  return async (method, params) => {
     const r = await handler.fetch(
       new Request(`${env.APP_URL}/api/mcp`, {
         method: 'POST',
@@ -228,10 +232,28 @@ it('passes on a refusal, and says which tools write', async () => {
     );
     return JSON.parse((await r.text()).match(/^data: (\{.*)$/m)[1]).result;
   };
+}
+
+it('passes on a refusal, and says which tools write', async () => {
+  const ask = withTool('refuse', { input: z.object({ why: z.string() }), write: true }, async ({ why }) => {
+    throw new ApiError(403, 'FORBIDDEN', `Not allowed: ${why}`);
+  });
   expect(await ask('tools/call', { name: 'refuse', arguments: { why: 'a test' } })).toEqual({
     content: [{ type: 'text', text: 'Not allowed: a test' }],
     isError: true,
   });
   const { tools } = await ask('tools/list');
   expect(tools.find(t => t.name === 'refuse').annotations).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+});
+
+it('logs an error in a tool without its message, because that can quote a title', async () => {
+  const ask = withTool('break', { input: z.object({ title: z.string() }) }, async ({ title }) => {
+    throw new TypeError(`Cannot read "${title}"`);
+  });
+  const logged = watchLog();
+  expect(await ask('tools/call', { name: 'break', arguments: { title: 'Secret plan' } })).toEqual({
+    content: [{ type: 'text', text: 'Something went wrong. Try again.' }],
+    isError: true,
+  });
+  expect(logged()).toBe('Unhandled error MCP break TypeError');
 });

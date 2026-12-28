@@ -174,7 +174,7 @@ export function shapeProjects(membership, [rows, members, milestones, favorites]
 }
 
 /* An old number starts with the key of the project it is from. A guest may not know that project. */
-const mayKnow = ({ role }, order, visible) => {
+export const mayKnow = ({ role }, order, visible) => {
   if (role !== 'guest') return () => true;
   const keys = new Set(order.filter(p => visible.has(p.id)).map(p => p.key));
   return number => keys.has(number.slice(0, number.lastIndexOf('-')));
