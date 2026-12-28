@@ -8,6 +8,7 @@ import { getDb, schema } from './db/index.js';
 import { sendEmail } from './email/send.js';
 import { disconnectSession } from './live.js';
 import { resetEmail, verifyEmail } from './email/templates.js';
+import { allowedRedirect, oauthPlugins, UNUSED_PATHS } from './oauth.js';
 import { googlePhoto, savePhoto } from './profile.js';
 import { assertSignupAllowed, dropPendingSignup } from './signup.js';
 
@@ -55,9 +56,9 @@ export function createAuth(env) {
     },
     session: { expiresIn: 30 * DAY },
     // Codes come from an authenticator app only. The plugin encrypts the keys and locks someone out for 15 minutes after ten wrong codes.
-    plugins: [twoFactor({ issuer: APP_NAME })],
+    plugins: [twoFactor({ issuer: APP_NAME }), ...oauthPlugins(env)],
     // Codes by email, and showing the key again after setup: the app has neither.
-    disabledPaths: ['/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri'],
+    disabledPaths: ['/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri', ...UNUSED_PATHS],
     socialProviders: google ? { google: { ...google, mapProfileToUser: ({ picture }) => ({ image: (photo = googlePhoto(picture)) }) } } : {},
     // An unproven address from Google could belong to someone else, such as a person on the allow list.
     user: {
@@ -90,6 +91,14 @@ export function createAuth(env) {
           const found = await getSessionFromCtx(ctx);
           if (found && !(await ctx.context.internalAdapter.findCredentialAccount(found.user.id))?.password)
             throw new APIError('BAD_REQUEST', { code: 'CREDENTIAL_ACCOUNT_NOT_FOUND', message: 'This account has no password.' });
+        }
+        if (ctx.path === '/oauth2/register') {
+          const uris = ctx.body?.redirect_uris;
+          if (!Array.isArray(uris) || !uris.length || !uris.every(allowedRedirect))
+            throw new APIError('BAD_REQUEST', {
+              error: 'invalid_redirect_uri',
+              error_description: 'This server only connects Claude and apps on your own computer.',
+            });
         }
         const signingUp = ctx.path === '/sign-up/email';
         if (signingUp) await assertSignupAllowed(env, email);

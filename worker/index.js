@@ -18,6 +18,8 @@ app.notFound(() => {
 });
 app.get('/api/health', c => c.json({ ok: true }));
 app.on(['GET', 'POST'], '/api/auth/*', c => createAuth(c.env).handler(c.req.raw));
+/* Where an app finds out how to ask for access. Hono answers HEAD with this too. */
+app.get('/.well-known/:file{oauth-.+}', c => createAuth(c.env).handler(c.req.raw));
 app.use('/api/*', sameOrigin);
 app.get('/api/config', c => c.json({ providers: Object.keys(socialProviders(c.env)) }));
 /* Emails that would have been sent. Nothing fills this list on staging or production, and there the address doesn't exist. */

@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
       name,
       entrypoint,
       compatibilityDate: '2026-12-01',
-      assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
+      assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*', '/.well-known/*'] },
       // Login and email links only work on APP_URL, so no other address serves the app.
       domains: live ? [new URL(vars.APP_URL).hostname] : [],
       // Every day at 02:17 in Jakarta. The time here is UTC.

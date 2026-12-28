@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { outbox } from '../../worker/email/send.js';
 import { bootstrap, heard, threePeople, workspaceFor } from './data-helpers.js';
-import { api, count, linkIn, signUp } from './helpers.js';
+import { api, count, googleSignIn, linkIn, signUp, startGoogle } from './helpers.js';
 
 const EMAIL = 'budi@mail.com';
 const PASSWORD = 'rahasia-123';
@@ -160,36 +160,6 @@ it('counts attempts in D1, also when they arrive together', async () => {
   expect(statuses.filter(s => s === 429)).toHaveLength(3);
   expect(await count('rate_limit')).toBe(1);
 });
-
-/* Google itself is replaced; everything on our side of the redirect is real. */
-const GOOGLE = { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' };
-const startGoogle = bindings =>
-  post('/sign-in/social', { provider: 'google', callbackURL: '/home', errorCallbackURL: '/login' }, { bindings: { ...GOOGLE, ...bindings } });
-
-async function googleSignIn(profile) {
-  const start = await startGoogle();
-  expect(start.status).toBe(200);
-  const part = value => btoa(JSON.stringify(value)).replace(/=+$/, '');
-  const now = Math.floor(Date.now() / 1000);
-  const claims = {
-    iss: 'https://accounts.google.com',
-    aud: 'client-id',
-    sub: 'g-1',
-    name: 'Budi',
-    email_verified: true,
-    iat: now,
-    exp: now + 3600,
-    ...profile,
-  };
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
-    expect(String(input.url ?? input)).toBe('https://oauth2.googleapis.com/token');
-    return Response.json({ access_token: 'token', token_type: 'Bearer', expires_in: 3600, id_token: `${part({ alg: 'RS256' })}.${part(claims)}.c2ln` });
-  });
-  const state = new URL(start.json.url).searchParams.get('state');
-  const r = await api(`/api/auth/callback/google?code=abc&state=${state}`, { cookie: start.cookie, bindings: GOOGLE });
-  expect(r.status).toBe(302);
-  return { ...r, target: new URL(r.headers.get('location'), env.APP_URL) };
-}
 
 it('signs in with Google when the email is allowed', async () => {
   const r = await googleSignIn({ email: EMAIL });
