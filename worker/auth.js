@@ -128,6 +128,9 @@ export function createAuth(env) {
               error_description: 'This registration is too large.',
             });
         }
+        // The whole body, because several of its fields are kept until Google sends the person back.
+        if (ctx.path === '/sign-in/social' && isTooLarge(ctx.body))
+          throw new APIError('BAD_REQUEST', { code: 'TOO_LARGE', message: 'This request is too large.' });
         const signingUp = ctx.path === '/sign-up/email';
         if (signingUp) await assertSignupAllowed(env, email);
         if (typeof password !== 'string') return;

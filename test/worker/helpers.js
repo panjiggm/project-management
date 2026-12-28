@@ -52,10 +52,10 @@ export async function signedIn(email, extra) {
 
 /* Google itself is replaced; everything on our side of the redirect is real. */
 const GOOGLE = { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' };
-export const startGoogle = bindings =>
+export const startGoogle = (bindings, body) =>
   api('/api/auth/sign-in/social', {
     method: 'POST',
-    body: { provider: 'google', callbackURL: '/home', errorCallbackURL: '/login' },
+    body: { provider: 'google', callbackURL: '/home', errorCallbackURL: '/login', ...body },
     bindings: { ...GOOGLE, ...bindings },
   });
 

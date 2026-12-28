@@ -18,9 +18,14 @@ app.notFound(() => {
   throw new ApiError(404, 'NOT_FOUND', "We couldn't find that.");
 });
 app.get('/api/health', c => c.json({ ok: true }));
-app.on(['GET', 'POST'], '/api/auth/*', c => createAuth(c.env).handler(c.req.raw));
+/* Better Auth stores the path of every request to count them, also when it doesn't exist, so a stranger could fill the
+   database with long ones. The longest real path has about 50 characters. This measures the path as it is stored, while
+   c.req.path is decoded and can be nine times shorter. A query isn't stored, and links in emails have long ones. */
+const MAX_AUTH_PATH = 200;
+const answerAuth = c => (new URL(c.req.url).pathname.length > MAX_AUTH_PATH ? c.notFound() : createAuth(c.env).handler(c.req.raw));
+app.on(['GET', 'POST'], '/api/auth/*', answerAuth);
 /* Where an app finds out how to ask for access. Hono answers HEAD with this too. */
-app.get('/.well-known/:file{oauth-.+}', c => createAuth(c.env).handler(c.req.raw));
+app.get('/.well-known/:file{oauth-.+}', answerAuth);
 app.all('/api/mcp', answerMcp);
 app.use('/api/*', sameOrigin);
 app.get('/api/config', c => c.json({ providers: Object.keys(socialProviders(c.env)) }));

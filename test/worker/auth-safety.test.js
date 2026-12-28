@@ -80,3 +80,46 @@ it('keeps the pending account when the new sign-up is invalid', async () => {
 it.each([undefined, '', 'short'])('refuses to start with the secret %s', secret => {
   expect(() => createAuth({ ...env, BETTER_AUTH_SECRET: secret })).toThrow('BETTER_AUTH_SECRET');
 });
+
+/* Better Auth counts requests per path, also for a path that doesn't exist. */
+const longPath = (start, length, part = 'x') => start + part.repeat(Math.ceil((length - start.length) / part.length));
+
+it.each([
+  ['/api/auth/', 'x'],
+  ['/.well-known/oauth-', 'x'],
+  // Counted as it is stored. Decoded, these have fewer than 50 characters.
+  ['/api/auth/', '%E5%90%8D'],
+  ['/.well-known/oauth-', '%E5%90%8D'],
+  // Also when the start is written in another way.
+  ['/%61pi/auth/', 'x'],
+])('answers 404 to a path that is too long and keeps nothing: %s%s…', async (start, part) => {
+  const path = longPath(start, 201, part);
+  const r = await api(path);
+  const body = { error: { code: 'NOT_FOUND', message: "We couldn't find that." } };
+  expect([await count('rate_limit'), r.status, r.json]).toEqual([0, 404, body]);
+  for (const method of ['HEAD', 'POST']) expect((await api(path, { method })).status).toBe(404);
+  expect(await count('rate_limit')).toBe(0);
+});
+
+it('passes on a path up to the limit', async () => {
+  expect((await api(longPath('/api/auth/', 200))).status).toBe(404);
+  expect(await count('rate_limit')).toBe(1);
+});
+
+it('does not count what comes after the path', async () => {
+  const query = `?x=${'x'.repeat(5000)}`;
+  const r = await api(`/api/auth/get-session${query}`);
+  expect([r.status, r.json]).toEqual([200, null]);
+  expect((await api(`/.well-known/oauth-protected-resource/api/mcp${query}`)).status).toBe(200);
+  expect(await count('rate_limit')).toBe(2);
+});
+
+it('opens the link of a password reset, also with a long address to return to', async () => {
+  await signUp('budi@mail.com');
+  await api(linkIn(outbox.pop()));
+  await post('/api/auth/request-password-reset', { email: 'budi@mail.com', redirectTo: `/reset?x=${'x'.repeat(1000)}` });
+  const r = await api(linkIn(outbox.pop()));
+  expect(r.status).toBe(302);
+  const { pathname, searchParams } = new URL(r.headers.get('location'), env.APP_URL);
+  expect([pathname, searchParams.get('token')]).toEqual(['/reset', expect.stringMatching(/^\w{24}$/)]);
+});

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { outbox } from '../../worker/email/send.js';
 import { bootstrap, heard, threePeople, workspaceFor } from './data-helpers.js';
 import { api, count, googleSignIn, linkIn, signUp, startGoogle } from './helpers.js';
+import { authorize, register } from './oauth-helpers.js';
 
 const EMAIL = 'budi@mail.com';
 const PASSWORD = 'rahasia-123';
@@ -237,4 +238,35 @@ it('does not join Google to an account whose email is still unverified', async (
 
 it.each([{ GOOGLE_CLIENT_ID: undefined }, { GOOGLE_CLIENT_SECRET: '' }])('leaves Google off without both credentials: %o', async missing => {
   expect((await startGoogle(missing)).status).toBe(404);
+});
+
+/* A sign-in that starts is kept in "verification", and nobody has to be signed in for that. */
+it.each([
+  ['extra data', { additionalData: { note: 'x'.repeat(4000) } }],
+  ['a long address to return to', { callbackURL: `/home?x=${'x'.repeat(4000)}` }],
+  ['a long address for errors', { errorCallbackURL: `/login?x=${'x'.repeat(4000)}` }],
+  ['a long address for new people', { newUserCallbackURL: `/home?x=${'x'.repeat(4000)}` }],
+  // 1,500 characters, but three bytes each.
+  ['data that is only too large in bytes', { additionalData: { note: '名'.repeat(1500) } }],
+])('refuses to start with Google with %s', async (_, body) => {
+  const r = await startGoogle({}, body);
+  const refusal = { code: 'TOO_LARGE', message: 'This request is too large.' };
+  expect([await count('verification'), r.status, r.json]).toEqual([0, 400, refusal]);
+});
+
+/* The server signs any request of an app that registered, and Better Auth keeps a signed one too. */
+it('refuses to start with Google with a long request of an app', async () => {
+  const clientId = (await register()).json.client_id;
+  const signed = async state => (await authorize(undefined, clientId, { state })).location.search.slice(1);
+  expect((await startGoogle({}, { oauth_query: await signed('state-1') })).status).toBe(200);
+  expect(await count('verification')).toBe(1);
+  expect((await startGoogle({}, { oauth_query: await signed('x'.repeat(4000)) })).status).toBe(400);
+  expect(await count('verification')).toBe(1);
+});
+
+it('still starts with Google as the app does', async () => {
+  const r = await startGoogle();
+  expect(r.status).toBe(200);
+  expect(new URL(r.json.url).host).toBe('accounts.google.com');
+  expect(await count('verification')).toBe(1);
 });
