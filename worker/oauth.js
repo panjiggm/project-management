@@ -1,5 +1,7 @@
 import { mcp } from '@better-auth/mcp';
 import { jwt } from 'better-auth/plugins/jwt';
+import { and, eq } from 'drizzle-orm';
+import { getDb, schema } from './db/index.js';
 
 /* Lets apps such as Claude act for someone, after that person has signed in here and allowed it. */
 export const SCOPE = 'projects';
@@ -53,3 +55,15 @@ export const allowedRedirect = uri => typeof uri === 'string' && (uri === CLAUDE
    register, so a stranger would decide what it calls. */
 const CALLED = ['backchannel_logout_uri', 'jwks_uri'];
 export const namesAddressToCall = body => CALLED.some(field => field in body);
+
+/* Whether this person still allows this app. A token stays valid for an hour, so without asking this an app that was
+   disconnected could go on until then. Callers also pass "issuedAt", in seconds, which nothing here uses yet. */
+export async function isConnected(env, { userId, clientId }) {
+  const { oauthConsent } = schema;
+  const found = await getDb(env)
+    .select({ id: oauthConsent.id })
+    .from(oauthConsent)
+    .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId)))
+    .limit(1);
+  return found.length > 0;
+}

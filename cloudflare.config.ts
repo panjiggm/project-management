@@ -59,6 +59,8 @@ export default defineConfig(({ mode }) => {
         DB: bindings.d1(vars.db),
         FILES: bindings.r2({ name: vars.files }),
         ROOMS: bindings.durableObject({ worker: name, exportName: 'WorkspaceRoom' }),
+        // Requests to /api/mcp, counted per person.
+        MCP_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 120, period: 60 } }),
         EMAIL: bindings.sendEmail({ allowedSenderAddresses: [vars.EMAIL_FROM] }),
       },
     },

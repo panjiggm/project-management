@@ -74,3 +74,24 @@ export async function connect(cookie, { redirect = CLAUDE, clientId } = {}) {
   const { json } = await redeem(clientId, back, verifier);
   return { clientId, accessToken: json.access_token, refreshToken: json.refresh_token };
 }
+
+/* Sends one message to /api/mcp the way Claude does, from an address that isn't ours. The answer is JSON or a stream with one event. */
+export async function send(token, method, params = {}, options = {}) {
+  const r = await api('/api/mcp', {
+    method: 'POST',
+    headers: { origin: 'https://claude.ai', accept: 'application/json, text/event-stream', ...(token && { authorization: `Bearer ${token}` }) },
+    body: { jsonrpc: '2.0', id: 1, method, params },
+    ...options,
+  });
+  const event = r.text.split('\n').find(line => line.startsWith('data: {'));
+  return { status: r.status, headers: r.headers, message: r.json ?? (event ? JSON.parse(event.slice(6)) : null) };
+}
+
+/* Uses a tool. "data" is what it answers, or the message when "error" is true. Options go to api(), such as bindings. */
+export async function call(token, tool, args = {}, options) {
+  const { status, message } = await send(token, 'tools/call', { name: tool, arguments: args }, options);
+  const result = message?.result;
+  const text = result?.content[0].text;
+  const error = !result || result.isError === true;
+  return { status, error, data: error ? (text ?? message?.error?.message) : JSON.parse(text) };
+}
