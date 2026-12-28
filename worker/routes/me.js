@@ -7,6 +7,7 @@ import { userPref } from '../db/schema.js';
 import { readBody } from '../http.js';
 import { disconnectSession } from '../live.js';
 import { membershipsOf } from '../memberships.js';
+import { connectionsOf, disconnect } from '../oauth.js';
 import { tellWorkspaces } from '../profile.js';
 import { requireUser } from '../session.js';
 
@@ -96,5 +97,12 @@ me.post('/sessions/:id/revoke', async c => {
     .where(and(eq(session.id, c.req.param('id')), eq(session.userId, c.get('user').id)))
     .returning({ id: session.id, userId: session.userId });
   if (ended) disconnectSession(c.env, ended);
+  return c.json({ ok: true });
+});
+
+/* The apps that may act for this person. Ending one answers the same when it doesn't exist, like the sessions above. */
+me.get('/connections', async c => c.json({ connections: await connectionsOf(c.env, c.get('user').id) }));
+me.post('/connections/:id/revoke', async c => {
+  await disconnect(c.env, c.get('user').id, c.req.param('id'));
   return c.json({ ok: true });
 });

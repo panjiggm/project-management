@@ -26,3 +26,11 @@ export async function pruneAccounts(env, now = Date.now()) {
   await deleteInRounds(env, 'verification', 'expires_at < ?', now);
   await deleteInRounds(env, 'rate_limit', 'last_request < ?', now - DAY);
 }
+
+/* What apps used to get in and ran out, and apps that registered but were never allowed, or no longer are. Such an app
+   takes only its link to /api/mcp with it, so rounds are fine here. */
+export async function pruneConnections(env, now = Date.now()) {
+  for (const table of ['oauth_access_token', 'oauth_refresh_token', 'oauth_client_assertion']) await deleteInRounds(env, table, 'expires_at < ?', now);
+  const unused = 'created_at < ? and not exists (select 1 from oauth_consent where client_id = oauth_client.client_id)';
+  await deleteInRounds(env, 'oauth_client', unused, now - 7 * DAY);
+}

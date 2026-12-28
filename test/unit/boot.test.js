@@ -334,3 +334,88 @@ it('remembers the file in the link while someone signs in', async () => {
   await start();
   expect(address()).toBe('/login?next=%2Fkopi%2Fproject%2FWEB%2Ffiles%3Ffile%3Df1');
 });
+
+/* ---------- /connect ---------- */
+const ASKED = '?client_id=app-1&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&state=s1&sig=x&exp=1';
+const AGAIN = '/api/auth/oauth2/authorize?client_id=app-1&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&state=s1';
+const PAGE = { boot: 'ready', auth: 'connect', connect: { search: ASKED, name: 'Claude', to: 'claude.ai' } };
+/* Opens an address with a request that was kept before, or without one. */
+async function connect(path, session, { kept = null, app = { client_name: 'Claude' } } = {}) {
+  const items = new Map(kept && [['connect', kept]]);
+  vi.stubGlobal('sessionStorage', { getItem: k => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) });
+  visit(path);
+  location.replace = vi.fn();
+  loadSession.mockImplementation(async slug => (session === 'ready' ? signedIn(slug) : session));
+  api.mockImplementation(async () => {
+    if (app instanceof Error) throw app;
+    return app;
+  });
+  await start();
+  return { kept: items.get('connect') ?? null, left: location.replace.mock.calls.flat() };
+}
+it('keeps the request while someone signs in', async () => {
+  expect(await connect(`/connect${ASKED}`, 'guest')).toEqual({ kept: ASKED, left: [] });
+  expect(S.ui).toMatchObject({ boot: 'ready', auth: 'login' });
+  expect(pages).toEqual(['/login?next=%2Fconnect']);
+});
+it.each(['ready', 'onboarding'])('asks for permission when the session is "%s"', async session => {
+  // The one that was kept is an older one, and nobody is going to answer it anymore.
+  expect(await connect(`/connect${ASKED}`, session, { kept: '?client_id=old&redirect_uri=x' })).toEqual({ kept: null, left: [] });
+  expect(S.ui).toMatchObject(PAGE);
+  expect(pages).toEqual([`/connect${ASKED}`]);
+});
+it.each(['/connect', '/login?next=%2Fconnect'])('starts the kept request again after signing in, from %s', async path => {
+  for (const session of ['ready', 'onboarding']) expect(await connect(path, session, { kept: ASKED })).toEqual({ kept: null, left: [AGAIN] });
+});
+it.each(['&prompt=login', '&prompt=create', '&max_age=0'])('starts again without %s, which would go on forever', async extra => {
+  expect((await connect(`/connect${ASKED}${extra}`, 'ready')).left).toEqual([AGAIN]);
+});
+it.each([
+  ['/connect', 'guest', '/connect'],
+  ['/connect', 'ready', '/connect'],
+  ['/connect?state=1', 'ready', '/connect?state=1'],
+  ['/login?next=%2Fconnect', 'onboarding', '/connect'],
+])('explains %s without a request when the session is "%s"', async (path, session, address) => {
+  expect((await connect(path, session)).left).toEqual([]);
+  expect(S.ui).toMatchObject({ boot: 'ready', auth: 'connect', connect: { expired: true } });
+  expect(pages).toEqual([address]);
+});
+it('lets someone sign in when nothing was kept', async () => {
+  await connect('/login?next=%2Fconnect', 'guest');
+  expect(S.ui.auth).toBe('login');
+});
+it.each([
+  [`/connect${ASKED}`, null],
+  ['/connect', ASKED],
+])('says that the request has expired when the app is gone, at %s', async (path, kept) => {
+  const after = await connect(path, 'ready', { kept, app: new ApiFailure(404, 'not_found', 'Gone') });
+  expect(after).toEqual({ kept: null, left: [] });
+  expect(S.ui).toMatchObject({ boot: 'ready', auth: 'connect', connect: { expired: true } });
+});
+it('offers to try again when the server could not be reached, and still has the request then', async () => {
+  const after = await connect('/login?next=%2Fconnect', 'ready', { kept: ASKED, app: new ApiFailure(0, 'OFFLINE', 'No connection') });
+  expect(after).toEqual({ kept: ASKED, left: [] });
+  expect(S.ui.boot).toBe('error');
+});
+it('goes on to the sign-in screen when the browser keeps nothing', async () => {
+  const refuse = () => {
+    throw new Error('Access is denied');
+  };
+  visit(`/connect${ASKED}`);
+  vi.stubGlobal('sessionStorage', { getItem: refuse, setItem: refuse, removeItem: refuse });
+  loadSession.mockResolvedValue('guest');
+  await start();
+  expect(S.ui).toMatchObject({ boot: 'ready', auth: 'login' });
+});
+it('loads the request again when someone goes back to it', () => {
+  visit('/connect');
+  S.ui.boot = 'ready';
+  loadSession.mockResolvedValue('stale');
+  openAddress();
+  expect(loadSession).toHaveBeenCalled();
+});
+it('comes back to /connect after signing out there', () => {
+  visit(`/connect${ASKED}`);
+  setAuth('login');
+  expect(address()).toBe('/login?next=%2Fconnect');
+});

@@ -52,5 +52,21 @@ await check('live updates need a sign-in', async () => {
   const r = await fetch(base + '/api/w/smoke-test/live');
   expect(r.status === 401, `status ${r.status}`);
 });
+let metadata;
+await check('MCP asks for a sign-in', async () => {
+  const r = await post('/api/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' });
+  expect(r.status === 401, `status ${r.status}`);
+  const address = r.headers.get('www-authenticate')?.match(/resource_metadata="([^"]*)"/)?.[1];
+  expect(address, 'no resource_metadata in WWW-Authenticate');
+  expect(address.startsWith(base + '/'), `resource_metadata is ${address}, not on ${base}`);
+  metadata = address;
+});
+await check('MCP says how to connect', async () => {
+  expect(metadata, 'no address to read, see the check above');
+  const r = await fetch(metadata);
+  const body = await r.json().catch(() => null);
+  expect(r.status === 200 && body, `status ${r.status}${body ? '' : ', not JSON'}`);
+  expect(body.resource === `${base}/api/mcp`, `resource is ${body.resource}, not ${base}/api/mcp`);
+});
 
 process.exitCode = failed ? 1 : 0;

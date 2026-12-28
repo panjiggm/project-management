@@ -19,6 +19,7 @@ const SETTINGS = new Set([
   'shortcuts',
   'password',
   'sessions',
+  'apps',
   '2fa',
   'projects',
   'workspace',

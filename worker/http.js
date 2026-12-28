@@ -9,12 +9,18 @@ export class ApiError extends Error {
 
 export const errorBody = (code, message) => ({ error: { code, message } });
 
-export function onError(err, c) {
-  if (err instanceof ApiError) return c.json(errorBody(err.code, err.message), err.status);
+/* What someone reads about an error that isn't an ApiError. */
+export const UNEXPECTED = 'Something went wrong. Try again.';
+export function logUnexpected(err, ...where) {
   // A failed query puts its values in the message, so log the underlying cause instead.
   const reason = err.cause?.message ?? (err.message?.startsWith('Failed query') ? 'Failed query' : err.message);
-  console.error('Unhandled error', c.req.method, c.req.path, err.name, reason);
-  return c.json(errorBody('INTERNAL', 'Something went wrong. Try again.'), 500);
+  console.error('Unhandled error', ...where, err.name, reason);
+}
+
+export function onError(err, c) {
+  if (err instanceof ApiError) return c.json(errorBody(err.code, err.message), err.status);
+  logUnexpected(err, c.req.method, c.req.path);
+  return c.json(errorBody('INTERNAL', UNEXPECTED), 500);
 }
 
 const isRead = method => method === 'GET' || method === 'HEAD';

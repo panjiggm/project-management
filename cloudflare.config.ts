@@ -37,7 +37,7 @@ export default defineConfig(({ mode }) => {
       name,
       entrypoint,
       compatibilityDate: '2026-12-01',
-      assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*'] },
+      assets: { notFoundHandling: 'single-page-application', runWorkerFirst: ['/api/*', '/.well-known/*'] },
       // Login and email links only work on APP_URL, so no other address serves the app.
       domains: live ? [new URL(vars.APP_URL).hostname] : [],
       // Every day at 02:17 in Jakarta. The time here is UTC.
@@ -59,6 +59,8 @@ export default defineConfig(({ mode }) => {
         DB: bindings.d1(vars.db),
         FILES: bindings.r2({ name: vars.files }),
         ROOMS: bindings.durableObject({ worker: name, exportName: 'WorkspaceRoom' }),
+        // Requests to /api/mcp, counted per person.
+        MCP_LIMIT: bindings.rateLimit({ namespace: '1001', simple: { limit: 120, period: 60 } }),
         EMAIL: bindings.sendEmail({ allowedSenderAddresses: [vars.EMAIL_FROM] }),
       },
     },

@@ -49,6 +49,7 @@ export const SET_NAV = [
       ['password', 'Password', 'key-round'],
       ['sessions', 'Sessions', 'monitor-smartphone'],
       ['2fa', 'Two-factor authentication', 'shield-check'],
+      ['apps', 'Connected apps', 'plug'],
     ],
   ],
   [
@@ -345,7 +346,10 @@ export function settingsBody(sec, title) {
     }
     case 'sessions': {
       const list = S.ui.devices;
-      const lead = H('Devices currently signed in to your account.') + formError();
+      const lead =
+        H(
+          'Devices currently signed in to your account. <button class="link" data-a="go" data-r="settings" data-sec="apps">Connected apps</button> stay connected when you sign out.',
+        ) + formError();
       if (list === 'error')
         return `${lead}<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span class="grow">We couldn't load your sessions.</span><button class="btn btn-secondary btn-sm" data-a="retryDevices">Try again</button></div>`;
       if (!list) return lead + skRows(2);
@@ -364,6 +368,38 @@ export function settingsBody(sec, title) {
           })
           .join('') +
         `<div style="margin-top:16px"><button class="btn btn-danger-ghost" data-a="revokeAll" id="revoke-all" ${list.length > 1 ? '' : 'disabled'}>Sign out of all other sessions</button></div>`
+      );
+    }
+    case 'apps': {
+      const list = S.ui.apps;
+      const lead = H('Apps that can act for you, such as Claude.') + formError();
+      if (list === 'error')
+        return `${lead}<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span class="grow">We couldn't load your connected apps.</span><button class="btn btn-secondary btn-sm" data-a="retryApps">Try again</button></div>`;
+      if (!list) return lead + skRows(2);
+      // The app chose its name itself, and either text can be long.
+      const wrap = text => `<span style="overflow-wrap:anywhere">${text}</span>`;
+      if (!list.length) {
+        const address = esc(`${location.origin}/api/mcp`);
+        return (
+          lead +
+          srow(
+            'No apps are connected.',
+            wrap(`<span style="user-select:all">${address}</span>`),
+            `<button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${address}">${ic('copy', 13)}Copy address</button>`,
+          )
+        );
+      }
+      return (
+        lead +
+        list
+          .map(app =>
+            srow(
+              wrap(esc(app.name)),
+              wrap(`${esc(app.host)} · Connected ${ago(app.connectedAt)}`),
+              `<button class="btn btn-secondary btn-sm" data-a="disconnectApp" data-id="${esc(app.id)}" id="disconnect-${esc(app.id)}">Disconnect</button>`,
+            ),
+          )
+          .join('')
       );
     }
     case '2fa':

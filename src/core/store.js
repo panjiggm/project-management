@@ -36,6 +36,7 @@ export const S = {
     linkFailed: false, // the link from an email was wrong, used or too old
     providers: null,
     devices: null, // see src/sync/devices.js
+    apps: null, // see src/sync/connections.js
     tfa: null, // see src/pages/two-factor.js
     onb: 0,
     onbData: { use: 'product', team: 'kanban', ws: '', url: '' },

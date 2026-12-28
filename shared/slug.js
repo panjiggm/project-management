@@ -1,5 +1,5 @@
 /* Workspace addresses. Used by onboarding and the Worker, so both give the same answer. */
-const RESERVED = new Set('api login signup forgot reset verify onboarding invite settings assets static admin www'.split(' '));
+const RESERVED = new Set('api login signup forgot reset verify onboarding invite connect settings assets static admin www'.split(' '));
 const MAX = 40;
 
 /* A suggestion for a name. Empty when the name has no Latin letters or digits, so the person has to type one. */

@@ -21,6 +21,7 @@ it('sends a body as JSON', async () => {
 it.each([
   ['the app', 409, { error: { code: 'SLUG_TAKEN', message: 'That URL is taken.' } }, 'SLUG_TAKEN', 'That URL is taken.'],
   ['Better Auth', 401, { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 'INVALID_EMAIL_OR_PASSWORD', 'Invalid email or password'],
+  ['the OAuth part of Better Auth', 400, { error: 'invalid_signature' }, 'invalid_signature', 'Something went wrong. Try again.'],
   ['the rate limit', 429, { message: 'Too many requests.' }, 'UNKNOWN', 'Too many requests.'],
   ['something that is not JSON', 502, '<h1>Bad gateway</h1>', 'UNKNOWN', 'Something went wrong. Try again.'],
 ])('reads an error from %s', async (_, status, body, code, message) => {

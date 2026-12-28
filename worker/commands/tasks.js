@@ -24,7 +24,7 @@ const fields = {
   due: date.nullable(),
   start: date.nullable(),
   labels: z.array(oneOf(idsOf(LABELS), 'Choose a label')).refine(once, 'A label can only be used once.'),
-  deps: z.array(id).max(100, 'A task can wait for at most 100 others').refine(once, 'A task can only be in the list once.'),
+  deps: z.array(id).max(LIMITS.blockers, `A task can wait for at most ${LIMITS.blockers} others`).refine(once, 'A task can only be in the list once.'),
   estimate: oneOf(ESTIMATES, 'Choose an estimate').nullable(),
   recur: oneOf(keysOf(RECUR_DAYS), 'Choose how often it repeats').nullable(),
   order: z.number(),

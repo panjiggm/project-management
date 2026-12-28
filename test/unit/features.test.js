@@ -35,6 +35,7 @@ it.each([
   'password',
   'sessions',
   '2fa',
+  'apps',
   'projects',
   'workspace',
   'members',

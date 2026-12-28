@@ -6,6 +6,7 @@ import { esc } from '../core/utils.js';
 import { LOGO, ic } from '../core/icons.js';
 import { S } from '../core/store.js';
 import { effectiveDark } from '../core/theme.js';
+import { renderConnect } from './connect.js';
 import { renderInvite } from './invite.js';
 import { strengthMeter } from './settings.js';
 import { renderCode } from './two-factor.js';
@@ -38,6 +39,7 @@ export function renderAuth() {
   const f = S.ui.af;
   if (s === 'onboarding') return renderOnboarding();
   if (s === 'invite') return renderInvite();
+  if (s === 'connect') return renderConnect();
   if (s === 'code') return renderCode();
   if (s === 'login')
     return authShell(

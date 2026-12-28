@@ -30,6 +30,8 @@ Secret aplikasinya sendiri (isi `.dev.vars.staging`) tidak perlu ada di GitHub, 
 2. `npm run deploy:staging`. Secret yang sudah terpasang tidak berubah.
 3. `node scripts/smoke.mjs https://projects-staging.assistlabs.co`. Semua baris harus `PASS`.
 
+Versi pertama yang bisa disambungkan ke Claude butuh migrasi `0011_oauth_server.sql` terpasang **sebelum** kodenya. Alur GitHub sudah berurutan begitu. Tidak ada secret baru.
+
 ## Produksi
 
 Push ke GitHub tidak menyentuh produksi. Database, bucket, dan secret-nya terpisah dari staging.
@@ -78,12 +80,15 @@ Setiap hari pukul 02.17 WIB, Worker menghapus:
 - Catatan perubahan (`change_log`) yang lebih tua dari 7 hari dan notifikasi yang lebih tua dari 90 hari.
 - Catatan email undangan yang lebih tua dari 2 hari.
 - Sesi dan link yang kedaluwarsa, serta catatan percobaan login yang lebih tua dari 1 hari.
+- Token aplikasi tersambung yang kedaluwarsa, serta aplikasi yang mendaftar lebih dari 7 hari lalu dan tidak (lagi) diizinkan siapa pun.
 
 Jadwalnya ada di `cloudflare.config.ts`, dan ikut terpasang saat deploy. Log-nya hanya berisi jumlah. Jika satu bagian gagal, bagian lain tetap jalan, run-nya tercatat gagal, dan sisanya dicoba lagi malam berikutnya.
 
 ## Membuka akun yang kehilangan 2FA
 
 Untuk orang yang kehilangan ponsel **dan** semua kode cadangannya. Pastikan dulu bahwa orang itu memang pemilik akunnya, misalnya lewat telepon atau bertemu langsung. Email saja tidak cukup, karena orang yang menguasai emailnya bisa mengganti password dan hanya tertahan oleh 2FA.
+
+Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
 
 Ganti `EMAIL` dengan alamatnya dalam huruf kecil:
 
@@ -92,6 +97,61 @@ npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "delete from two_fact
 ```
 
 Setelah itu akunnya cukup dibuka dengan password. Minta orangnya langsung menyalakan 2FA lagi.
+
+## Memutus koneksi Claude
+
+Orang bisa memutusnya sendiri di Settings → Connected apps, dan mengganti atau me-reset password memutus semuanya. Lewat database:
+
+Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
+
+Ganti `EMAIL` dengan alamatnya dalam huruf kecil. Cek dulu alamatnya, karena alamat yang salah tidak menghapus apa pun dan tidak memberi pesan kesalahan:
+
+```bash
+npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "select email, (select count(*) from oauth_consent where user_id = user.id) as connections from user where email = 'EMAIL'"
+```
+
+Harus keluar satu baris. Kalau kosong, alamatnya salah. Lalu putuskan, dan jalankan cek itu sekali lagi: `connections` harus `0`.
+
+```bash
+npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "delete from oauth_access_token where user_id = (select id from user where email = 'EMAIL'); delete from oauth_refresh_token where user_id = (select id from user where email = 'EMAIL'); delete from verification where case when json_valid(value) then json_extract(value, '$.type') end = 'authorization_code' and case when json_valid(value) then json_extract(value, '$.userId') end = (select id from user where email = 'EMAIL'); delete from oauth_consent where user_id = (select id from user where email = 'EMAIL')"
+```
+
+Dalam keadaan darurat, putus **semua orang** sekaligus:
+
+```bash
+npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "delete from oauth_access_token; delete from oauth_refresh_token; delete from verification where case when json_valid(value) then json_extract(value, '$.type') end = 'authorization_code'; delete from oauth_consent"
+```
+
+Permintaan Claude berikutnya langsung ditolak. Ini tidak mencegah orang menyambungkan lagi: kalau akunnya diambil alih, orang itu juga harus me-reset password, yang sekaligus mengakhiri semua sesinya.
+
+## Mengizinkan client lain
+
+Yang boleh menyambung hanya Claude di web, dan aplikasi di komputer pengguna sendiri yang alamat kembalinya `http` ke `localhost`, `127.0.0.1`, atau `[::1]`. Yang lain ditolak saat mendaftar: client di situs web, dan aplikasi desktop dengan skema sendiri seperti `cursor://…`. Untuk mengizinkannya, tambahkan alamat kembalinya (redirect URI, dari dokumentasi client itu) ke `allowedRedirect` di `worker/oauth.js`, tambahkan tesnya di `test/worker/oauth.test.js`, lalu deploy.
+
+**Hati-hati.** Siapa pun bisa mendaftar dengan alamat itu dan nama apa pun. Kalau alamatnya salah atau dikuasai orang lain, satu klik "Allow" memberi orang itu akses ke semua yang boleh dibuka dan diubah korbannya. Tulis alamat lengkap yang dicocokkan persis, seperti milik Claude. Jangan pakai pola, awalan, atau seluruh domain.
+
+Menurut Anthropic, alamat Claude sendiri suatu saat bisa pindah ke `https://claude.com/api/mcp/auth_callback`. Tandanya: koneksi baru dari Claude di web ditolak saat mendaftar. Kalau itu terjadi, cukup tambahkan satu baris di `allowedRedirect`. Alamat itu sengaja belum diizinkan sekarang.
+
+Menghapus alamat dari kode hanya menolak pendaftaran baru. Koneksi yang sudah ada tetap jalan, jadi hapus juga client-nya. Token dan izinnya ikut terhapus.
+
+Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
+
+Ganti `ALAMAT` dengan alamat lengkap, persis seperti yang tadi ditambahkan. Hanya yang sama persis yang cocok, jadi kalau salah ketik tidak ada yang terhapus. Hitungan client-nya bisa dicek dulu dengan mengganti `delete` menjadi `select count(*)`:
+
+```bash
+npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "delete from oauth_client where exists (select 1 from json_each(json_extract(redirect_uris, '$')) where value = 'ALAMAT')"
+```
+
+## Log
+
+Log ada di dashboard Cloudflare → Workers & Pages → nama Worker → Logs. Yang terkait Claude:
+
+- `Unhandled error MCP …`: satu tool gagal. Sesudahnya ada nama tool atau command-nya.
+- `MCP request failed …`: permintaan ke `/api/mcp` dijawab dengan kesalahan server.
+- `Unhandled error POST /api/mcp …`, atau yang berisi `/api/auth/oauth2/`: gagal saat mengecek koneksi atau saat menyambungkan.
+- `Auth: connections not ended: …`: password orang itu sudah berganti, tetapi aplikasinya **masih tersambung**. Orangnya sudah diberi tahu, tetapi log ini tidak menyebut siapa. Tanyakan siapa yang mengganti atau me-reset password pada jam itu lalu putus koneksinya, atau putus semua orang.
+
+Token yang salah, koneksi yang sudah diputus, dan batas 120 permintaan per menit tidak tercatat di log.
 
 ## Memulihkan database
 
@@ -111,6 +171,8 @@ Perintah di bawah memakai ID staging. Untuk produksi, ganti dengan `e65a99c6-215
 
 3. Jika sesudah waktu itu ada migrasi baru, jalankan `npm run db:migrate:staging` atau `npm run db:migrate:production`.
 4. Jalankan smoke test, lalu minta semua orang memuat ulang halamannya.
+
+Koneksi Claude yang diputus sesudah waktu itu **hidup lagi**. Kalau ada yang diputus karena alasan keamanan, putus lagi sesudah pemulihan.
 
 Cara dengan `--bookmark` sudah dilatih di staging pada 28 Desember 2026: satu judul task diubah, lalu database kembali seperti semula dalam sekitar 4 detik. Cara dengan `--timestamp` belum dilatih.
 
@@ -143,7 +205,15 @@ Ubah `SIGNUP_ALLOWLIST` di `.dev.vars.staging`, lalu jalankan `npm run deploy:st
 
 Orang yang diundang ke workspace tidak perlu ada di daftar ini. Undangan membuka pendaftaran untuk alamat itu saja, selama undangannya masih berlaku (7 hari). Siapa yang boleh mengundang diatur di workspace, jadi orang di daftar ini bisa membawa orang lain masuk.
 
-Mengganti `BETTER_AUTH_SECRET` membuat semua orang harus login ulang.
+Mengganti `BETTER_AUTH_SECRET` membuat semua orang harus login ulang. Claude juga berhenti bisa menyambung, karena kunci penanda tokennya tersimpan di database dan terenkripsi dengan secret itu. Sesudah deploy, hapus kunci lama (yang baru dibuat sendiri), lalu jalankan perintah "putus semua orang" di bagian "Memutus koneksi Claude".
+
+Orang yang memakai 2FA **terkunci** setelah secret-nya diganti, karena kunci 2FA dan kode cadangannya juga terenkripsi dengan secret itu. Sesudah password, kode dari ponsel maupun kode cadangan dijawab dengan kesalahan server (500). Mereka baru bisa masuk lagi dengan Google, atau setelah 2FA-nya dihapus dengan perintah di bagian "Membuka akun yang kehilangan 2FA". Hapus hanya untuk orang yang memintanya dan sudah dipastikan identitasnya, seperti dijelaskan di sana.
+
+Perintah di bawah memakai ID **staging**. Untuk produksi, ganti dulu ID-nya dengan `e65a99c6-2157-4ba8-911a-58986a839746`.
+
+```bash
+npx cf d1 query 208e2316-01be-49c7-8d25-a476571ca6cb --sql "delete from jwks"
+```
 
 ## Login dengan Google
 
