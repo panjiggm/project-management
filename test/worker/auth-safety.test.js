@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAuth } from '../../worker/auth.js';
 import { outbox } from '../../worker/email/send.js';
 import worker from '../../worker/index.js';
-import { api, count, linkIn, signUp } from './helpers.js';
+import { api, count, linkIn, signedIn, signUp } from './helpers.js';
 
 beforeEach(() => {
   outbox.length = 0;
@@ -75,6 +75,33 @@ it('keeps the pending account when the new sign-up is invalid', async () => {
   await signUp('budi@mail.com');
   expect((await signUp('budi@mail.com', { password: 'pendek' })).status).toBe(400);
   expect(await count('user')).toBe(1);
+});
+
+/* Someone who only knows an address that may sign up can send this. */
+it.each([
+  ['a name that is too long', { name: 'x'.repeat(81) }, 'NAME_TOO_LONG'],
+  ['a large picture', { image: 'x'.repeat(4000) }, 'TOO_LARGE'],
+])('refuses to sign up with %s and keeps nothing', async (_, extra, code) => {
+  const r = await signUp('budi@mail.com', extra);
+  expect([await count('user'), outbox.length, r.status, r.json.code]).toEqual([0, 0, 400, code]);
+});
+
+it('signs up with a name as long as a profile allows', async () => {
+  expect((await signUp('budi@mail.com', { name: 'x'.repeat(80) })).status).toBe(200);
+  expect(await count('user')).toBe(1);
+});
+
+/* The app joins Google by email when someone signs in. */
+it('has no route to add another sign-in to an account', async () => {
+  const cookie = await signedIn('budi@mail.com');
+  const before = await count('verification');
+  const r = await api('/api/auth/link-social', {
+    method: 'POST',
+    cookie,
+    body: { provider: 'google', callbackURL: '/home' },
+    bindings: { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' },
+  });
+  expect([r.status, await count('verification')]).toEqual([404, before]);
 });
 
 it.each([undefined, '', 'short'])('refuses to start with the secret %s', secret => {

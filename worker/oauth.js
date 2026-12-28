@@ -56,7 +56,7 @@ export const allowedRedirect = uri => typeof uri === 'string' && (uri === CLAUDE
 const CALLED = ['backchannel_logout_uri', 'jwks_uri'];
 export const namesAddressToCall = body => CALLED.some(field => field in body);
 
-/* Anyone can register an app or start to sign in with Google, and what they send is stored. The database has a hard
+/* Anyone can register an app, sign up or start to sign in with Google, and what they send is stored. The database has a hard
    maximum, and once it is full nobody can save anything. In bytes, because that is what fills it. Claude and our own
    sign-in page need a few hundred at most. */
 const MAX_BODY = 4000;
