@@ -1,4 +1,5 @@
 import { APP_NAME } from '../shared/app-name.js';
+import { LIMITS } from '../shared/limits.js';
 import { passwordProblem } from '../shared/password.js';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -66,8 +67,8 @@ export function createAuth(env) {
     session: { expiresIn: 30 * DAY },
     // Codes come from an authenticator app only. The plugin encrypts the keys and locks someone out for 15 minutes after ten wrong codes.
     plugins: [twoFactor({ issuer: APP_NAME }), ...oauthPlugins(env)],
-    // Codes by email, and showing the key again after setup: the app has neither.
-    disabledPaths: ['/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri', ...UNUSED_PATHS],
+    // Codes by email, showing the key again after setup, adding Google from inside an account and changing a profile here (/api/me does that): the app uses none of them.
+    disabledPaths: ['/link-social', '/update-user', '/two-factor/send-otp', '/two-factor/verify-otp', '/two-factor/get-totp-uri', ...UNUSED_PATHS],
     socialProviders: google ? { google: { ...google, mapProfileToUser: ({ picture }) => ({ image: (photo = googlePhoto(picture)) }) } } : {},
     // An unproven address from Google could belong to someone else, such as a person on the allow list.
     user: {
@@ -128,10 +129,13 @@ export function createAuth(env) {
               error_description: 'This registration is too large.',
             });
         }
-        // The whole body, because several of its fields are kept until Google sends the person back.
-        if (ctx.path === '/sign-in/social' && isTooLarge(ctx.body))
-          throw new APIError('BAD_REQUEST', { code: 'TOO_LARGE', message: 'This request is too large.' });
         const signingUp = ctx.path === '/sign-up/email';
+        // The whole body, because several of its fields are stored before anyone has signed in.
+        if ((signingUp || ctx.path === '/sign-in/social') && isTooLarge(ctx.body))
+          throw new APIError('BAD_REQUEST', { code: 'TOO_LARGE', message: 'This request is too large.' });
+        // The same as in the profile.
+        if (signingUp && name?.length > LIMITS.name)
+          throw new APIError('BAD_REQUEST', { code: 'NAME_TOO_LONG', message: `Use at most ${LIMITS.name} characters for your name.` });
         if (signingUp) await assertSignupAllowed(env, email);
         if (typeof password !== 'string') return;
         const problem = passwordProblem(password);
