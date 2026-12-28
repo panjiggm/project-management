@@ -4,22 +4,26 @@
 import { api } from './api.js';
 
 const KEY = 'connect';
-/* What the app sent. Without the signature, and without "prompt" and "max_age": this person just signed in, and the
-   server would ask for that again and again. */
+/* What the app sent, without the signature. "max_age" and most of "prompt" stay out too: this person just signed in, and
+   the server would ask for that again and again. Only "consent" stays, because it ends with the answer on our page. Without
+   it, someone who allowed the app before would be sent straight back. */
 const PARTS = ['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'nonce', 'resource'];
+
+const promptsOf = query => (query.get('prompt') ?? '').split(' ');
 
 /* The address that starts a request again, or null when it isn't one. */
 export function restartUrl(search) {
   const from = new URLSearchParams(search);
   if (!from.get('client_id') || !from.get('redirect_uri')) return null;
   const query = new URLSearchParams(PARTS.flatMap(name => from.getAll(name).map(value => [name, value])));
+  if (promptsOf(from).includes('consent')) query.set('prompt', 'consent');
   return `/api/auth/oauth2/authorize?${query}`;
 }
 
 /* Whether the app wants a new sign-in. The server would send people back here for that, also after they allowed it. */
 export function asksToSignIn(search) {
   const query = new URLSearchParams(search);
-  const prompts = (query.get('prompt') ?? '').split(' ');
+  const prompts = promptsOf(query);
   return query.has('max_age') || prompts.includes('login') || prompts.includes('create');
 }
 

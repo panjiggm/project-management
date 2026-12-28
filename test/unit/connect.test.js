@@ -62,6 +62,19 @@ it('asks again with only the parts of the request that the app sent', () => {
   url.searchParams.delete('resource');
   expect(Object.fromEntries(url.searchParams)).toEqual(REQUEST);
 });
+it.each([
+  ['consent', 'consent'],
+  ['login consent', 'consent'],
+  ['consent login', 'consent'],
+  ['login', null],
+  ['create', null],
+  ['select_account', null],
+  ['none', null],
+])('asks again with prompt=%s as prompt=%s', (prompt, kept) => {
+  const again = new URL(restartUrl(search({ prompt })), 'https://app.test');
+  expect(again.searchParams.get('prompt')).toBe(kept);
+  expect(asksToSignIn(again.search)).toBe(false);
+});
 it.each(['', '?state=1', '?client_id=app-1', `?redirect_uri=${CLAUDE}`])('has nothing to ask again with "%s"', s => expect(restartUrl(s)).toBeNull());
 
 it.each([
@@ -159,6 +172,52 @@ it('says that the request has expired when the app is gone by then', async () =>
   await A.connectAllow();
   expect(location.replace).not.toHaveBeenCalled();
   expect(html()).toContain('This request has expired');
+});
+
+it.each([
+  ['the server does not know the request anymore', new ApiFailure(400, 'invalid_signature', 'Oops')],
+  ['the session has ended', new ApiFailure(401, 'UNAUTHORIZED', 'Sign in')],
+])('ends the request after Cancel when %s', async (_, failure) => {
+  // Starting again could connect the app, if this person allowed it in another tab.
+  keepRequest(search());
+  location.pathname = '/connect';
+  location.search = search();
+  answers['/api/auth/oauth2/consent'] = failure;
+  await A.connectCancel();
+  expect(html()).toContain('This request has expired');
+  expect(takeRequest()).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+  expect(location.replace).not.toHaveBeenCalled();
+  // Loading the page again must not bring the request back either.
+  expect(history.replaceState).toHaveBeenLastCalledWith(null, '', '/connect');
+});
+it('can be cancelled again after a failure', async () => {
+  answers['/api/auth/oauth2/consent'] = new ApiFailure(500, 'INTERNAL', 'Oops');
+  await A.connectCancel();
+  expect(alertText()).toBe('Oops');
+  answers['/api/auth/oauth2/consent'] = { url: `${CLAUDE}?error=access_denied` };
+  await A.connectCancel();
+  expect(location.replace.mock.calls).toEqual([[`${CLAUDE}?error=access_denied`]]);
+});
+
+it('blocks every button while an answer is sent, and frees them when it fails', async () => {
+  const signOut = vi.spyOn(A, 'signOut').mockResolvedValue();
+  const blocked = () =>
+    html()
+      .match(/<button[^>]*data-a="connect[^>]*>/g)
+      .map(b => b.includes('disabled'));
+  answers['/api/auth/oauth2/consent'] = new ApiFailure(0, 'OFFLINE', 'No connection.');
+  const sending = A.connectAllow();
+  expect(blocked()).toEqual([true, true, true]);
+  A.connectOther();
+  A.connectCancel();
+  await sending;
+  expect(signOut).not.toHaveBeenCalled();
+  expect(consents()).toHaveLength(1);
+  expect(blocked()).toEqual([false, false, false]);
+  A.connectOther();
+  expect(signOut).toHaveBeenCalledOnce();
+  signOut.mockRestore();
 });
 
 it('can be pressed again after a failure', async () => {

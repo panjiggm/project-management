@@ -99,6 +99,46 @@ test('starts again when signing in took too long', async ({ page, request }) => 
   await allowed(page);
 });
 
+test('asks again after signing in when the app wants that', async ({ page, request }) => {
+  await verifiedAccount(request, 'izin-ulang@e2e.test');
+  await signIn(page, 'izin-ulang@e2e.test');
+  const ask = await appAsks(page, request);
+  await page.goto(ask);
+  await press(page, 'Allow');
+  await allowed(page);
+  // Without the prompt, someone who allowed the app before isn't asked again.
+  const straight = await page.request.get(ask, { maxRedirects: 0 });
+  expect(straight.headers().location).toContain(`${CALLBACK}?code=`);
+
+  for (const prompt of ['consent', 'login consent']) {
+    await page.context().clearCookies();
+    await page.goto(`${ask}&prompt=${encodeURIComponent(prompt)}`);
+    await signInThere(page, 'izin-ulang@e2e.test');
+    await expect(title(page)).toBeVisible();
+    await press(page, 'Allow');
+    await allowed(page);
+  }
+});
+
+test('never connects after Cancel, also when the request is too old', async ({ page, request }) => {
+  await verifiedAccount(request, 'izin-batal@e2e.test');
+  await signIn(page, 'izin-batal@e2e.test');
+  const ask = await appAsks(page, request);
+  await page.goto(ask);
+  await expect(title(page)).toBeVisible();
+  const old = tooOld(page.url());
+  await press(page, 'Allow');
+  await allowed(page);
+
+  await page.goto(old);
+  await press(page, 'Cancel');
+  const expired = page.getByRole('heading', { name: 'This request has expired' });
+  await expect(expired).toBeFocused();
+  await page.reload();
+  await expect(expired).toBeVisible();
+  await expect(page).toHaveURL('/connect');
+});
+
 test('says no', async ({ page, request }) => {
   await verifiedAccount(request, 'izin-tolak@e2e.test');
   await page.goto(await appAsks(page, request));

@@ -1,6 +1,6 @@
 /* ---------------- AN APP THAT ASKS FOR ACCESS ----------------
-   S.ui.connect is { search, name, to } (see src/sync/connections.js), with answered: true once the browser is leaving,
-   or { expired: true }. */
+   S.ui.connect is { search, name, to } (see src/sync/connections.js), with busy: true from the moment someone answers
+   until that fails or the browser leaves, or { expired: true }. */
 import { APP_NAME } from '../../shared/app-name.js';
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
@@ -13,15 +13,15 @@ const short = name => ([...name].length > 60 ? `${[...name].slice(0, 60).join(''
 const can = text => `<li class="row" style="gap:8px;align-items:flex-start">${ic('check', 16)}<span>${text}</span></li>`;
 
 export function renderConnect() {
-  const { expired, name, to, answered } = S.ui.connect;
+  const { expired, name, to, busy } = S.ui.connect;
   if (expired)
     return card(`<div style="display:flex;justify-content:center"><span class="ftype" style="--c:var(--amber);width:44px;height:44px;border-radius:11px">${ic('unlink', 20)}</span></div>
-    <h1>This request has expired</h1><p class="sub">Go back to Claude and connect again.</p>`);
+    <h1 id="connect-expired" tabindex="-1" style="outline:0">This request has expired</h1><p class="sub">Go back to Claude and connect again.</p>`);
 
   const button = (kind, action, label) =>
-    `<button class="btn btn-${kind} btn-lg grow" data-a="${action}" id="${action}" ${answered ? 'disabled' : ''}>${label}</button>`;
+    `<button class="btn btn-${kind} btn-lg grow" data-a="${action}" id="${action}" ${busy ? 'disabled' : ''}>${label}</button>`;
   return card(`<h1 style="overflow-wrap:anywhere">Connect ${esc(short(name))} to ${APP_NAME}?</h1>
-    <div class="row" style="justify-content:center;flex-wrap:wrap"><span class="muted" style="overflow-wrap:anywhere">Signed in as <b style="color:var(--text)">${esc(S.email)}</b></span><button class="link" data-a="connectOther" ${answered ? 'disabled' : ''}>Use another</button></div>
+    <div class="row" style="justify-content:center;flex-wrap:wrap"><span class="muted" style="overflow-wrap:anywhere">Signed in as <b style="color:var(--text)">${esc(S.email)}</b></span><button class="link" data-a="connectOther" ${busy ? 'disabled' : ''}>Use another</button></div>
     ${formError()}
     <div class="panel col" style="padding:16px;gap:10px"><b>It will be able to:</b>
       <ul class="col" style="gap:8px;margin:0;padding:0;list-style:none">${can('See the projects and tasks you can open')}${can('Create, change and archive them as you')}</ul>
