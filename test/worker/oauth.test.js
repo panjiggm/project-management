@@ -41,11 +41,17 @@ it('tells a client where to sign in', async () => {
 
 it.each([
   ['https://claude.ai/api/mcp/auth_callback', 201],
+  ['https://www.cursor.com/agents/mcp/oauth/callback', 201],
+  ['https://www.cursor.com/bot/mcp/oauth/callback', 201],
+  ['https://grok.com/connectors-oauth-exchange-code/', 201],
   ['http://localhost:3118/callback', 201],
   ['http://127.0.0.1/cb', 201],
   ['http://[::1]:9/cb', 201],
   ['https://claude.ai/other', 400],
   ['https://claude.ai.evil.test/api/mcp/auth_callback', 400],
+  ['https://www.cursor.com/agents/mcp/oauth/callback/other', 400],
+  ['https://www.cursor.com/', 400],
+  ['https://grok.com.evil.test/connectors-oauth-exchange-code/', 400],
   ['http://localhost.evil.test/cb', 400],
   ['http://localhost:1@evil.test/cb', 400],
   ['https://localhost/cb', 400],
@@ -118,6 +124,26 @@ it('connects someone who is signed in', async () => {
   const { days } = await env.DB.prepare('select (expires_at - created_at) / 86400000.0 as days from oauth_refresh_token').first();
   expect(days).toBe(30);
   expect(await count('oauth_consent')).toBe(1);
+});
+
+/* Grok Bot may register addresses on the web and on the person's computer together, and one that we don't know refuses
+   them all. This is the list in https://cursor.com/oauth/mcp-client.json. */
+it('connects Grok Bot', async () => {
+  const redirect_uris = [
+    'https://www.cursor.com/agents/mcp/oauth/callback',
+    'https://www.cursor.com/bot/mcp/oauth/callback',
+    'https://grok.com/connectors-oauth-exchange-code/',
+    'http://localhost:8787/callback',
+    'http://127.0.0.1:8787/callback',
+  ];
+  const r = await register({ client_name: 'Cursor', redirect_uris });
+  expect([r.status, r.json.redirect_uris]).toEqual([201, redirect_uris]);
+  const cookie = await signedIn(EMAIL);
+  for (const redirect of redirect_uris) {
+    const tokens = await connect(cookie, { redirect, clientId: r.json.client_id });
+    expect(tokens).toMatchObject({ accessToken: expect.any(String), refreshToken: expect.any(String) });
+    expect((await refresh(tokens)).status).toBe(200);
+  }
 });
 
 it('accepts another port on localhost', async () => {

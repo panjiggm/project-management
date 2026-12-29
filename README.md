@@ -1,8 +1,8 @@
 # Assist Projects
 
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
-board / list / table / calendar / timeline / files views, members, teams, activity and settings. Claude can read and
-change projects and tasks too ([Connecting Claude](#connecting-claude)).
+board / list / table / calendar / timeline / files views, members, teams, activity and settings. Claude
+and Grok Bot can read and change projects and tasks too ([Connecting Claude or Grok Bot](#connecting-claude-or-grok-bot)).
 
 The browser app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev), without a
 UI framework. One Cloudflare Worker serves it together with the API, and stores its data in D1 and files in R2.
@@ -116,9 +116,9 @@ Settings → Two-factor authentication asks for a code from an authenticator app
 Ten recovery codes, each for one sign-in, are for when the phone is gone. Without those either, only the owner of
 the server can open the account again ([docs/deploy.md](docs/deploy.md)). Signing in with Google doesn't ask for a code.
 
-## Connecting Claude
+## Connecting Claude or Grok Bot
 
-Claude can work with your projects and tasks over [MCP](https://modelcontextprotocol.io). The address is
+Claude and Grok Bot can work with your projects and tasks over [MCP](https://modelcontextprotocol.io). The address is
 `https://projects.assistlabs.co/api/mcp` (staging: `https://projects-staging.assistlabs.co/api/mcp`). Settings →
 Connected apps shows it with a copy button while nothing is connected.
 
@@ -130,7 +130,10 @@ Connected apps shows it with a copy button while nothing is connected.
   claude mcp add --transport http assist-projects https://projects.assistlabs.co/api/mcp
   ```
 
-The browser opens, you sign in as usual and press Allow. Only Claude on the web, and apps on your own computer that take the answer over `http` on `localhost`, `127.0.0.1` or
+- **Grok Bot:** give it the address in the chat and ask it to connect. It comes from the makers of Cursor, so the page
+  where you press Allow may show that name, and `www.cursor.com` as where you'll be sent.
+
+The browser opens, you sign in as usual and press Allow. Only Claude and Grok Bot on the web, and apps on your own computer that take the answer over `http` on `localhost`, `127.0.0.1` or
 `[::1]`, can connect. A desktop app with its own scheme, such as `cursor://…`, is refused too.
 
 | Tool                   | What it does                                                              |

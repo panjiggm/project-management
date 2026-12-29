@@ -116,7 +116,7 @@ export function createAuth(env) {
           if (!Array.isArray(uris) || !uris.length || !uris.every(allowedRedirect))
             throw new APIError('BAD_REQUEST', {
               error: 'invalid_redirect_uri',
-              error_description: 'This server only connects Claude and apps on your own computer.',
+              error_description: 'This server only connects Claude, Grok Bot and apps on your own computer.',
             });
           if (namesAddressToCall(ctx.body))
             throw new APIError('BAD_REQUEST', {

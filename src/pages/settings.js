@@ -372,7 +372,7 @@ export function settingsBody(sec, title) {
     }
     case 'apps': {
       const list = S.ui.apps;
-      const lead = H('Apps that can act for you, such as Claude.') + formError();
+      const lead = H('Apps that can act for you, such as Claude or Grok Bot.') + formError();
       if (list === 'error')
         return `${lead}<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span class="grow">We couldn't load your connected apps.</span><button class="btn btn-secondary btn-sm" data-a="retryApps">Try again</button></div>`;
       if (!list) return lead + skRows(2);

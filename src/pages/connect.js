@@ -16,7 +16,7 @@ export function renderConnect() {
   const { expired, name, to, busy } = S.ui.connect;
   if (expired)
     return card(`<div style="display:flex;justify-content:center"><span class="ftype" style="--c:var(--amber);width:44px;height:44px;border-radius:11px">${ic('unlink', 20)}</span></div>
-    <h1 id="connect-expired" tabindex="-1" style="outline:0">This request has expired</h1><p class="sub">Go back to Claude and connect again.</p>`);
+    <h1 id="connect-expired" tabindex="-1" style="outline:0">This request has expired</h1><p class="sub">Go back to the app and connect again.</p>`);
 
   const button = (kind, action, label) =>
     `<button class="btn btn-${kind} btn-lg grow" data-a="${action}" id="${action}" ${busy ? 'disabled' : ''}>${label}</button>`;

@@ -175,7 +175,7 @@ test('switches to another account', async ({ page, request }) => {
 test('explains an address without a request', async ({ page }) => {
   await page.goto('/connect');
   await expect(page.getByRole('heading', { name: 'This request has expired' })).toBeVisible();
-  await expect(page.getByText('Go back to Claude and connect again.')).toBeVisible();
+  await expect(page.getByText('Go back to the app and connect again.')).toBeVisible();
 });
 
 const VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'; // belongs to the code_challenge above
