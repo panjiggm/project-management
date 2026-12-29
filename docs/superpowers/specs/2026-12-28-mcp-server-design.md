@@ -24,7 +24,7 @@ Orang bisa mengelola project dan task di Projects lewat Claude, misalnya "buatka
 
 - Menghapus apa pun. Arsip sudah cukup dan bisa dikembalikan.
 - Komentar, file, milestone (selain membacanya), anggota, tim, hak akses, dan pengaturan workspace.
-- Client AI yang berjalan di situs selain Claude. Aplikasi di komputer sendiri yang memakai alamat `localhost`, seperti Claude Code, ikut bisa.
+- Client AI yang berjalan di situs selain Claude dan Grok Bot (Grok Bot ditambahkan 29 Desember 2026). Aplikasi di komputer sendiri yang memakai alamat `localhost`, seperti Claude Code, ikut bisa.
 - Koneksi yang hanya boleh membaca, dan token pribadi.
 - Tanda "lewat Claude" di Activity. Perubahan tercatat atas nama pemilik akun.
 
@@ -97,6 +97,7 @@ Permintaan yang sedang berjalan disimpan di `sessionStorage`, dan `next` hanya b
 - **Alamat penemuan:** metadata di `/.well-known/…` dilayani Worker, jadi `runWorkerFirst` ditambah `/.well-known/*`. Metadata resource harus memuat URL MCP yang sama persis.
 - **Pendaftaran client:** pendaftaran otomatis (DCR) dibuka, tetapi hanya menerima alamat kembali berikut:
   - `https://claude.ai/api/mcp/auth_callback`
+  - tiga alamat web milik Grok Bot, dari `https://cursor.com/oauth/mcp-client.json`
   - `http://localhost`, `http://127.0.0.1`, dan `http://[::1]` dengan port dan path apa pun
 - **Kenapa bukan CIMD:** cara yang lebih baru ini meminta server mengambil dokumen dari alamat yang ditentukan client dengan jaminan jaringan yang tidak bisa dipenuhi `fetch` di Workers. Claude memakai DCR jika CIMD tidak ditawarkan.
 

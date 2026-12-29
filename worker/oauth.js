@@ -45,11 +45,17 @@ export const UNUSED_PATHS = [
   '/oauth2/end-session/confirm',
 ];
 
-/* Codes only go to Claude, or to an app on the person's own computer, which may pick any port. Anyone can register, so
-   without this a stranger's site could ask for access under a trusted name. */
-const CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
+/* Codes only go to Claude, to Grok Bot, or to an app on the person's own computer, which may pick any port. Anyone can
+   register, so without this a stranger's site could ask for access under a trusted name. */
+const ON_THE_WEB = [
+  'https://claude.ai/api/mcp/auth_callback',
+  // Grok Bot, which may register several at once: https://cursor.com/oauth/mcp-client.json
+  'https://www.cursor.com/agents/mcp/oauth/callback',
+  'https://www.cursor.com/bot/mcp/oauth/callback',
+  'https://grok.com/connectors-oauth-exchange-code/',
+];
 const THIS_COMPUTER = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/;
-export const allowedRedirect = uri => typeof uri === 'string' && (uri === CLAUDE || THIS_COMPUTER.test(uri));
+export const allowedRedirect = uri => typeof uri === 'string' && (ON_THE_WEB.includes(uri) || THIS_COMPUTER.test(uri));
 
 /* The server would send a request to these: one when someone signs out, the other to fetch the app's keys. Anyone can
    register, so a stranger would decide what it calls. */

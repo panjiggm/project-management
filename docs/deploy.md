@@ -126,11 +126,13 @@ Permintaan Claude berikutnya langsung ditolak. Ini tidak mencegah orang menyambu
 
 ## Mengizinkan client lain
 
-Yang boleh menyambung hanya Claude di web, dan aplikasi di komputer pengguna sendiri yang alamat kembalinya `http` ke `localhost`, `127.0.0.1`, atau `[::1]`. Yang lain ditolak saat mendaftar: client di situs web, dan aplikasi desktop dengan skema sendiri seperti `cursor://…`. Untuk mengizinkannya, tambahkan alamat kembalinya (redirect URI, dari dokumentasi client itu) ke `allowedRedirect` di `worker/oauth.js`, tambahkan tesnya di `test/worker/oauth.test.js`, lalu deploy.
+Yang boleh menyambung hanya Claude dan Grok Bot di web, dan aplikasi di komputer pengguna sendiri yang alamat kembalinya `http` ke `localhost`, `127.0.0.1`, atau `[::1]`. Yang lain ditolak saat mendaftar: client di situs web, dan aplikasi desktop dengan skema sendiri seperti `cursor://…`. Untuk mengizinkannya, tambahkan alamat kembalinya (redirect URI, dari dokumentasi client itu) ke `ON_THE_WEB` di `worker/oauth.js`, tambahkan tesnya di `test/worker/oauth.test.js`, lalu deploy.
 
 **Hati-hati.** Siapa pun bisa mendaftar dengan alamat itu dan nama apa pun. Kalau alamatnya salah atau dikuasai orang lain, satu klik "Allow" memberi orang itu akses ke semua yang boleh dibuka dan diubah korbannya. Tulis alamat lengkap yang dicocokkan persis, seperti milik Claude. Jangan pakai pola, awalan, atau seluruh domain.
 
-Menurut Anthropic, alamat Claude sendiri suatu saat bisa pindah ke `https://claude.com/api/mcp/auth_callback`. Tandanya: koneksi baru dari Claude di web ditolak saat mendaftar. Kalau itu terjadi, cukup tambahkan satu baris di `allowedRedirect`. Alamat itu sengaja belum diizinkan sekarang.
+Menurut Anthropic, alamat Claude sendiri suatu saat bisa pindah ke `https://claude.com/api/mcp/auth_callback`. Tandanya: koneksi baru dari Claude di web ditolak saat mendaftar. Kalau itu terjadi, cukup tambahkan satu baris di `ON_THE_WEB`. Alamat itu sengaja belum diizinkan sekarang.
+
+Grok Bot bisa mendaftarkan beberapa alamat sekaligus, dan satu alamat yang tidak dikenal membuat seluruh pendaftaran ditolak. Kalau Grok Bot tiba-tiba tidak bisa menyambung, bandingkan `ON_THE_WEB` dengan `redirect_uris` di <https://cursor.com/oauth/mcp-client.json>.
 
 Menghapus alamat dari kode hanya menolak pendaftaran baru. Koneksi yang sudah ada tetap jalan, jadi hapus juga client-nya. Token dan izinnya ikut terhapus.
 
